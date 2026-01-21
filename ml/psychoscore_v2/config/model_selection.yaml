@@ -1,0 +1,147 @@
+# PSYCHOSCORE Model Selection Configuration
+# ==========================================
+#
+# This configuration allows switching between v1 and v2 models.
+# Both can coexist - they serve different purposes.
+#
+# To select a model: Set `model.active` to "v1", "v2", or "hybrid"
+#
+
+# ============================================================================
+# ACTIVE MODEL SELECTION
+# ============================================================================
+model:
+  # Which model(s) to use. Options:
+  #   - "v1"    : Symbolic MIDI generation (GPT-2 + REMI)
+  #   - "v2"    : Audio generation (MusicGen + LoRA + DPO)
+  #   - "hybrid": Both available, selected per-request
+  active: "hybrid"
+
+# ============================================================================
+# v1: SYMBOLIC MUSIC GENERATION (GPT-2 + REMI)
+# ============================================================================
+# PROS:
+#   ✓ Produces editable MIDI files
+#   ✓ Works on all hardware (CPU/MPS/CUDA)
+#   ✓ Fast inference (~2-3 seconds)
+#   ✓ Full training complete (17,250 steps)
+#   ✓ Smaller footprint (~500MB)
+#
+# CONS:
+#   ✗ Requires MIDI-to-audio synthesis (FluidSynth/SoundFont)
+#   ✗ Limited timbral control (depends on synth)
+#   ✗ Single-track output
+#
+# BEST FOR:
+#   - Composition analysis
+#   - Music theory research
+#   - Real-time generation
+#   - Resource-constrained environments
+
+v1:
+  enabled: true
+  model_path: "checkpoints/psychoscore/final"
+  
+  # Architecture
+  architecture: "gpt2"
+  tokenizer: "REMI"  # or "OctupleMIDI" for v1.5
+  vocab_size: 4096
+  max_length: 1024
+  
+  # Generation
+  temperature: 0.9
+  top_k: 50
+  top_p: 0.95
+  
+  # Hardware
+  device: "auto"  # auto, cpu, mps, cuda
+  precision: "float32"
+
+# ============================================================================
+# v2: AUDIO GENERATION (MusicGen + DPO Alignment)
+# ============================================================================
+# PROS:
+#   ✓ Direct audio output (no synthesis needed)
+#   ✓ Rich timbral control
+#   ✓ Multi-track orchestral output
+#   ✓ CLAP-aligned to psychometrics
+#   ✓ Hierarchical planning (structure-aware)
+#
+# CONS:
+#   ✗ Requires CUDA (xformers dependency)
+#   ✗ Slower inference (~15-30 seconds)
+#   ✗ Large model (~3.5GB)
+#   ✗ Cannot edit output (no MIDI)
+#
+# BEST FOR:
+#   - Final audio production
+#   - Listening experiences
+#   - GPU-equipped systems
+#   - Quality-critical applications
+
+v2:
+  enabled: true
+  model_path: "checkpoints/psychoscore_v2/dpo_aligned"
+  base_model: "facebook/musicgen-medium"
+  
+  # LoRA configuration
+  lora_r: 32
+  lora_alpha: 64
+  lora_path: "checkpoints/lora_performance"
+  
+  # Generation
+  duration_sec: 10
+  temperature: 0.9
+  guidance_scale: 3.0
+  
+  # Hardware
+  device: "cuda"  # v2 requires CUDA
+  precision: "float16"
+
+# ============================================================================
+# HYBRID MODE SETTINGS
+# ============================================================================
+# When `model.active: hybrid`, the API accepts a `model` parameter per-request.
+# Default behavior when not specified:
+
+hybrid:
+  default_model: "v1"  # fallback when not specified
+  
+  # Auto-selection rules (when request doesn't specify)
+  auto_select:
+    # Use v2 for longer durations (better structure)
+    duration_threshold_sec: 20
+    
+    # Use v1 for low-trauma/high-entropy (subtle)
+    trauma_threshold: 0.7
+    
+    # Use v2 for dramatic profiles
+    entropy_threshold: 0.8
+
+# ============================================================================
+# API CONFIGURATION
+# ============================================================================
+api:
+  # Include model info in response
+  include_model_metadata: true
+  
+  # Allow model parameter in requests
+  allow_model_selection: true
+  
+  # Rate limiting per model
+  rate_limits:
+    v1: 100  # requests/minute
+    v2: 20   # requests/minute (slower)
+
+# ============================================================================
+# FALLBACK BEHAVIOR
+# ============================================================================
+fallback:
+  # What to do if requested model is unavailable
+  behavior: "alternative"  # alternative, error, queue
+  
+  # If v2 requested but unavailable (no CUDA)
+  v2_fallback: "v1"
+  
+  # If v1 requested but unavailable
+  v1_fallback: "error"

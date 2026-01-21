@@ -3,31 +3,190 @@
 <div align="center">
 
 ![MPN Logo](https://img.shields.io/badge/MPN-Conductor-FFD700?style=for-the-badge&logo=music&logoColor=black)
-![Version](https://img.shields.io/badge/version-3.2-blue?style=for-the-badge)
-![Tests](https://img.shields.io/badge/tests-132%20passing-green?style=for-the-badge)
-![License](https://img.shields.io/badge/license-MIT-purple?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-3.7-blue?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-84%20passing-green?style=for-the-badge)
+![Wiki](https://img.shields.io/badge/wiki-34%20pages-purple?style=for-the-badge)
+![License](https://img.shields.io/badge/license-MIT-orange?style=for-the-badge)
 
 **Musical Psychometric Notation System**
 
-*Translating psychological states into orchestral scores using the McKenney-Lacan theoretical framework*
+*Where Psychology Becomes Symphony*
 
-[Quick Start](#quick-start) • [Features](#features) • [📖 Wiki](/wiki) • [Architecture](#architecture) • [API](#api-reference)
+[Quick Start](#quick-start) • [Features](#-new-in-v37) • [📖 Wiki](/wiki) • [Platform Support](#-platform-support) • [Theory](#-mckenney-lacan-theory)
 
 </div>
 
 ---
 
-## Overview
+## The Vision
 
-MPN Conductor is an advanced visualization and audio synthesis system that transforms psychological metrics into real-time musical notation. Built on the McKenney-Lacan theoretical framework, it generates multi-stave conductor's scores where each character receives a unique musical voice based on their psychometric profile.
+**What if human psychology could be heard?**
 
-### What It Does
+MPN Conductor transforms the invisible landscape of the psyche into orchestral music. Every trauma, every defense mechanism, every shift in consciousness becomes a note, a chord, a symphonic movement. This isn't random sound generation—it's a mathematically rigorous translation of psychological states into music, grounded in the **McKenney-Lacan theoretical framework**.
 
-- **Transforms Psychometric Data** → Trauma, entropy, and Lacanian registers (Real/Symbolic/Imaginary) map to tempo, dynamics, mode, and harmonic tension
-- **Generates Actor Leitmotifs** → DISC personality profiles generate unique musical signatures for each character
-- **Orchestrates Multi-Stave Scores** → Real-time conductor's score with up to 12 simultaneous voices
-- **Synthesizes Audio** → Live playback using Tone.js web audio synthesis
-- **Visualizes Phase Space** → 3D Tonnetz grid and Lorenz attractor for state monitoring
+A therapist tracking a client's progress over time. A filmmaker scoring a scene based on character psychology rather than surface emotion. A researcher studying the relationship between personality and musical preference. An artist exploring the sound of their own mind.
+
+**MPN Conductor makes the inaudible audible.**
+
+---
+
+## ✨ New in v3.7
+
+### 🧠 PSYCHOSCORE v2 - AI-Powered Generation
+
+The heart of MPN is now powered by **PSYCHOSCORE**, a custom transformer architecture that generates MIDI directly from psychological profiles:
+
+- **57-Dimensional Psychometric Vector** → 768D MusicGen embedding space
+- **Hierarchical LoRA Adapters** - Planner (skeleton) + Performance (notes)
+- **DPO Alignment** - Trained with CLAP-based preference optimization
+- **Chain-of-Thought** - Multi-step musical reasoning (tempo → mode → key → instruments)
+
+### 🖥️ Dual-Platform AI Training
+
+Train and run on the platform that suits you:
+
+| Platform | Hardware | Use Case |
+|----------|----------|----------|
+| **MacBook** | Apple Silicon (M1-M4) | Local development, inference, symbolic generation |
+| **CUDA** | RTX 4070+ / 5070Ti | Full audio training, LoRA fine-tuning |
+
+Both platforms produce identical output—choose based on your hardware.
+
+### 📚 Complete Wiki Documentation (34 Pages)
+
+Comprehensive documentation organized into 9 sections:
+
+| Section | Description |
+|---------|-------------|
+| **Architecture** | System diagrams, data flow, production audio |
+| **Features** | Psychometric calculus, orchestration, export |
+| **AI Integration** | PSYCHOSCORE, AudioLDM, voice synthesis |
+| **Database** | Schema, optimization, pgvector embeddings |
+| **Deployment** | Docker, environment configuration |
+| **Development** | Phase audit, timeline, task history |
+| **Reference** | System glossary (200+ terms) |
+| **Theory** | McKenney-Lacan implementation mapping |
+
+### 🎤 Voice & Speech Analysis
+
+Analyze voice recordings to extract psychometric profiles:
+
+- **Wav2Vec2 XLSR** - Multilingual emotion detection
+- **Whisper V3** - Transcription with sentiment
+- **XLM-RoBERTa** - Personality from text
+- **Fusion Module** - Combine audio + text signals
+
+### 📤 Export System
+
+Multiple output formats for different workflows:
+
+| Format | Dimensions | Use Case |
+|--------|------------|----------|
+| **MIDI** | - | DAW import, further editing |
+| **WAV** | 44.1kHz | Direct playback, video sync |
+| **PDF Standard** | 8.5×11" | Performer parts |
+| **PDF Conductor** | 11×17" landscape | Podium scores (28pt staff) |
+
+---
+
+## 🎯 Use Cases
+
+### 🎬 Film & Media Scoring
+Generate temp tracks that match character psychology, not just surface emotion. A character's Dark Triad score influences musical tension. Their DISC profile determines instrument assignment. The result: scores that feel psychologically true.
+
+### 🧠 Therapeutic Applications
+Track a client's psychological state over time and hear the progression. Therapists can use the musical output as a discussion tool—"What do you notice about this melody?"
+
+### 🎮 Game Audio
+Generate adaptive music that responds to player psychological profiling. Calm players hear different music than anxious ones. The system adapts in real-time.
+
+### 📊 Research
+Study the relationship between personality dimensions and musical preference. Generate controlled stimuli for psychological research on music perception.
+
+### 🎨 Artistic Expression
+Composers can use psychometric profiles as creative constraints. Generate music from personality assessments and develop it further with traditional tools.
+
+---
+
+## 🧮 McKenney-Lacan Theory
+
+MPN Conductor implements a rigorous mathematical framework for psychological-to-musical translation:
+
+### Core Equations
+
+```
+τ (Trauma) → Dynamic Intensity
+  dynamics = map(τ, [0,1], [pp, fff])
+
+H (Entropy) → Rhythmic Complexity  
+  rhythm_complexity = H × polyrhythm_coefficient
+
+RSI Registers → Modal Selection
+  Real → Phrygian (raw, primal)
+  Symbolic → Ionian (structured)
+  Imaginary → Lydian (dreamlike)
+```
+
+### Psychometric Dimensions (57D Vector)
+
+| Dimension | Components | Musical Mapping |
+|-----------|------------|-----------------|
+| DISC | D, I, S, C | Instrument family |
+| OCEAN | O, C, E, A, N | Harmony, texture |
+| RSI | Real, Symbolic, Imaginary | Mode selection |
+| Trauma | τ ∈ [0,1] | Dynamics |
+| Entropy | H ∈ [0,1] | Rhythmic stability |
+| Dark Triad | Narc, Mach, Psyc | Timbre modulation |
+| Stability | Borromean cohesion | Tonal resolution |
+
+### Neo-Riemannian Operations
+
+Chord progressions follow mathematically defined transformations:
+- **P (Parallel)** - Major ↔ Minor
+- **L (Leading-tone)** - Shift by leading tone
+- **R (Relative)** - Major → relative minor
+
+---
+
+## 🖥️ Platform Support
+
+### MacBook (Apple Silicon)
+
+```bash
+# Optimized for M1/M2/M3/M4 Pro/Max
+cd ml/psychoscore_v2
+python -m venv venv && source venv/bin/activate
+pip install -r requirements_v2.txt
+
+# Run inference server (MPS backend)
+python -m inference.server_v2
+```
+
+**Capabilities:**
+- ✅ Full symbolic MIDI generation
+- ✅ v2 inference with LoRA adapters
+- ✅ Speech analysis (Wav2Vec2)
+- ⚠️ Audio training requires CUDA
+
+### CUDA (RTX 4070Ti / 5070Ti)
+
+```bash
+# Training repository
+git clone https://github.com/Planet9V/psychoscore-v2-training
+cd psychoscore-v2-training
+
+# Install with CUDA support
+pip install -r requirements.txt
+
+# Run full v2 training
+python train_performance_cuda.py
+```
+
+**Capabilities:**
+- ✅ Full audio generation (MusicGen)
+- ✅ LoRA training (Planner + Performance)
+- ✅ DPO alignment training
+- ✅ xformers acceleration
 
 ---
 
@@ -36,177 +195,114 @@ MPN Conductor is an advanced visualization and audio synthesis system that trans
 ### Prerequisites
 
 - Node.js 20.0.0+
-- npm 9.0+
+- Python 3.11+ (for ML features)
 - Docker (optional)
 
 ### Installation
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/mpn-conductor-standalone.git
+git clone https://github.com/Planet9V/mpn-conductor-standalone.git
 cd mpn-conductor-standalone
 
-# Install dependencies
+# Install frontend dependencies
 npm install
 
 # Start development server
 npm run dev
+
+# (Optional) Start ML server
+cd ml/psychoscore_v2
+source venv/bin/activate
+python -m inference.server_v2
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and navigate to:
+Open [http://localhost:3000](http://localhost:3000):
 - `/mpn-conductor` - Main conductor's score
 - `/mpn-reference` - Reference dictionary
 - `/mpn-lab` - Experimental tools
-
-### Docker Deployment
-
-```bash
-# Build and run with PostgreSQL
-docker-compose up -d
-
-# Application: http://localhost:3001
-```
-
----
-
-## Features
-
-### 🎼 Psychometric Score Generation
-Transform psychological states into musical parameters using the psychometric calculus engine:
-
-| Input | Output |
-|-------|--------|
-| Trauma (τ) | Dynamics (velocity) |
-| Entropy (H) | Tempo & time signature |
-| RSI Registers | Modal selection |
-| DISC Profile | Instrument assignment |
-| Dark Triad | Timbre & articulation |
-| OCEAN/Big Five | Harmony, intervals, texture |
-| Cognitive Biases | Rhythmic patterns, motifs |
-
-### 🎭 Character Leitmotifs
-Each actor receives a unique musical signature based on their profile:
-- **Pitch Class Set** - Derived from personality dimensions
-- **Rhythm Pattern** - Based on cognitive style
-- **Transformations** - Inversion, retrograde, augmentation, fragmentation
-
-### 🎹 7 Orchestration Modes
-- `FULL_ORCHESTRA` - All instrument families
-- `CHAMBER_QUARTET` - Intimate ensemble
-- `SOLO_PIANO` - Single instrument reduction
-- `BRASS_ENSEMBLE` - Power and authority
-- `STRINGS_ONLY` - Emotional depth
-- `LEITMOTIF_WAGNERIAN` - Thematic development
-- `MINIMALIST_GLASS` - Repetition and pattern
-
-### 📊 Real-Time Visualizations
-- **Conductor Score** - Multi-stave notation with dynamics
-- **Tonnetz Grid** - Neo-Riemannian harmonic space
-- **Lorenz Attractor** - Phase space trajectory
-- **RSI Triangle** - Lacanian register balance
-
-### 🔊 Audio Synthesis
-- Real-time playback via Tone.js
-- 50+ instrument presets
-- Crisis alert sonification
-- ElevenLabs TTS integration (optional)
-
-### 🤖 AI Integration (Optional)
-- OpenRouter API for enhanced melody generation
-- HuggingFace models for music analysis
-- Configurable temperature control
-
----
-
-## Documentation
-
-Full documentation is available as an interactive wiki:
-
-| Document | Description |
-|----------|-------------|
-| [Index](public/docs/index.html) | Documentation home |
-| [Quick Start](public/docs/quickstart.html) | Installation & setup |
-| [Architecture](public/docs/architecture.html) | System design |
-| [API Reference](public/docs/api-reference.html) | Core functions |
-| [Components](public/docs/components.html) | React components |
-| [Theory](public/docs/theory.html) | McKenney-Lacan foundations |
-| [Testing](public/docs/testing.html) | Test suite guide |
-| [Deployment](public/docs/deployment.html) | Production deployment |
-
-Access the wiki at `http://localhost:3000/docs/` when running locally.
+- `/wiki` - Complete documentation
 
 ---
 
 ## Architecture
 
 ```
-┌────────────────────────────────────────────────────────┐
-│                    PRESENTATION                        │
-│  Conductor Score │ Reference Dict │ MPN Lab            │
-├────────────────────────────────────────────────────────┤
-│                    ORCHESTRATION                       │
-│  ScoreOrchestrator │ GeniusComposer │ LeitmotifGen     │
-├────────────────────────────────────────────────────────┤
-│                      CALCULUS                          │
-│  PsychometricCalc │ ReferenceLookup │ ReferenceData    │
-├────────────────────────────────────────────────────────┤
-│                       OUTPUT                           │
-│  Tone.js Audio │ Three.js 3D │ Nivo Charts             │
-└────────────────────────────────────────────────────────┘
-```
-
-### Key Files
-
-```
-src/
-├── app/
-│   ├── mpn-conductor/page.tsx    # Main conductor UI (673 lines)
-│   ├── mpn-reference/page.tsx    # Reference dictionary
-│   └── mpn-lab/page.tsx          # Experiments
-├── components/mpn-lab/
-│   ├── psychometric_calculus.ts  # Core transformation engine
-│   ├── score_orchestrator.ts     # Multi-stave coordinator
-│   ├── leitmotif_generator.ts    # Actor motif system
-│   ├── GeniusComposer.ts         # Melody/chord generation
-│   └── mpn_reference_data.ts     # 1468-line dictionary
-└── __tests__/                    # 132 unit tests
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           MPN CONDUCTOR v3.7                                 │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐        │
+│  │   Next.js 15    │────▶│   FastAPI ML    │────▶│   PostgreSQL    │        │
+│  │   Frontend      │     │   Server        │     │   + pgvector    │        │
+│  │   (React 19)    │     │   (Python 3.14) │     │   (pg16)        │        │
+│  └────────┬────────┘     └────────┬────────┘     └─────────────────┘        │
+│           │                       │                                          │
+│           │              ┌────────┴────────┐                                 │
+│           │              │                 │                                 │
+│           ▼              ▼                 ▼                                 │
+│  ┌─────────────────┐   ┌─────────────────┐   ┌─────────────────┐            │
+│  │   Tone.js       │   │   PSYCHOSCORE   │   │   MusicGen      │            │
+│  │   Synthesis     │   │   v2 (LoRA)     │   │   AudioLDM      │            │
+│  │   (Browser)     │   │   (MPS/CUDA)    │   │   (CUDA)        │            │
+│  └─────────────────┘   └─────────────────┘   └─────────────────┘            │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## API Reference
+## API Endpoints
 
-### Core Functions
+### Generation
 
-```typescript
-// Transform psychological state to musical parameters
-psychometricToMusical(state: PsychometricState): MusicalParams
+```bash
+# Generate MIDI from psychometric profile
+POST /generate
+{
+  "disc": [0.8, 0.6, 0.3, 0.5],
+  "trauma": 0.4,
+  "entropy": 0.5
+}
 
-// Analyze text for Lacanian registers
-analyzeRSI(text: string): { real: number; symbolic: number; imaginary: number }
-
-// Generate actor leitmotif from DISC profile
-generateLeitmotif(profile: ActorProfile): Leitmotif
-
-// Process a script frame through the orchestrator
-orchestrator.processFrame(script, trauma, entropy): ScoreOutput
+# Generate with v2 audio (CUDA only)
+POST /generate-v2/
+{
+  "trauma": 0.3,
+  "entropy": 0.5,
+  "duration": 10.0
+}
 ```
 
-### Types
+### Analysis
 
-```typescript
-interface PsychometricState {
-    trauma: number;      // 0-1 (Riemann curvature)
-    entropy: number;     // 0-1 (Shannon entropy)
-    rsi: { real: number; symbolic: number; imaginary: number };
-}
+```bash
+# Analyze voice recording
+POST /api/psychoscore/analyze-voice
+Content-Type: multipart/form-data
+audio: <file>
 
-interface ActorProfile {
-    id: string;
-    name: string;
-    disc?: { D: number; I: number; S: number; C: number };
-    darkTriad?: { machiavellianism: number; narcissism: number; psychopathy: number };
-}
+# Analyze existing music
+POST /api/psychoscore/analyze-music
+Content-Type: multipart/form-data
+audio: <file>
+
+# Analyze group dynamics
+POST /api/psychoscore/analyze-group
+{ "profiles": [...] }
+```
+
+### Export
+
+```bash
+# Export as MIDI
+POST /export/midi { "midi_base64": "..." }
+
+# Export as WAV
+POST /export/wav { "midi_base64": "..." }
+
+# Export as PDF score
+POST /export/pdf { "midi_base64": "...", "format": "conductor" }
 ```
 
 ---
@@ -214,11 +310,12 @@ interface ActorProfile {
 ## Testing
 
 ```bash
-# Run unit tests (132 tests)
-npm run test
+# Run ML tests (84 tests)
+cd ml/psychoscore_v2
+pytest tests/ -v
 
-# Run with UI
-npm run test -- --ui
+# Run frontend tests
+npm run test
 
 # Run E2E tests
 npm run test:e2e
@@ -226,74 +323,36 @@ npm run test:e2e
 
 ### Test Coverage
 
-| Module | Tests | Status |
-|--------|-------|--------|
-| Psychometric Calculus | 33 | ✅ |
-| Leitmotif Generator | 22 | ✅ |
-| Score Orchestrator | 15 | ✅ |
-| Genius Composer | 18 | ✅ |
-| Reference Data | 19 | ✅ |
-| Literary Data | 18 | ✅ |
-| MPN Calculus | 7 | ✅ |
+| Category | Tests | Status |
+|----------|-------|--------|
+| Speech Modules | 10 | ✅ |
+| Audio Analysis | 7 | ✅ |
+| OctupleMIDI | 6 | ✅ |
+| Group GNN | 5 | ✅ |
+| v2 Endpoint | 5 | ✅ |
+| McKenney-Lacan | 19 | ✅ |
+| API Integration | 13 | ✅ |
+| Export | 9 | ✅ |
+| **Total** | **84** | ✅ |
 
 ---
 
-## Tech Stack
+## Development Phases
 
-- **Framework**: Next.js 16.1 / React 19
-- **Language**: TypeScript 5
-- **Styling**: Tailwind CSS 4
-- **Audio**: Tone.js
-- **3D**: react-three-fiber / Three.js
-- **Visualization**: Nivo, XYFlow, react-globe.gl
-- **Animation**: Framer Motion, GSAP
-- **Testing**: Vitest, Playwright
-- **Database**: PostgreSQL
-- **Deployment**: Docker
+MPN Conductor has been developed through 22 carefully planned phases:
 
----
+| Phase | Status | Description |
+|-------|--------|-------------|
+| 1-5 | ✅ | v1 Training Infrastructure |
+| 6 | ⏳ | v1 Evaluation (human review pending) |
+| 7 | ✅ | Deep Research (16 documents) |
+| 8-13 | ✅ | v2 Infrastructure & Training |
+| 14 | ⏳ | v2 Evaluation & Deploy |
+| 15-16 | ✅ | Speech & Music Analysis |
+| 17-19 | ✅ | OctupleMIDI, GNN, CUDA Training |
+| 22 | ✅ | Test Suite (84 tests) |
 
-## Environment Variables
-
-Create `.env.local` from `.env.example`:
-
-```bash
-# Optional AI Integration
-OPENROUTER_API_KEY=sk-...
-HUGGINGFACE_API_KEY=hf_...
-ELEVENLABS_API_KEY=...
-
-# Optional Database
-DATABASE_URL=postgresql://user:pass@localhost:5432/mpn_conductor
-```
-
----
-
-## Literary Scenarios
-
-Built-in scenarios from classic literature:
-
-| Scenario | Source | Frames |
-|----------|--------|--------|
-| Hamlet's Dilemma | Shakespeare | 12 |
-| Oedipus Rex | Sophocles | 10 |
-| Macbeth's Descent | Shakespeare | 11 |
-
-Each scenario includes pre-analyzed trauma/entropy curves and character DISC profiles.
-
----
-
-## Theoretical Foundation
-
-MPN Conductor implements the **McKenney-Lacan Theory** of Musical Psychometric Notation:
-
-- **Trauma (τ)** → Riemann Curvature → Dynamic intensity
-- **Entropy (H)** → Shannon Entropy → Rhythmic stability
-- **RSI Registers** → Lacanian topology → Modal selection
-- **Neo-Riemannian Operations** → P/L/R chord transformations
-- **Borromean Stability** → Topological clinical assessment
-
-See [Theory Documentation](public/docs/theory.html) for complete specification.
+See `/wiki/development/phase-audit` for detailed ICE scoring.
 
 ---
 
@@ -301,8 +360,8 @@ See [Theory Documentation](public/docs/theory.html) for complete specification.
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Run tests (`npm run test`)
-4. Commit changes (`git commit -m 'Add amazing feature'`)
+3. Run tests (`pytest tests/ -v && npm run test`)
+4. Commit changes (`git commit -m 'feat: add amazing feature'`)
 5. Push to branch (`git push origin feature/amazing-feature`)
 6. Open a Pull Request
 
@@ -316,15 +375,18 @@ MIT License - see [LICENSE](LICENSE) for details.
 
 ## Acknowledgments
 
-- **McKenney-Lacan Theory** - Theoretical framework
+- **McKenney-Lacan Theory** - Theoretical framework for ψ → ♪ transformation
 - **AEON Cyber** - Original research and development
-- **Tone.js** - Web audio synthesis
-- **Three.js** - 3D visualization
+- **Meta AI** - MusicGen and AudioCraft
+- **LAION** - CLAP embeddings
+- **OpenAI** - Whisper speech recognition
 
 ---
 
 <div align="center">
 
-**MPN Conductor v3.0** | Canon v3.0 | 116 Entries | Built with ♪ and ψ
+**MPN Conductor v3.7** | 22 Phases | 34 Wiki Pages | 84 Tests | Built with ♪ and ψ
+
+*"The unconscious is structured like a symphony"*
 
 </div>

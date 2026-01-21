@@ -1,0 +1,40 @@
+# PSYCHOSCORE v2 Training Configuration
+
+model:
+  base_model: "facebook/musicgen-medium"
+  projector_hidden_dim: 256
+  projector_output_dim: 768
+  lora_r: 32
+  lora_alpha: 64
+  lora_target_modules: ["k_proj", "v_proj", "q_proj", "out_proj"]
+
+clap:
+  model: "laion/larger_clap_music"
+  temperature: 0.1
+
+data:
+  metascore_path: "./data/metascore/"
+  silver_labels_path: "./data/silver_labels/"
+  tokenization: "OctupleMIDI"
+  max_length: 4096
+
+training:
+  # Stage 1: LoRA Pre-training
+  stage1_epochs: 3
+  stage1_batch_size: 4
+  stage1_lr: 1.0e-4
+  
+  # Stage 2: DPO
+  stage2_epochs: 1
+  stage2_batch_size: 2
+  stage2_beta: 0.1  # DPO temperature
+  samples_per_profile: 4
+
+hardware:
+  device: "mps"  # or "cuda"
+  precision: "float32"
+  gradient_checkpointing: true
+
+output:
+  checkpoint_dir: "./checkpoints/psychoscore_v2"
+  log_dir: "./logs/v2"

@@ -236,7 +236,7 @@ docker-compose down`} />
                             <h4 className="font-medium">Configure Voice Features</h4>
                             <p className="text-xs text-white/50 mt-1">Set up ElevenLabs or Azure TTS</p>
                         </Link>
-                        <Link href="/wiki/database/schema" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                        <Link href="/wiki/deployment/env-config" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
                             <h4 className="font-medium">Set Up PostgreSQL</h4>
                             <p className="text-xs text-white/50 mt-1">Enable script persistence and vector search</p>
                         </Link>

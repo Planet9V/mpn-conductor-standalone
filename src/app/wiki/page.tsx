@@ -36,6 +36,7 @@ const WIKI_SECTIONS: WikiSection[] = [
             { id: 'overview', title: 'Architecture Overview', description: 'High-level system design and stack', updated: '2026-01-04' },
             { id: 'data-flow', title: 'Data Flow Architecture', description: 'Complete data pipeline from input to output', updated: '2026-01-04' },
             { id: 'components', title: 'Component Dependency Matrix', description: 'Module relationships and dependencies', updated: '2026-01-04' },
+            { id: 'production-audio', title: 'Production Audio Architecture', description: 'Dockerized ML pipeline & AudioLDM integration', updated: '2026-01-21' },
         ]
     },
     {
@@ -49,6 +50,7 @@ const WIKI_SECTIONS: WikiSection[] = [
             { id: 'frameworks', title: '40+ Theoretical Frameworks', description: 'Grand Unified Codex integration', updated: '2026-01-04' },
             { id: 'psychometric', title: 'Psychometric Calculus', description: 'ψ → ♪ transformation engine', updated: '2026-01-04' },
             { id: 'orchestration', title: 'Orchestration Modes', description: '15 distinct musical styles', updated: '2026-01-04' },
+            { id: 'export', title: 'Export Capabilities', description: 'MIDI, WAV, PDF conductor scores', updated: '2026-01-22' },
         ]
     },
     {
@@ -58,10 +60,9 @@ const WIKI_SECTIONS: WikiSection[] = [
         description: 'Machine learning models and AI-powered features',
         articles: [
             { id: 'psychoscore', title: 'PSYCHOSCORE System', description: 'Custom transformer for ψ→MIDI generation', updated: '2026-01-05' },
-            { id: 'music-gen', title: 'AI Music Generation', description: 'HuggingFace MusicGen integration', updated: '2026-01-04' },
+            { id: 'audio-models', title: 'Neural Audio Models', description: 'AudioLDM v1 Architecture & Roadmap', updated: '2026-01-21' },
             { id: 'voice', title: 'Emotional TTS System', description: 'Multi-provider speech synthesis', updated: '2026-01-05' },
             { id: 'elevenlabs-api', title: 'ElevenLabs API', description: 'Audio Tags, SSML, voice settings', updated: '2026-01-05' },
-            { id: 'models', title: 'AI Model Inventory', description: 'Text2midi, PSYCHOSCORE, MusicGen', updated: '2026-01-05' },
         ]
     },
     {
@@ -98,6 +99,35 @@ const WIKI_SECTIONS: WikiSection[] = [
             { id: 'performance', title: 'Performance Tuning', description: 'WebWorker and optimization', updated: '2026-01-04' },
         ]
     },
+    {
+        id: 'development',
+        title: 'Development',
+        icon: <GitBranch className="w-5 h-5" />,
+        description: 'Implementation progress, phase tracking, and tasks history',
+        articles: [
+            { id: 'phase-audit', title: 'Phase Audit', description: 'ICE-scored implementation status for all 22 phases', updated: '2026-01-22' },
+            { id: 'implementation-timeline', title: 'Timeline', description: 'Complete development history from Jan 1', updated: '2026-01-22' },
+            { id: 'tasks-history', title: 'Tasks History', description: 'Detailed task breakdown with completion', updated: '2026-01-22' },
+        ]
+    },
+    {
+        id: 'reference',
+        title: 'Reference',
+        icon: <FileText className="w-5 h-5" />,
+        description: 'System vocabulary and theory-to-code mapping',
+        articles: [
+            { id: 'glossary', title: 'System Glossary', description: 'Exhaustive vocabulary of MPN terms', updated: '2026-01-21' },
+        ]
+    },
+    {
+        id: 'theory',
+        title: 'Theory',
+        icon: <Book className="w-5 h-5" />,
+        description: 'McKenney-Lacan theoretical framework',
+        articles: [
+            { id: 'implementation-mapping', title: 'Implementation Mapping', description: 'Rosetta Stone: Theory to Code', updated: '2026-01-21' },
+        ]
+    },
 ];
 
 export default function WikiPage() {
@@ -123,12 +153,12 @@ export default function WikiPage() {
                                     <span className="text-[#FFD700]">MPN</span>
                                     <span className="text-white/60 ml-2">Wiki</span>
                                 </h1>
-                                <p className="text-xs text-white/40">Documentation v3.6.1</p>
+                                <p className="text-xs text-white/40">Documentation v3.7.0</p>
                             </div>
                         </div>
                     </div>
                     <div className="flex items-center gap-4 text-xs text-white/40">
-                        <span>Last Updated: 2026-01-10 17:15 CST</span>
+                        <span>Last Updated: 2026-01-21 09:15 CST</span>
                     </div>
                 </div>
             </header>
@@ -236,6 +266,11 @@ export default function WikiPage() {
                         Recent Updates
                     </h3>
                     <div className="space-y-3">
+                        <div className="flex items-center gap-4 text-sm">
+                            <span className="text-white/40 font-mono">2026-01-21</span>
+                            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 text-xs">ARCH</span>
+                            <span>Production Audio Architecture v2: Multi-container Docker + AudioLDM on MPS</span>
+                        </div>
                         <div className="flex items-center gap-4 text-sm">
                             <span className="text-white/40 font-mono">2026-01-10</span>
                             <span className="px-2 py-0.5 rounded bg-green-500/20 text-green-400 text-xs">VERIFIED</span>

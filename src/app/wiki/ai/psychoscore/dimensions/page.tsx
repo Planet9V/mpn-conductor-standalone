@@ -372,7 +372,7 @@ TIME_SIG_4/4, TIME_SIG_3/4, ...          # Time signatures`}
                             <h4 className="font-medium text-[#FFD700]">PSYCHOSCORE Overview</h4>
                             <p className="text-xs text-white/50 mt-1">System introduction and quick start</p>
                         </Link>
-                        <Link href="/wiki/theory/mckenney-lacan" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                        <Link href="/wiki/theory/implementation-mapping" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
                             <h4 className="font-medium text-[#FFD700]">McKenney-Lacan Theory</h4>
                             <p className="text-xs text-white/50 mt-1">Theoretical foundation</p>
                         </Link>

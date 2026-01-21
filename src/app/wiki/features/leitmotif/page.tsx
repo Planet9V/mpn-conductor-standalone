@@ -274,7 +274,7 @@ export default function LeitmotifPage() {
                             <h4 className="font-medium text-[#FFD700]">Data Flow Architecture</h4>
                             <p className="text-xs text-white/50 mt-1">See how leitmotifs flow through the system</p>
                         </Link>
-                        <Link href="/wiki/features/psychometric" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                        <Link href="/wiki/ai/psychoscore" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
                             <h4 className="font-medium text-[#FFD700]">Psychometric Calculus</h4>
                             <p className="text-xs text-white/50 mt-1">The ψ → ♪ transformation engine</p>
                         </Link>

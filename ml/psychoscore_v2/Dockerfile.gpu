@@ -1,0 +1,36 @@
+# Cyborg Conductor - GPU Production Image
+# For Linux with NVIDIA CUDA (5070Ti)
+
+FROM nvidia/cuda:12.2-runtime-ubuntu22.04
+
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    python3.11 \
+    python3-pip \
+    fluidsynth \
+    libsndfile1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Symlink python
+RUN ln -s /usr/bin/python3.11 /usr/bin/python
+
+# Install Python dependencies
+COPY requirements_v2.txt .
+RUN pip install --no-cache-dir -r requirements_v2.txt
+RUN pip install --no-cache-dir fastapi uvicorn diffusers accelerate
+
+# Copy source
+COPY . .
+
+# Environment
+ENV PLANNER_PATH=/app/models/dpo_planner
+ENV OUTPUT_DIR=/app/output
+ENV AUDIO_MODEL=audioldm
+
+# Expose API port
+EXPOSE 8000
+
+# Run API server
+CMD ["uvicorn", "scripts.serve:app", "--host", "0.0.0.0", "--port", "8000"]

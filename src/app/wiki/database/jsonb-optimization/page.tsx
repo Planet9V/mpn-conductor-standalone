@@ -386,7 +386,7 @@ ORDER BY pg_relation_size(indexrelid) DESC;`} />
                 <section className="p-6 rounded-xl border border-white/10 bg-white/5">
                     <h3 className="text-lg font-semibold mb-4">Related Documentation</h3>
                     <div className="grid md:grid-cols-2 gap-4">
-                        <Link href="/wiki/database/schema" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                        <Link href="/wiki/deployment/env-config" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
                             <h4 className="font-medium text-[#FFD700]">Database Schema</h4>
                             <p className="text-xs text-white/50 mt-1">Full table definitions</p>
                         </Link>

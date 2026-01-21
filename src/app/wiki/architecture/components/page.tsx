@@ -373,7 +373,7 @@ export default function ComponentsPage() {
                             <h4 className="font-medium text-[#FFD700]">Docker Deployment</h4>
                             <p className="text-xs text-white/50 mt-1">Container orchestration guide</p>
                         </Link>
-                        <Link href="/wiki/ai/models" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                        <Link href="/wiki/ai/audio-models" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
                             <h4 className="font-medium text-[#FFD700]">AI Model Inventory</h4>
                             <p className="text-xs text-white/50 mt-1">Complete model catalog</p>
                         </Link>
