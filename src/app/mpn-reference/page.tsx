@@ -830,9 +830,12 @@ function EntryCard({ entry, expanded, onToggle, onAdjust }: {
             className="bg-gray-900/50 rounded-xl border border-white/10 overflow-hidden"
             layout
         >
-            <button
+            <div
                 onClick={onToggle}
-                className="w-full p-4 flex items-start gap-3 text-left hover:bg-white/5 transition-colors"
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}
+                role="button"
+                tabIndex={0}
+                className="w-full p-4 flex items-start gap-3 text-left hover:bg-white/5 transition-colors cursor-pointer"
             >
                 <span className={`mt-0.5 ${catMeta.color}`}>{catMeta.icon}</span>
                 <div className="flex-1 min-w-0">
@@ -865,7 +868,7 @@ function EntryCard({ entry, expanded, onToggle, onAdjust }: {
                     )}
                     {expanded ? <ChevronDown className="w-4 h-4 text-gray-500" /> : <ChevronRight className="w-4 h-4 text-gray-500" />}
                 </div>
-            </button>
+            </div>
 
             {expanded && (
                 <div className="px-4 pb-4 pt-0 border-t border-white/10">

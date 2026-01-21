@@ -234,7 +234,7 @@ export default function ScriptProcessor({ isOpen, onClose, playTitle, playId, on
                     </div>
 
                     <div className="flex-1 overflow-y-auto p-6 space-y-3 custom-scrollbar">
-                        {isLoading ? (
+                        {isLoadingStyles ? (
                             <div className="flex flex-col items-center justify-center py-20 gap-4 opacity-50">
                                 <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
                                 <span className="text-xs font-mono uppercase tracking-widest text-gray-500">Loading Vectors...</span>

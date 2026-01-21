@@ -1,26 +1,26 @@
 {
-  "num_pairs": 15000,
+  "num_pairs": 46000,
   "mode_distribution": {
-    "Dorian": 4807,
-    "Phrygian": 4863,
-    "Lydian": 4707,
-    "Locrian": 192,
-    "Aeolian": 217,
-    "Mixolydian": 214
+    "Phrygian": 11054,
+    "Locrian": 4284,
+    "Lydian": 10914,
+    "Aeolian": 4293,
+    "Dorian": 11172,
+    "Mixolydian": 4283
   },
   "key_distribution": {
-    "Gb": 2552,
-    "B": 1975,
-    "Ab": 2542,
-    "Db": 2840,
-    "Eb": 1943,
-    "Bb": 1189,
-    "E": 1126,
-    "F": 397,
-    "A": 398,
-    "D": 23,
-    "C": 15
+    "Gb": 7948,
+    "Bb": 3560,
+    "Ab": 7830,
+    "B": 6158,
+    "Eb": 6103,
+    "Db": 8385,
+    "F": 1146,
+    "E": 3592,
+    "A": 1169,
+    "D": 53,
+    "C": 56
   },
-  "avg_trauma": 0.2850882262483224,
-  "avg_entropy": 0.39780914360973163
+  "avg_trauma": 0.4228493591273618,
+  "avg_entropy": 0.3993065453459871
 }

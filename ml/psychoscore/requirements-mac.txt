@@ -1,0 +1,32 @@
+# PSYCHOSCORE Mac Requirements (Inference + Training)
+# Optimized for Docker on Apple Silicon / Linux ARM64
+
+# Core ML (no bitsandbytes - CUDA only)
+torch>=2.1.0
+transformers>=4.36.0
+datasets>=2.15.0
+peft>=0.7.0
+accelerate>=0.25.0
+
+# MIDI processing
+miditok>=3.0.0
+mido>=1.3.0
+midiutil>=1.2.0
+
+# Data processing
+numpy>=1.24.0
+pandas>=2.0.0
+tqdm>=4.66.0
+pyyaml>=6.0.0
+
+# Inference server
+fastapi>=0.104.0
+uvicorn>=0.24.0
+python-multipart>=0.0.6
+
+# Removed for Docker compatibility:
+# - librosa (msgpack conflict)
+# - soundfile (not needed for MIDI)
+# - pretty_midi (conflicts)
+# - bitsandbytes (CUDA only)
+# - scikit-learn, matplotlib (not needed for inference)

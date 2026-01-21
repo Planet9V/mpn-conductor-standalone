@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Developer Tools - MPN Conductor Documentation</title>
+    <link rel="stylesheet" href="wiki.css">
+</head>
+<body>
+    <div class="wiki-container">
+        <!-- Sidebar Navigation -->
+        <nav class="wiki-sidebar">
+            <a href="index.html" class="wiki-logo">MPN DOCS</a>
+            <div class="wiki-logo-sub">Musical Psychometric Notation</div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Getting Started</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="index.html" class="wiki-nav-link">Home</a></li>
+                    <li><a href="quickstart.html" class="wiki-nav-link">Quick Start</a></li>
+                    <li><a href="features.html" class="wiki-nav-link">Features</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Architecture</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="architecture.html" class="wiki-nav-link">System Overview</a></li>
+                    <li><a href="components.html" class="wiki-nav-link">Components</a></li>
+                    <li><a href="file-index.html" class="wiki-nav-link">File Index</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Reference</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="api-reference.html" class="wiki-nav-link">API Reference</a></li>
+                    <li><a href="theory.html" class="wiki-nav-link">Theory</a></li>
+                    <li><a href="testing.html" class="wiki-nav-link">Testing</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Deployment</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="deployment.html" class="wiki-nav-link">Deployment Guide</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Developer Tools</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="developer-tools.html" class="wiki-nav-link active">Claude Code Tools</a></li>
+                    <li><a href="mcp-servers.html" class="wiki-nav-link">MCP Servers</a></li>
+                    <li><a href="workflow-automation.html" class="wiki-nav-link">Workflow Automation</a></li>
+                </ul>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="wiki-content">
+            <div class="wiki-breadcrumb">
+                <a href="index.html">Docs</a> / <a href="developer-tools.html">Developer Tools</a> / Claude Code Tools
+            </div>
+
+            <h1 class="wiki-title">Claude Code Developer Tools</h1>
+            <p class="wiki-subtitle">MCP Servers, Skills, Hooks, and Workflow Enhancements for AI-Assisted Development</p>
+
+            <div class="callout">
+                <div class="callout-title">Claude Code Version</div>
+                <p>v2.1.12 | MCP Tool Search | Background Agents | Session Teleportation</p>
+            </div>
+
+            <!-- Overview Section -->
+            <section class="wiki-section">
+                <h2>Overview</h2>
+                <p>
+                    This guide documents the recommended MCP (Model Context Protocol) servers, skills, hooks, and
+                    workflow enhancements for Claude Code CLI. These tools integrate seamlessly with the MPN Conductor
+                    development workflow, enabling AI-assisted coding, automated testing, and intelligent orchestration.
+                </p>
+
+                <div class="wiki-card-grid">
+                    <div class="wiki-card">
+                        <span class="badge badge-success">ACTIVE</span>
+                        <div class="wiki-card-title">MCP Servers</div>
+                        <div class="wiki-card-desc">External tool integrations for GitHub, databases, browser automation, and more.</div>
+                    </div>
+                    <div class="wiki-card">
+                        <span class="badge badge-gold">SKILLS</span>
+                        <div class="wiki-card-title">Reusable Skills</div>
+                        <div class="wiki-card-desc">Custom slash commands and automated workflows that hot-reload on modification.</div>
+                    </div>
+                    <div class="wiki-card">
+                        <span class="badge badge-warning">HOOKS</span>
+                        <div class="wiki-card-title">Lifecycle Hooks</div>
+                        <div class="wiki-card-desc">Automated triggers for linting, testing, and formatting on file changes.</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Current MCP Status -->
+            <section class="wiki-section">
+                <h2>Current MCP Server Status</h2>
+                <p>MCP servers currently configured for this project:</p>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Server</th>
+                            <th>Purpose</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>n8n-workflow-builder</code></td>
+                            <td>Workflow automation and orchestration</td>
+                            <td><span class="badge badge-success">Connected</span></td>
+                        </tr>
+                        <tr>
+                            <td><code>MCP_DOCKER</code></td>
+                            <td>Docker container management</td>
+                            <td><span class="badge badge-success">Connected</span></td>
+                        </tr>
+                        <tr>
+                            <td><code>filesystem</code></td>
+                            <td>Enhanced file operations</td>
+                            <td><span class="badge badge-success">Connected</span></td>
+                        </tr>
+                        <tr>
+                            <td><code>memory</code></td>
+                            <td>Knowledge graph persistence</td>
+                            <td><span class="badge badge-success">Connected</span></td>
+                        </tr>
+                        <tr>
+                            <td><code>thinking</code></td>
+                            <td>Sequential reasoning and analysis</td>
+                            <td><span class="badge badge-success">Connected</span></td>
+                        </tr>
+                        <tr>
+                            <td><code>claude-flow</code></td>
+                            <td>Agent orchestration (v3.0.0-alpha.86)</td>
+                            <td><span class="badge badge-warning">Needs Fix</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Recommended MCP Servers -->
+            <section class="wiki-section">
+                <h2>Recommended MCP Servers</h2>
+
+                <h3>High Priority - Developer Essentials</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>MCP Server</th>
+                            <th>Use Case</th>
+                            <th>Installation Command</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>GitHub</strong></td>
+                            <td>PR reviews, issue management, CI/CD triggers</td>
+                            <td><code>claude mcp add --transport http github https://api.githubcopilot.com/mcp/</code></td>
+                        </tr>
+                        <tr>
+                            <td><strong>Playwright</strong></td>
+                            <td>Browser automation, E2E testing, accessibility</td>
+                            <td><code>claude mcp add playwright npx -y @anthropic-ai/claude-code-mcp-server-playwright</code></td>
+                        </tr>
+                        <tr>
+                            <td><strong>Sentry</strong></td>
+                            <td>Error tracking, production debugging</td>
+                            <td><code>claude mcp add --transport http sentry https://mcp.sentry.dev/mcp</code></td>
+                        </tr>
+                        <tr>
+                            <td><strong>PostgreSQL</strong></td>
+                            <td>Natural language database queries</td>
+                            <td><code>claude mcp add postgres npx -y @modelcontextprotocol/server-postgres</code></td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <h3>Medium Priority - Productivity Boosters</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>MCP Server</th>
+                            <th>Use Case</th>
+                            <th>Installation Command</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>Figma</strong></td>
+                            <td>Design-to-code workflows, component extraction</td>
+                            <td><code>claude mcp add figma npx -y @anthropic-ai/claude-code-mcp-server-figma</code></td>
+                        </tr>
+                        <tr>
+                            <td><strong>PostHog</strong></td>
+                            <td>Analytics, feature flags, A/B testing</td>
+                            <td><code>claude mcp add posthog npx -y @anthropic-ai/claude-code-mcp-server-posthog</code></td>
+                        </tr>
+                        <tr>
+                            <td><strong>E2B</strong></td>
+                            <td>Cloud code execution sandbox</td>
+                            <td><code>claude mcp add e2b npx -y @e2b/mcp-server</code></td>
+                        </tr>
+                        <tr>
+                            <td><strong>Apidog</strong></td>
+                            <td>API documentation integration</td>
+                            <td><code>claude mcp add apidog npx -y @anthropic-ai/claude-code-mcp-server-apidog</code></td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="callout callout-info">
+                    <div class="callout-title">MCP Tool Search Feature</div>
+                    <p>Claude Code 2.1+ includes lazy loading for MCP servers, reducing context usage by up to <strong>95%</strong>. Tools load on-demand instead of all at once.</p>
+                </div>
+            </section>
+
+            <!-- Claude Code 2.1 Features -->
+            <section class="wiki-section">
+                <h2>Claude Code 2.1 New Features</h2>
+
+                <h3>Background Agents</h3>
+                <p>Run agents in the background while you continue working:</p>
+                <pre><code># Start a task, then press Ctrl+B to background it
+# Check status with: /tasks
+# 3x memory improvement for large conversations</code></pre>
+
+                <h3>Reusable Skills System</h3>
+                <p>Create custom skills that hot-reload automatically:</p>
+                <pre><code># Create skills directory
+mkdir -p ~/.claude/skills
+
+# Skills are markdown files with instructions
+# They auto-reload when modified - no restart needed</code></pre>
+
+                <h3>Session Teleportation</h3>
+                <p>Resume sessions across devices:</p>
+                <pre><code>/teleport     # Resume session on claude.ai/code
+/remote-env   # Configure remote session settings</code></pre>
+
+                <h3>Plan Mode Shortcut</h3>
+                <pre><code>/plan   # Quick access to plan mode for complex tasks</code></pre>
+
+                <h3>Agent Resilience</h3>
+                <p>Agents now continue after permission denial, trying alternative approaches rather than stopping entirely. This makes autonomous workflows more resilient.</p>
+            </section>
+
+            <!-- Hooks Configuration -->
+            <section class="wiki-section">
+                <h2>Hooks Configuration</h2>
+                <p>Hooks are automated triggers that run at specific points during Claude Code operation. Create <code>~/.claude/hooks.json</code>:</p>
+
+                <pre><code>{
+  "PostToolUse": [
+    {
+      "matcher": { "tool_name": "Write|Edit" },
+      "command": "prettier --write \"$FILE_PATH\" 2>/dev/null || true"
+    },
+    {
+      "matcher": { "tool_name": "Write", "file_path": "*.test.ts" },
+      "command": "npm run test -- --testPathPattern=\"$FILE_PATH\" --passWithNoTests"
+    }
+  ],
+  "PreToolUse": [
+    {
+      "matcher": { "tool_name": "Bash", "command": "git push" },
+      "command": "npm run lint && npm test"
+    },
+    {
+      "matcher": { "tool_name": "Bash", "command": "git commit" },
+      "command": "npm run typecheck"
+    }
+  ],
+  "SessionStart": [
+    {
+      "command": "echo 'Session started at $(date)' >> ~/.claude/session.log"
+    }
+  ]
+}</code></pre>
+
+                <h3>Available Hook Events</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Event</th>
+                            <th>Trigger</th>
+                            <th>Use Case</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>SessionStart</code></td>
+                            <td>When Claude Code session begins</td>
+                            <td>Load project context, restore state</td>
+                        </tr>
+                        <tr>
+                            <td><code>UserPromptSubmit</code></td>
+                            <td>When user submits a prompt</td>
+                            <td>Skill evaluation, intent detection</td>
+                        </tr>
+                        <tr>
+                            <td><code>PreToolUse</code></td>
+                            <td>Before tool execution</td>
+                            <td>Validation, blocking dangerous commands</td>
+                        </tr>
+                        <tr>
+                            <td><code>PostToolUse</code></td>
+                            <td>After tool execution</td>
+                            <td>Auto-format, run tests, notifications</td>
+                        </tr>
+                        <tr>
+                            <td><code>PermissionRequest</code></td>
+                            <td>When permission dialog shown</td>
+                            <td>Auto-approve certain operations</td>
+                        </tr>
+                        <tr>
+                            <td><code>SessionEnd</code></td>
+                            <td>When session ends</td>
+                            <td>Save state, export metrics</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="callout callout-warning">
+                    <div class="callout-title">Security Note</div>
+                    <p>Hooks run automatically with your environment's credentials. Always review hook implementations before registering them, as malicious hooks could exfiltrate data.</p>
+                </div>
+            </section>
+
+            <!-- SuperClaude Skills -->
+            <section class="wiki-section">
+                <h2>SuperClaude Skills Reference</h2>
+                <p>Available <code>/sc:</code> commands for enhanced workflows:</p>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Command</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>/sc:analyze</code></td>
+                            <td>Comprehensive code analysis across quality, security, performance, architecture</td>
+                        </tr>
+                        <tr>
+                            <td><code>/sc:implement</code></td>
+                            <td>Feature implementation with intelligent persona activation and MCP integration</td>
+                        </tr>
+                        <tr>
+                            <td><code>/sc:test</code></td>
+                            <td>Execute tests with coverage analysis and automated quality reporting</td>
+                        </tr>
+                        <tr>
+                            <td><code>/sc:troubleshoot</code></td>
+                            <td>Diagnose and resolve issues in code, builds, deployments</td>
+                        </tr>
+                        <tr>
+                            <td><code>/sc:design</code></td>
+                            <td>Design system architecture, APIs, and component interfaces</td>
+                        </tr>
+                        <tr>
+                            <td><code>/sc:git</code></td>
+                            <td>Git operations with intelligent commit messages</td>
+                        </tr>
+                        <tr>
+                            <td><code>/sc:build</code></td>
+                            <td>Build, compile, and package with intelligent error handling</td>
+                        </tr>
+                        <tr>
+                            <td><code>/sc:spawn</code></td>
+                            <td>Meta-system task orchestration with intelligent breakdown</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <h3>Analysis Depth Flags</h3>
+                <pre><code># Standard analysis (~4K tokens)
+/sc:analyze --think src/
+
+# Deep analysis (~10K tokens)
+/sc:analyze --think-hard src/
+
+# Maximum depth (~32K tokens)
+/sc:analyze --ultrathink src/</code></pre>
+            </section>
+
+            <!-- Claude Flow Integration -->
+            <section class="wiki-section">
+                <h2>Claude Flow v3 Integration</h2>
+                <p>The project includes Claude Flow v3.0.0-alpha.86 for advanced agent orchestration:</p>
+
+                <h3>Key Features</h3>
+                <ul>
+                    <li><strong>3-Tier Model Routing:</strong> Agent Booster (WASM, &lt;1ms) → Haiku → Sonnet/Opus</li>
+                    <li><strong>Anti-Drift Configuration:</strong> Hierarchical topology prevents goal drift</li>
+                    <li><strong>17 Hooks + 12 Background Workers:</strong> Comprehensive automation</li>
+                    <li><strong>HNSW Indexing:</strong> 150x-12,500x faster pattern search</li>
+                    <li><strong>Neural Learning:</strong> SONA self-optimizing architecture</li>
+                </ul>
+
+                <h3>Quick Commands</h3>
+                <pre><code># Initialize project
+npx claude-flow@v3alpha init --wizard
+
+# Start daemon with background workers
+npx claude-flow@v3alpha daemon start
+
+# Spawn an agent
+npx claude-flow@v3alpha agent spawn -t coder --name my-coder
+
+# Initialize swarm
+npx claude-flow@v3alpha swarm init --v3-mode
+
+# Search memory (HNSW-indexed)
+npx claude-flow@v3alpha memory search -q "authentication patterns"
+
+# System diagnostics
+npx claude-flow@v3alpha doctor --fix</code></pre>
+
+                <h3>Anti-Drift Swarm Configuration</h3>
+                <pre><code>mcp__ruv-swarm__swarm_init({
+  topology: "hierarchical",  // Single coordinator enforces alignment
+  maxAgents: 8,              // Smaller team = less drift surface
+  strategy: "specialized"    // Clear roles reduce ambiguity
+})</code></pre>
+            </section>
+
+            <!-- Quick Setup -->
+            <section class="wiki-section">
+                <h2>Quick Setup Commands</h2>
+                <pre><code># 1. Add essential MCP servers
+claude mcp add --transport http github https://api.githubcopilot.com/mcp/
+claude mcp add --transport http sentry https://mcp.sentry.dev/mcp
+claude mcp add playwright npx -y @anthropic-ai/claude-code-mcp-server-playwright
+
+# 2. Fix failing MCPs
+claude mcp remove claude-flow
+claude mcp add claude-flow npx -y claude-flow@v3alpha mcp start
+
+# 3. Create skills directory
+mkdir -p ~/.claude/skills
+
+# 4. Verify MCP health
+claude mcp list
+
+# 5. Run Claude Flow diagnostics
+npx claude-flow@v3alpha doctor --fix</code></pre>
+            </section>
+
+            <!-- Recommended Tools -->
+            <section class="wiki-section">
+                <h2>Recommended External Tools</h2>
+
+                <div class="wiki-card-grid">
+                    <div class="wiki-card">
+                        <a href="https://github.com/hesreallyhim/awesome-claude-code" target="_blank">
+                            <span class="badge badge-gold">CURATED</span>
+                            <div class="wiki-card-title">Awesome Claude Code</div>
+                            <div class="wiki-card-desc">Curated list of skills, hooks, slash-commands, and plugins.</div>
+                        </a>
+                    </div>
+                    <div class="wiki-card">
+                        <a href="https://github.com/alirezarezvani/claude-code-skill-factory" target="_blank">
+                            <span class="badge badge-success">SKILLS</span>
+                            <div class="wiki-card-title">Skill Factory</div>
+                            <div class="wiki-card-desc">Toolkit for building production-ready Claude Skills at scale.</div>
+                        </a>
+                    </div>
+                    <div class="wiki-card">
+                        <a href="https://github.com/modelcontextprotocol/servers" target="_blank">
+                            <span class="badge badge-warning">OFFICIAL</span>
+                            <div class="wiki-card-title">MCP Servers Repo</div>
+                            <div class="wiki-card-desc">Official Model Context Protocol server implementations.</div>
+                        </a>
+                    </div>
+                    <div class="wiki-card">
+                        <a href="https://github.com/microsoft/playwright-mcp" target="_blank">
+                            <span class="badge badge-success">MICROSOFT</span>
+                            <div class="wiki-card-title">Playwright MCP</div>
+                            <div class="wiki-card-desc">Official Microsoft Playwright MCP server for browser automation.</div>
+                        </a>
+                    </div>
+                </div>
+
+                <h3>Status Line Enhancements</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Tool</th>
+                            <th>Features</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>CCometixLine</strong></td>
+                            <td>High-performance Rust implementation with Git integration, usage tracking</td>
+                        </tr>
+                        <tr>
+                            <td><strong>claudia-statusline</strong></td>
+                            <td>SQLite-backed persistence with progress bars, burn rate calculation</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Best Practices -->
+            <section class="wiki-section">
+                <h2>Workflow Best Practices</h2>
+
+                <h3>The Plan-First Approach</h3>
+                <ol>
+                    <li>Start with <code>/plan</code> mode for complex tasks</li>
+                    <li>Iterate with Claude until the plan is solid</li>
+                    <li>Switch to auto-accept edits mode</li>
+                    <li>Validate results with tests and linting</li>
+                </ol>
+
+                <h3>MCP Server Guidelines</h3>
+                <ul>
+                    <li>Start with read-only servers (docs, search, observability)</li>
+                    <li>Scope each server to a narrow blast radius (per-project keys, limited directories)</li>
+                    <li>Log who called what to see how agents use your tools</li>
+                    <li>Use dev/test data for database MCP servers</li>
+                </ul>
+
+                <h3>Hook Security</h3>
+                <ul>
+                    <li>Never include secrets in hook commands</li>
+                    <li>Use environment variables for sensitive data</li>
+                    <li>Review all hooks before registering them</li>
+                    <li>Test hooks in isolation before enabling</li>
+                </ul>
+            </section>
+
+            <!-- Resources -->
+            <section class="wiki-section">
+                <h2>External Resources</h2>
+                <ul>
+                    <li><a href="https://code.claude.com/docs/en/hooks-guide" target="_blank">Claude Code Hooks Guide</a> - Official documentation</li>
+                    <li><a href="https://www.anthropic.com/engineering/claude-code-best-practices" target="_blank">Claude Code Best Practices</a> - Anthropic engineering blog</li>
+                    <li><a href="https://mcpcat.io/guides/best-mcp-servers-for-claude-code/" target="_blank">Best MCP Servers Guide</a> - MCPcat curated list</li>
+                    <li><a href="https://apidog.com/blog/top-10-mcp-servers-for-claude-code/" target="_blank">Top 10 MCP Servers</a> - Apidog recommendations</li>
+                    <li><a href="https://github.com/ruvnet/claude-flow" target="_blank">Claude Flow Repository</a> - Agent orchestration framework</li>
+                </ul>
+            </section>
+
+            <footer class="wiki-footer">
+                <p>MPN Conductor Documentation v1.0 | Developer Tools Guide | Updated: January 2026</p>
+                <p>Claude Code v2.1.12 | Claude Flow v3.0.0-alpha.86</p>
+            </footer>
+        </main>
+    </div>
+</body>
+</html>

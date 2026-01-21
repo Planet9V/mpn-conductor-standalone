@@ -1,0 +1,60 @@
+# PSYCHOSCORE Mac/CPU Container
+# Supports both training and inference on Apple Silicon
+FROM python:3.11-slim
+
+LABEL maintainer="MPN Team"
+LABEL description="PSYCHOSCORE: Training + Inference for Mac Apple Silicon"
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    libsndfile1 \
+    wget \
+    curl \
+    unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy requirements
+COPY requirements-mac.txt .
+
+# Install Python dependencies
+# Note: bitsandbytes excluded as it's CUDA-only
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements-mac.txt
+
+# Copy application code
+COPY . .
+
+# Create directories with persistence in mind
+RUN mkdir -p /app/data/raw \
+    /app/data/processed \
+    /app/data/tokenized \
+    /app/data/tokenized/train \
+    /app/data/tokenized/val \
+    /app/data/tokenized/test \
+    /app/data/synthetic \
+    /app/data/emopia \
+    /app/checkpoints/psychoscore \
+    /app/logs \
+    /app/eval_samples \
+    /app/tokenizers/psychoscore
+
+# Make scripts executable
+RUN chmod +x /app/scripts/*.sh 2>/dev/null || true
+
+# Environment variables for training
+ENV MODEL_PATH=/app/checkpoints/psychoscore/final
+ENV DEVICE=cpu
+
+# Default entrypoint - can be overridden
+ENTRYPOINT ["python"]
+
+# Default command: run the inference server
+CMD ["inference/server.py"]
+

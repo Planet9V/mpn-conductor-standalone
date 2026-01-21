@@ -43,6 +43,14 @@
                     <li><a href="deployment.html" class="wiki-nav-link">Deployment Guide</a></li>
                 </ul>
             </div>
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Developer Tools</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="developer-tools.html" class="wiki-nav-link">Claude Code Tools</a></li>
+                    <li><a href="mcp-servers.html" class="wiki-nav-link">MCP Servers</a></li>
+                    <li><a href="workflow-automation.html" class="wiki-nav-link">Workflow Automation</a></li>
+                </ul>
+            </div>
         </nav>
 
         <main class="wiki-content">
@@ -252,22 +260,22 @@
             </section>
 
             <section class="wiki-section">
-                <h2>AI Integration (Optional)</h2>
+                <h2>AI Integration & Psychoscore v2 (Hybrid)</h2>
                 <table>
                     <tr>
-                        <th>Provider</th>
+                        <th>Provider/Engine</th>
                         <th>Models</th>
                         <th>Purpose</th>
                     </tr>
                     <tr>
-                        <td>OpenRouter</td>
-                        <td>GPT-4, Claude, Llama</td>
-                        <td>Enhanced melody generation</td>
+                        <td><strong>Psychoscore v2</strong></td>
+                        <td>MusicGen-Medium, CLAP, Wav2Vec2</td>
+                        <td><strong>Hybrid Inference:</strong> AI Audio + Symbolic CoT</td>
                     </tr>
                     <tr>
-                        <td>HuggingFace</td>
-                        <td>MusicGen, AudioLDM</td>
-                        <td>Neural music synthesis</td>
+                        <td>OpenRouter</td>
+                        <td>GPT-4, Claude, Llama</td>
+                        <td>Enhanced melody generation (Silver Labeling)</td>
                     </tr>
                     <tr>
                         <td>ElevenLabs</td>
@@ -276,8 +284,9 @@
                     </tr>
                 </table>
                 <div class="callout callout-info">
-                    <div class="callout-title">AI is Optional</div>
-                    <p>All core features work without API keys. AI enhances but doesn't replace algorithmic composition.
+                    <div class="callout-title">Hybrid Architecture</div>
+                    <p>The system now supports a hybrid approach: v1 Symbolic Logic for structure and v2 Foundation
+                        Models for high-fidelity audio rendering.
                     </p>
                 </div>
             </section>

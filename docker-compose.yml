@@ -1,4 +1,12 @@
-version: '3.8'
+# =============================================================================
+# MPN Conductor - Docker Compose
+# Supports both GPU (NVIDIA CUDA) and Mac/CPU (Apple Silicon) configurations
+#
+# Usage:
+#   Auto-detect:  ./scripts/start.sh
+#   Force Mac:    docker compose up -d
+#   Force GPU:    docker compose --profile gpu up -d
+# =============================================================================
 
 services:
   # ===========================================
@@ -10,11 +18,11 @@ services:
       dockerfile: Dockerfile
     container_name: mpn-conductor-app
     ports:
-      - "0.0.0.0:3001:3000" # Bind to all interfaces (LAN, Tailscale, etc.)
+      - "0.0.0.0:3001:3000"
     environment:
       - NODE_ENV=production
       - DATABASE_URL=postgresql://mpn_user:mpn_secure_2026!@mpn-postgres:5432/mpn_conductor
-      - PSYCHOSCORE_SERVER_URL=http://host.docker.internal:8001
+      - PSYCHOSCORE_SERVER_URL=http://psychoscore-inference:8001
       - ELEVENLABS_API_KEY=sk_b7544b20997b99c14349e395cddb91cefe883e0a83bea463
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
     extra_hosts:
@@ -22,15 +30,17 @@ services:
     depends_on:
       mpn-postgres:
         condition: service_healthy
+      psychoscore-inference:
+        condition: service_started
     networks:
       - mpn-internal
     restart: unless-stopped
 
   # ===========================================
-  # PostgreSQL Database (Local Only)
+  # PostgreSQL Database
   # ===========================================
   mpn-postgres:
-    image: pgvector/pgvector:pg16 # PostgreSQL 16 with pgvector pre-installed
+    image: pgvector/pgvector:pg16
     container_name: mpn-conductor-postgres
     environment:
       POSTGRES_USER: mpn_user
@@ -39,8 +49,6 @@ services:
     volumes:
       - mpn_postgres_data:/var/lib/postgresql/data
       - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    # SECURITY: Only expose to internal network, not host
-    # Remove 'ports' to prevent external access
     ports:
       - "5433:5432"
     healthcheck:
@@ -52,17 +60,81 @@ services:
       - mpn-internal
     restart: unless-stopped
 
+  # ===========================================
+  # PSYCHOSCORE Inference - Mac/CPU (Default)
+  # Uses Dockerfile.mps for Apple Silicon and x86 CPU
+  # ===========================================
+  psychoscore-inference:
+    build:
+      context: ./ml/psychoscore_v2
+      dockerfile: Dockerfile.mps
+    container_name: psychoscore-inference
+    environment:
+      - MODEL_PATH=/app/checkpoints/psychoscore/final
+      - DEVICE=${PSYCHOSCORE_DEVICE:-mps}
+      - HUGGINGFACE_API_KEY=${HUGGINGFACE_API_KEY:-}
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./ml/psychoscore_v2/checkpoints:/app/checkpoints
+      - ./ml/psychoscore_v2/logs:/app/logs
+      - ./ml/psychoscore_v2/data:/app/data
+      - ./ml/psychoscore_v2/output:/app/output
+    ports:
+      - "8000:8000"
+    command: [ "uvicorn", "scripts.serve:app", "--host", "0.0.0.0", "--port", "8000" ]
+    networks:
+      - mpn-internal
+    restart: unless-stopped
+
+  # ===========================================
+  # PSYCHOSCORE Inference - GPU (NVIDIA CUDA)
+  # Activated with: docker compose --profile gpu up -d
+  # ===========================================
+  psychoscore-inference-gpu:
+    build:
+      context: ./ml/psychoscore_v2
+      dockerfile: Dockerfile.gpu
+    container_name: psychoscore-inference-gpu
+    profiles:
+      - gpu
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [ gpu ]
+    environment:
+      - MODEL_PATH=/app/checkpoints/psychoscore/final
+      - DEVICE=cuda
+      - NVIDIA_VISIBLE_DEVICES=all
+      - HUGGINGFACE_API_KEY=${HUGGINGFACE_API_KEY:-}
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./ml/psychoscore_v2/checkpoints:/app/checkpoints
+      - ./ml/psychoscore_v2/logs:/app/logs
+      - ./ml/psychoscore_v2/data:/app/data
+      - ./ml/psychoscore_v2/output:/app/output
+      - psychoscore-cache:/app/.cache
+    ports:
+      - "8000:8000"
+    command: [ "uvicorn", "scripts.serve:app", "--host", "0.0.0.0", "--port", "8000" ]
+    networks:
+      - mpn-internal
+    restart: unless-stopped
+
 # ===========================================
-# Internal Network
+# Networks
 # ===========================================
 networks:
   mpn-internal:
     driver: bridge
-    # internal: true removed to allow host access
 
-    # ===========================================
-    # Persistent Volumes
-    # ===========================================
+# ===========================================
+# Volumes
+# ===========================================
 volumes:
   mpn_postgres_data:
     name: mpn_conductor_postgres_data
+  psychoscore-cache:
+    name: psychoscore_model_cache

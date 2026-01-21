@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MPN Conductor Documentation</title>
     <link rel="stylesheet" href="wiki.css">
 </head>
+
 <body>
     <div class="wiki-container">
         <!-- Sidebar Navigation -->
@@ -46,6 +48,15 @@
                     <li><a href="deployment.html" class="wiki-nav-link">Deployment Guide</a></li>
                 </ul>
             </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Developer Tools</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="developer-tools.html" class="wiki-nav-link">Claude Code Tools</a></li>
+                    <li><a href="mcp-servers.html" class="wiki-nav-link">MCP Servers</a></li>
+                    <li><a href="workflow-automation.html" class="wiki-nav-link">Workflow Automation</a></li>
+                </ul>
+            </div>
         </nav>
 
         <!-- Main Content -->
@@ -68,7 +79,7 @@
 
                 <div class="callout">
                     <div class="callout-title">Current Version</div>
-                    <p>v3.0 | Canon v2.4 | 132 Passing Tests | Docker Ready</p>
+                    <p>v3.0 | Canon v2.4 | Pyschoscore v2 Hybrid (Foundations Ready) | Docker Ready</p>
                 </div>
             </section>
 
@@ -136,6 +147,27 @@
                             <span class="badge badge-error">DEPLOY</span>
                             <div class="wiki-card-title">Deployment Guide</div>
                             <div class="wiki-card-desc">Docker, production, and infrastructure.</div>
+                        </a>
+                    </div>
+                    <div class="wiki-card">
+                        <a href="developer-tools.html">
+                            <span class="badge badge-success">AI TOOLS</span>
+                            <div class="wiki-card-title">Claude Code Tools</div>
+                            <div class="wiki-card-desc">MCP servers, skills, hooks, and workflow enhancements.</div>
+                        </a>
+                    </div>
+                    <div class="wiki-card">
+                        <a href="mcp-servers.html">
+                            <span class="badge badge-warning">MCP</span>
+                            <div class="wiki-card-title">MCP Servers</div>
+                            <div class="wiki-card-desc">Model Context Protocol server configurations.</div>
+                        </a>
+                    </div>
+                    <div class="wiki-card">
+                        <a href="workflow-automation.html">
+                            <span class="badge badge-gold">AUTOMATION</span>
+                            <div class="wiki-card-title">Workflow Automation</div>
+                            <div class="wiki-card-desc">Hooks, n8n integration, and automated pipelines.</div>
                         </a>
                     </div>
                 </div>
@@ -227,4 +259,5 @@ docker-compose up -d</code></pre>
         </main>
     </div>
 </body>
+
 </html>

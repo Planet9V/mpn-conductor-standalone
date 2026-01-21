@@ -1,14 +1,15 @@
-# PSYCHOSCORE Training Docker Compose
-# Run with: docker compose up --build
+# PSYCHOSCORE Docker Compose
+# Supports: training (GPU/CPU) and inference
+# Run training: docker compose --profile train-mac up
+# Run inference: docker compose --profile inference up
 
 services:
+  # GPU Training (Linux with NVIDIA)
   psychoscore-train:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: psychoscore-training
-
-    # GPU access
     deploy:
       resources:
         reservations:
@@ -16,61 +17,67 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [ gpu ]
-
-    # Environment
     environment:
       - NVIDIA_VISIBLE_DEVICES=all
       - HUGGINGFACE_API_KEY=${HUGGINGFACE_API_KEY:-}
       - WANDB_API_KEY=${WANDB_API_KEY:-}
       - PYTHONUNBUFFERED=1
-
-    # Volumes for persistence
     volumes:
       - ./data:/app/data
       - ./checkpoints:/app/checkpoints
       - ./logs:/app/logs
       - ./eval_samples:/app/eval_samples
       - psychoscore-cache:/app/.cache
-
-    # Resource limits
-    shm_size: '8gb' # Shared memory for DataLoader workers
-
-    # Keep container running for interactive use
+    shm_size: '8gb'
     stdin_open: true
     tty: true
+    command: scripts/run_training_pipeline.py --config train/config.yaml
+    profiles:
+      - train-gpu
 
-    # Default command
-    command: python scripts/run_training_pipeline.py --config train/config.yaml
+  # Mac Training (Apple Silicon / CPU)
+  psychoscore-train-mac:
+    build:
+      context: .
+      dockerfile: Dockerfile.mac
+    container_name: psychoscore-training-mac
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DEVICE=cpu
+    volumes:
+      # CRITICAL: Mount checkpoints to persist trained model
+      - ./checkpoints:/app/checkpoints
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./eval_samples:/app/eval_samples
+      - ./tokenizers:/app/tokenizers
+      - mac-cache:/app/.cache
+    stdin_open: true
+    tty: true
+    command: scripts/run_training_pipeline.py --config train/config_mac.yaml --num-synthetic 50000
+    profiles:
+      - train-mac
 
   # Inference server (after training)
   psychoscore-inference:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.mac
     container_name: psychoscore-inference
-
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [ gpu ]
-
     environment:
       - MODEL_PATH=/app/checkpoints/psychoscore/final
-
+      - DEVICE=cpu
     volumes:
       - ./checkpoints:/app/checkpoints:ro
-
+      - ./tokenizers:/app/tokenizers:ro
     ports:
-      - "8001:8000"
-
-    command: python inference/server.py
-
-    # Don't start by default
+      - "8001:8001"
+    command: inference/server.py
     profiles:
       - inference
 
 volumes:
   psychoscore-cache:
+  mac-cache:
+
+

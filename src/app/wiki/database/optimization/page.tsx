@@ -105,7 +105,7 @@ LIMIT 10;`}
                             <tr>
                                 <td className="px-4 py-2 font-medium">GIN</td>
                                 <td className="px-4 py-2">JSONB containment, arrays</td>
-                                <td className="px-4 py-2 font-mono text-sm">metadata @&gt; '{"{}"...}'</td>
+                                <td className="px-4 py-2 font-mono text-sm">metadata @&gt; &apos;&#123;&quot;&#123;&#125;&quot;...&#125;&apos;</td>
                             </tr>
                             <tr>
                                 <td className="px-4 py-2 font-medium">IVFFlat</td>

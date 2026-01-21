@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workflow Automation - MPN Conductor Documentation</title>
+    <link rel="stylesheet" href="wiki.css">
+</head>
+<body>
+    <div class="wiki-container">
+        <!-- Sidebar Navigation -->
+        <nav class="wiki-sidebar">
+            <a href="index.html" class="wiki-logo">MPN DOCS</a>
+            <div class="wiki-logo-sub">Musical Psychometric Notation</div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Getting Started</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="index.html" class="wiki-nav-link">Home</a></li>
+                    <li><a href="quickstart.html" class="wiki-nav-link">Quick Start</a></li>
+                    <li><a href="features.html" class="wiki-nav-link">Features</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Architecture</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="architecture.html" class="wiki-nav-link">System Overview</a></li>
+                    <li><a href="components.html" class="wiki-nav-link">Components</a></li>
+                    <li><a href="file-index.html" class="wiki-nav-link">File Index</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Reference</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="api-reference.html" class="wiki-nav-link">API Reference</a></li>
+                    <li><a href="theory.html" class="wiki-nav-link">Theory</a></li>
+                    <li><a href="testing.html" class="wiki-nav-link">Testing</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Deployment</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="deployment.html" class="wiki-nav-link">Deployment Guide</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Developer Tools</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="developer-tools.html" class="wiki-nav-link">Claude Code Tools</a></li>
+                    <li><a href="mcp-servers.html" class="wiki-nav-link">MCP Servers</a></li>
+                    <li><a href="workflow-automation.html" class="wiki-nav-link active">Workflow Automation</a></li>
+                </ul>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="wiki-content">
+            <div class="wiki-breadcrumb">
+                <a href="index.html">Docs</a> / <a href="developer-tools.html">Developer Tools</a> / Workflow Automation
+            </div>
+
+            <h1 class="wiki-title">Workflow Automation</h1>
+            <p class="wiki-subtitle">Hooks, Skills, n8n Integration, and Automated Development Pipelines</p>
+
+            <div class="callout">
+                <div class="callout-title">Automation Philosophy</div>
+                <p>Turn suggestions into guaranteed actions. Hooks provide deterministic control over your AI-assisted workflow, ensuring consistent quality without manual intervention.</p>
+            </div>
+
+            <!-- Workflow Overview -->
+            <section class="wiki-section">
+                <h2>Automation Architecture</h2>
+
+                <div class="wiki-card-grid">
+                    <div class="wiki-card">
+                        <span class="badge badge-warning">HOOKS</span>
+                        <div class="wiki-card-title">Lifecycle Hooks</div>
+                        <div class="wiki-card-desc">Automatic triggers at specific points in Claude Code operation.</div>
+                    </div>
+                    <div class="wiki-card">
+                        <span class="badge badge-success">SKILLS</span>
+                        <div class="wiki-card-title">Reusable Skills</div>
+                        <div class="wiki-card-desc">Custom slash commands that hot-reload on modification.</div>
+                    </div>
+                    <div class="wiki-card">
+                        <span class="badge badge-gold">N8N</span>
+                        <div class="wiki-card-title">n8n Workflows</div>
+                        <div class="wiki-card-desc">Visual workflow builder with MCP integration.</div>
+                    </div>
+                    <div class="wiki-card">
+                        <span class="badge badge-error">SWARM</span>
+                        <div class="wiki-card-title">Claude Flow</div>
+                        <div class="wiki-card-desc">Multi-agent orchestration with anti-drift configuration.</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Hooks Deep Dive -->
+            <section class="wiki-section">
+                <h2>Lifecycle Hooks</h2>
+
+                <h3>Hook Events Reference</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Event</th>
+                            <th>Trigger Point</th>
+                            <th>Can Block</th>
+                            <th>Use Cases</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>SessionStart</code></td>
+                            <td>Session begins</td>
+                            <td>No</td>
+                            <td>Load context, set environment</td>
+                        </tr>
+                        <tr>
+                            <td><code>UserPromptSubmit</code></td>
+                            <td>User sends prompt</td>
+                            <td>Yes</td>
+                            <td>Skill evaluation, intent detection</td>
+                        </tr>
+                        <tr>
+                            <td><code>PreToolUse</code></td>
+                            <td>Before tool call</td>
+                            <td>Yes</td>
+                            <td>Validation, security checks</td>
+                        </tr>
+                        <tr>
+                            <td><code>PostToolUse</code></td>
+                            <td>After tool call</td>
+                            <td>No</td>
+                            <td>Formatting, testing, notifications</td>
+                        </tr>
+                        <tr>
+                            <td><code>PermissionRequest</code></td>
+                            <td>Permission dialog</td>
+                            <td>Yes</td>
+                            <td>Auto-approve safe operations</td>
+                        </tr>
+                        <tr>
+                            <td><code>SessionEnd</code></td>
+                            <td>Session ends</td>
+                            <td>No</td>
+                            <td>Save state, export metrics</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <h3>Complete Hooks Configuration</h3>
+                <pre><code>{
+  "SessionStart": [
+    {
+      "command": "echo 'MPN Conductor session started' && date"
+    },
+    {
+      "command": "npx claude-flow@v3alpha hooks session-start --session-id mpn-$(date +%s)"
+    }
+  ],
+
+  "UserPromptSubmit": [
+    {
+      "matcher": { "prompt": ".*test.*" },
+      "command": "echo '[SKILL] Test-related prompt detected'"
+    }
+  ],
+
+  "PreToolUse": [
+    {
+      "matcher": { "tool_name": "Bash", "command": "rm -rf.*" },
+      "command": "echo 'BLOCKED: Dangerous delete operation' && exit 1"
+    },
+    {
+      "matcher": { "tool_name": "Bash", "command": "git push --force.*" },
+      "command": "echo 'BLOCKED: Force push requires manual confirmation' && exit 1"
+    },
+    {
+      "matcher": { "tool_name": "Bash", "command": "git commit" },
+      "command": "npm run lint --silent && npm run typecheck --silent"
+    }
+  ],
+
+  "PostToolUse": [
+    {
+      "matcher": { "tool_name": "Write|Edit", "file_path": ".*\\.(ts|tsx|js|jsx)$" },
+      "command": "prettier --write \"$FILE_PATH\" 2>/dev/null || true"
+    },
+    {
+      "matcher": { "tool_name": "Write|Edit", "file_path": ".*\\.test\\.(ts|tsx)$" },
+      "command": "npm run test -- --testPathPattern=\"$FILE_PATH\" --passWithNoTests 2>/dev/null || true"
+    },
+    {
+      "matcher": { "tool_name": "Write", "file_path": ".*\\.(ts|tsx)$" },
+      "command": "npx eslint --fix \"$FILE_PATH\" 2>/dev/null || true"
+    }
+  ],
+
+  "SessionEnd": [
+    {
+      "command": "npx claude-flow@v3alpha hooks session-end --export-metrics true"
+    }
+  ]
+}</code></pre>
+
+                <h3>Hook Environment Variables</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Variable</th>
+                            <th>Available In</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>$FILE_PATH</code></td>
+                            <td>PostToolUse</td>
+                            <td>Path of the file that was modified</td>
+                        </tr>
+                        <tr>
+                            <td><code>$TOOL_NAME</code></td>
+                            <td>PreToolUse, PostToolUse</td>
+                            <td>Name of the tool being used</td>
+                        </tr>
+                        <tr>
+                            <td><code>$PROMPT</code></td>
+                            <td>UserPromptSubmit</td>
+                            <td>The user's prompt text</td>
+                        </tr>
+                        <tr>
+                            <td><code>$SESSION_ID</code></td>
+                            <td>All events</td>
+                            <td>Current session identifier</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Skills System -->
+            <section class="wiki-section">
+                <h2>Reusable Skills System</h2>
+
+                <h3>Skills Directory Structure</h3>
+                <pre><code>~/.claude/skills/
+├── code-review.md      # Custom code review skill
+├── tdd-workflow.md     # Test-driven development
+├── security-audit.md   # Security analysis
+└── mpn-specific/
+    ├── score-gen.md    # Score generation workflow
+    └── audio-test.md   # Audio synthesis testing</code></pre>
+
+                <h3>Creating a Custom Skill</h3>
+                <p>Skills are markdown files that define reusable workflows:</p>
+                <pre><code># ~/.claude/skills/tdd-workflow.md
+
+## TDD Workflow Skill
+
+### Trigger
+Activated when user mentions "TDD", "test-driven", or "red-green-refactor"
+
+### Instructions
+1. **Red Phase**: Write a failing test first
+   - Create test file if needed
+   - Write test that captures the requirement
+   - Verify test fails
+
+2. **Green Phase**: Write minimal code to pass
+   - Implement just enough to pass the test
+   - Run test to verify it passes
+
+3. **Refactor Phase**: Improve code quality
+   - Clean up implementation
+   - Ensure tests still pass
+   - Run linter and formatter
+
+### Validation
+- All tests must pass before completion
+- Code coverage should not decrease
+- No linting errors allowed</code></pre>
+
+                <h3>Skill Hot-Reloading</h3>
+                <p>Skills automatically reload when modified - no restart needed. Edit a skill file and use it immediately.</p>
+
+                <div class="callout callout-info">
+                    <div class="callout-title">Project-Specific Skills</div>
+                    <p>Place skills in <code>.claude/skills/</code> within your project for project-specific workflows that travel with your repository.</p>
+                </div>
+            </section>
+
+            <!-- n8n Integration -->
+            <section class="wiki-section">
+                <h2>n8n Workflow Integration</h2>
+
+                <p>This project includes the <code>n8n-workflow-builder</code> MCP server for visual workflow automation.</p>
+
+                <h3>Available n8n MCP Tools</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Tool</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>list_workflows</code></td>
+                            <td>List all workflows with status and tags</td>
+                        </tr>
+                        <tr>
+                            <td><code>get_workflow</code></td>
+                            <td>Get detailed workflow configuration</td>
+                        </tr>
+                        <tr>
+                            <td><code>create_workflow</code></td>
+                            <td>Create new workflow with nodes and connections</td>
+                        </tr>
+                        <tr>
+                            <td><code>update_workflow</code></td>
+                            <td>Update existing workflow configuration</td>
+                        </tr>
+                        <tr>
+                            <td><code>activate_workflow</code></td>
+                            <td>Enable workflow for automatic execution</td>
+                        </tr>
+                        <tr>
+                            <td><code>list_executions</code></td>
+                            <td>View workflow execution history</td>
+                        </tr>
+                        <tr>
+                            <td><code>list_available_nodes</code></td>
+                            <td>List all available n8n node types</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <h3>Example: Create CI/CD Workflow</h3>
+                <pre><code># In Claude Code:
+"Create an n8n workflow that:
+1. Triggers on GitHub push to main branch
+2. Runs tests using the Execute Command node
+3. Sends Slack notification on success or failure
+4. Updates the deployment status"</code></pre>
+
+                <h3>n8n + Claude Code Pipeline</h3>
+                <div class="file-tree">
+                    <div class="file-tree-item">1. Developer pushes code</div>
+                    <div class="file-tree-item">   ↓</div>
+                    <div class="file-tree-item">2. n8n webhook triggers workflow</div>
+                    <div class="file-tree-item">   ↓</div>
+                    <div class="file-tree-item">3. Claude Code reviews changes (via MCP)</div>
+                    <div class="file-tree-item">   ↓</div>
+                    <div class="file-tree-item">4. Automated tests run</div>
+                    <div class="file-tree-item">   ↓</div>
+                    <div class="file-tree-item">5. Deploy or notify based on results</div>
+                </div>
+            </section>
+
+            <!-- Claude Flow Orchestration -->
+            <section class="wiki-section">
+                <h2>Claude Flow Agent Orchestration</h2>
+
+                <h3>Anti-Drift Configuration</h3>
+                <p>Prevent goal drift, context drift, and agent desynchronization:</p>
+                <pre><code># Initialize anti-drift swarm
+npx claude-flow@v3alpha swarm init \
+  --topology hierarchical \
+  --max-agents 8 \
+  --strategy specialized</code></pre>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Setting</th>
+                            <th>Value</th>
+                            <th>Anti-Drift Benefit</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Topology</td>
+                            <td><code>hierarchical</code></td>
+                            <td>Coordinator validates each output against goal</td>
+                        </tr>
+                        <tr>
+                            <td>Max Agents</td>
+                            <td><code>6-8</code></td>
+                            <td>Fewer agents = less coordination overhead</td>
+                        </tr>
+                        <tr>
+                            <td>Strategy</td>
+                            <td><code>specialized</code></td>
+                            <td>Clear boundaries, no role overlap</td>
+                        </tr>
+                        <tr>
+                            <td>Consensus</td>
+                            <td><code>raft</code></td>
+                            <td>Leader maintains authoritative state</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <h3>Agent Task Routing</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Task Type</th>
+                            <th>Agents</th>
+                            <th>Config</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Bug Fix</td>
+                            <td>coordinator, researcher, coder, tester</td>
+                            <td>hierarchical/specialized</td>
+                        </tr>
+                        <tr>
+                            <td>Feature</td>
+                            <td>coordinator, architect, coder, tester, reviewer</td>
+                            <td>hierarchical/specialized</td>
+                        </tr>
+                        <tr>
+                            <td>Refactor</td>
+                            <td>coordinator, architect, coder, reviewer</td>
+                            <td>hierarchical/specialized</td>
+                        </tr>
+                        <tr>
+                            <td>Security</td>
+                            <td>coordinator, security-architect, auditor</td>
+                            <td>hierarchical/specialized</td>
+                        </tr>
+                        <tr>
+                            <td>Docs</td>
+                            <td>researcher, api-docs</td>
+                            <td>mesh/balanced</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <h3>Background Workers</h3>
+                <pre><code># Start daemon with workers
+npx claude-flow@v3alpha daemon start
+
+# List workers
+npx claude-flow@v3alpha hooks worker list
+
+# Trigger specific worker
+npx claude-flow@v3alpha hooks worker dispatch --trigger audit</code></pre>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Worker</th>
+                            <th>Priority</th>
+                            <th>Function</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>ultralearn</code></td>
+                            <td>normal</td>
+                            <td>Deep knowledge acquisition</td>
+                        </tr>
+                        <tr>
+                            <td><code>optimize</code></td>
+                            <td>high</td>
+                            <td>Performance optimization</td>
+                        </tr>
+                        <tr>
+                            <td><code>audit</code></td>
+                            <td>critical</td>
+                            <td>Security analysis</td>
+                        </tr>
+                        <tr>
+                            <td><code>testgaps</code></td>
+                            <td>normal</td>
+                            <td>Test coverage analysis</td>
+                        </tr>
+                        <tr>
+                            <td><code>document</code></td>
+                            <td>normal</td>
+                            <td>Auto-documentation</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- MPN-Specific Workflows -->
+            <section class="wiki-section">
+                <h2>MPN Conductor Workflows</h2>
+
+                <h3>Score Generation Pipeline</h3>
+                <pre><code># Automated score generation workflow
+1. Input psychological state data
+   ↓
+2. PsychometricCalculus processes data
+   ↓
+3. LeitmotifGenerator creates actor signatures
+   ↓
+4. ScoreOrchestrator arranges multi-stave score
+   ↓
+5. AudioEngine synthesizes playback
+   ↓
+6. Visualization renders 3D display</code></pre>
+
+                <h3>Test Automation Hook</h3>
+                <pre><code># PostToolUse hook for MPN components
+{
+  "matcher": {
+    "tool_name": "Write|Edit",
+    "file_path": ".*src/.*\\.(ts|tsx)$"
+  },
+  "command": "npm run test -- --testPathPattern='src/' --passWithNoTests"
+}</code></pre>
+
+                <h3>Audio Quality Check</h3>
+                <pre><code># Hook to validate Tone.js synthesis
+{
+  "matcher": {
+    "tool_name": "Write",
+    "file_path": ".*audio.*\\.ts$"
+  },
+  "command": "npm run test -- --testPathPattern='audio' && echo 'Audio tests passed'"
+}</code></pre>
+            </section>
+
+            <!-- Best Practices -->
+            <section class="wiki-section">
+                <h2>Automation Best Practices</h2>
+
+                <h3>Hook Safety Guidelines</h3>
+                <ul>
+                    <li><strong>Never include secrets</strong> in hook commands</li>
+                    <li><strong>Use exit codes</strong> to block operations (<code>exit 1</code> blocks PreToolUse)</li>
+                    <li><strong>Test hooks in isolation</strong> before enabling</li>
+                    <li><strong>Log hook executions</strong> for debugging</li>
+                    <li><strong>Use matchers</strong> to limit scope</li>
+                </ul>
+
+                <h3>Performance Considerations</h3>
+                <ul>
+                    <li>Keep hook commands fast (&lt;5 seconds)</li>
+                    <li>Use <code>--silent</code> flags to reduce output</li>
+                    <li>Run expensive operations in background workers</li>
+                    <li>Cache results where possible (SHA256 config caching)</li>
+                </ul>
+
+                <h3>Debugging Workflows</h3>
+                <pre><code># Enable debug mode
+claude --debug hooks
+
+# View hook execution logs
+cat ~/.claude/hooks.log
+
+# Test specific hook
+echo "test" | npx claude-flow@v3alpha hooks test --event PostToolUse</code></pre>
+
+                <div class="callout callout-warning">
+                    <div class="callout-title">Production Warning</div>
+                    <p>Always test automation workflows in development before enabling in production. Use separate hook configurations for different environments.</p>
+                </div>
+            </section>
+
+            <!-- Quick Reference -->
+            <section class="wiki-section">
+                <h2>Quick Reference</h2>
+
+                <h3>Common Commands</h3>
+                <pre><code># Skills
+mkdir -p ~/.claude/skills          # Create skills directory
+ls ~/.claude/skills                # List skills
+
+# Hooks
+cat ~/.claude/hooks.json           # View hooks config
+claude --debug hooks               # Debug hook execution
+
+# n8n
+claude mcp list                    # Verify n8n MCP connected
+
+# Claude Flow
+npx claude-flow@v3alpha doctor     # System diagnostics
+npx claude-flow@v3alpha daemon start  # Start background workers
+npx claude-flow@v3alpha swarm init    # Initialize swarm</code></pre>
+
+                <h3>File Locations</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>File</th>
+                            <th>Location</th>
+                            <th>Purpose</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Global hooks</td>
+                            <td><code>~/.claude/hooks.json</code></td>
+                            <td>User-wide automation</td>
+                        </tr>
+                        <tr>
+                            <td>Project hooks</td>
+                            <td><code>.claude/hooks.json</code></td>
+                            <td>Project-specific automation</td>
+                        </tr>
+                        <tr>
+                            <td>Global skills</td>
+                            <td><code>~/.claude/skills/</code></td>
+                            <td>Reusable skills</td>
+                        </tr>
+                        <tr>
+                            <td>Project skills</td>
+                            <td><code>.claude/skills/</code></td>
+                            <td>Project-specific skills</td>
+                        </tr>
+                        <tr>
+                            <td>MCP config</td>
+                            <td><code>~/.claude/mcp.json</code></td>
+                            <td>MCP server configuration</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <footer class="wiki-footer">
+                <p>MPN Conductor Documentation v1.0 | Workflow Automation | Updated: January 2026</p>
+                <p>Claude Code v2.1.12 | Claude Flow v3.0.0-alpha.86 | n8n MCP Integration</p>
+            </footer>
+        </main>
+    </div>
+</body>
+</html>

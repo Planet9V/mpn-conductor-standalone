@@ -43,6 +43,14 @@
                     <li><a href="deployment.html" class="wiki-nav-link">Deployment Guide</a></li>
                 </ul>
             </div>
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Developer Tools</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="developer-tools.html" class="wiki-nav-link">Claude Code Tools</a></li>
+                    <li><a href="mcp-servers.html" class="wiki-nav-link">MCP Servers</a></li>
+                    <li><a href="workflow-automation.html" class="wiki-nav-link">Workflow Automation</a></li>
+                </ul>
+            </div>
         </nav>
 
         <main class="wiki-content">
@@ -254,8 +262,396 @@ BSI = 0.3: Minimum stability</code></pre>
 └─────────────────────────────────────────────────────┘</code></pre>
             </section>
 
+            <!-- ============================================================ -->
+            <!-- PSYCHOSCORE v2 ADDITIONS - 2026-01-20T22:11:09+11:00         -->
+            <!-- ADDITIVE UPDATE - No content removed                         -->
+            <!-- ============================================================ -->
+
+            <section class="wiki-section" id="v2-update-20260120">
+                <h2>🆕 PSYCHOSCORE v2 Updates (2026-01-20)</h2>
+                <p style="color: #94a3b8; font-size: 0.9em;">
+                    <strong>Update Timestamp:</strong> 2026-01-20T22:11:09+11:00<br>
+                    <strong>Editor:</strong> Antigravity Agent (Master Editor/Auditor)<br>
+                    <strong>Type:</strong> ADDITIVE - No content removed
+                </p>
+
+                <h3>v2 Architecture Overview</h3>
+                <table>
+                    <tr>
+                        <th>Component</th>
+                        <th>v1 (Current)</th>
+                        <th>v2 (New)</th>
+                    </tr>
+                    <tr>
+                        <td>Base Model</td>
+                        <td>GPT-2 (774M)</td>
+                        <td>MusicGen-medium (600M)</td>
+                    </tr>
+                    <tr>
+                        <td>Output</td>
+                        <td>MIDI tokens</td>
+                        <td>Audio waveform</td>
+                    </tr>
+                    <tr>
+                        <td>Conditioning</td>
+                        <td>Discrete tokens</td>
+                        <td>Continuous 768D embeddings</td>
+                    </tr>
+                    <tr>
+                        <td>Training</td>
+                        <td>QLoRA</td>
+                        <td>LoRA + DPO alignment</td>
+                    </tr>
+                    <tr>
+                        <td>Scoring</td>
+                        <td>Loss only</td>
+                        <td>CLAP reward model</td>
+                    </tr>
+                </table>
+            </section>
+
+            <section class="wiki-section" id="v2-core-equations">
+                <h2>v2 Core Equations (mckenney_lacan_calculus.py)</h2>
+                <p><em>Added: 2026-01-20T22:11:09+11:00</em></p>
+
+                <h3>§2 Trauma Equations</h3>
+                <pre><code>// Equation 2.1: Trauma → MIDI Velocity
+v(τ) = v_min + τ × (v_max - v_min)
+v(τ) = 20 + 107τ        // MIDI velocity [20, 127]
+
+// Equation 2.2: Trauma → Dynamic Marking
+δ(τ) = {
+    ppp  if τ < 0.1
+    pp   if τ < 0.2
+    p    if τ < 0.35
+    mp   if τ < 0.5
+    mf   if τ < 0.65
+    f    if τ < 0.8
+    ff   if τ < 0.9
+    fff  if τ ≥ 0.9
+}</code></pre>
+
+                <h3>§3 Entropy Equations</h3>
+                <pre><code>// Equation 3.1: Entropy → Tempo (with stability band)
+T(H, σ) = T_min(σ) + H × (T_max(σ) - T_min(σ))
+
+| Stability Band | T_min | T_max | Character     |
+|----------------|-------|-------|---------------|
+| Strategic      | 40    | 60    | Largo-Adagio  |
+| Operational    | 80    | 100   | Andante       |
+| Crisis         | 120   | 180   | Allegro-Presto|
+
+// Equation 3.2: Entropy → Time Signature
+μ(H) = {
+    4/4   if H < 0.3
+    3/4   if H < 0.5
+    6/8   if H < 0.6
+    5/4   if H < 0.7
+    7/8   if H < 0.85
+    free  if H ≥ 0.85
+}
+
+// Equation 4.2: Syncopation Index
+Syncopation(H) = ⌊4H⌋    // Levels 0-4</code></pre>
+
+                <h3>§4 RSI Equations</h3>
+                <pre><code>// Equation 4.1: RSI → Mode
+M(r, s, i) = {
+    Phrygian  if r > s ∧ r > i
+    Ionian    if s ≥ r ∧ s ≥ i
+    Lydian    if i > r ∧ i > s
+}
+
+// Equation 4.2: RSI → Neo-Riemannian Operation
+NRO(r, s, i) = {
+    P  if r = max(r, s, i)   // Parallel
+    R  if s = max(r, s, i)   // Relative
+    L  if i = max(r, s, i)   // Leading-tone
+}</code></pre>
+
+                <h3>§5 DISC Equations</h3>
+                <pre><code>// Equation 5.1: DISC → Instrument Family
+I(D, I, S, C) = {
+    Brass     if D = max
+    Woodwind  if I = max
+    Strings   if S = max
+    Keyboard  if C = max
+}
+
+// Equation 5.2: DISC → Articulation
+A(D, I, S, C) = {
+    staccato  if D = max
+    legato    if I = max
+    tenuto    if S = max
+    precise   if C = max
+}</code></pre>
+
+                <h3>§7 Composite Functions</h3>
+                <pre><code>// Equation 7.1: Tension Calculation
+T = α×τ + β×H + γ×(1 - BSI)
+Where: α=0.4, β=0.3, γ=0.3
+
+// Equation 7.2: Lyapunov Exponent
+λ = (τ + H - 0.5) / 2
+Range: [-0.25, 0.75]
+λ < 0:  Stable (converging)
+λ ≈ 0:  Edge of chaos
+λ > 0:  Chaotic (diverging)
+
+// Equation 7.3: Crisis Detection
+Crisis = (λ > 0.2) ∧ (BSI < 0.3)</code></pre>
+            </section>
+
+            <section class="wiki-section" id="v2-advanced-extensions">
+                <h2>v2 Advanced Extensions (advanced_extensions.py)</h2>
+                <p><em>Added: 2026-01-20T22:11:09+11:00</em></p>
+
+                <h3>Dark Triad → ADSR Mapping (RSCH-33)</h3>
+                <pre><code>// Dark Triad Vector: P_DT = [M, N, P] ∈ [0, 1]³
+
+| Trait             | Attack | Decay | Sustain | Release | Pitch Drift |
+|-------------------|--------|-------|---------|---------|-------------|
+| Machiavellianism  | 0.7    | 0.3   | 0.9     | 0.5     | -10 cents   |
+| Narcissism        | 0.1    | 0.2   | 1.0     | 0.0     | +5 cents    |
+| Psychopathy       | 0.0    | 0.0   | 0.2     | 0.1     | 0 (cold)    |</code></pre>
+
+                <h3>Cognitive Bias → Audio Effects (RSCH-34)</h3>
+                <pre><code>// Bias Susceptibility Score: BSS = Σ w_b × S_{i,b}
+
+| Bias              | Audio Effect       | Description                    |
+|-------------------|-------------------|--------------------------------|
+| Confirmation      | Low-pass filter    | Only hears consonant notes     |
+| Dunning-Kruger    | Gain boost +6dB    | Plays loudly and out of tune   |
+| Authority         | Reverb hall        | Echo of perceived power        |
+| Optimism          | Major key bias     | Transposes minor to major      |</code></pre>
+
+                <h3>Object Petit A (RSCH-10)</h3>
+                <pre><code>// The Remainder Equation (Structural Lack)
+S ∪ T ≠ U    // System + Threats ≠ Universal coverage
+Gap = a = The Unpatchable Vulnerability
+
+// Musical manifestation:
+object_a_music = {
+    deceptive_cadence_probability: a × 0.5,
+    suspension_preference: a,
+    rest_insertion_probability: a × 0.3,
+    avoid_final_resolution: a > 0.7
+}</code></pre>
+
+                <h3>Ising Hamiltonian (RSCH-40)</h3>
+                <pre><code>// Group Energy Function (Orchestral Synchronization)
+H = -Σ J_ij × σ_i × σ_j - μ Σ h_i × σ_i
+
+Where:
+σ_i = Agent state (+1 = playing, -1 = resting)
+J_ij = Interaction strength (psychometric distance)
+h_i  = External field (conductor influence)</code></pre>
+            </section>
+
+            <section class="wiki-section" id="v2-dataset-strategy">
+                <h2>v2 Dataset Strategy (01_dataset_acquisition)</h2>
+                <p><em>Added: 2026-01-20T22:11:09+11:00</em></p>
+
+                <h3>Primary Dataset Targets</h3>
+                <table>
+                    <tr>
+                        <th>Dataset</th>
+                        <th>Scale</th>
+                        <th>Format</th>
+                        <th>Role</th>
+                    </tr>
+                    <tr>
+                        <td>MetaScore (2025)</td>
+                        <td>963,000 scores</td>
+                        <td>MusicXML</td>
+                        <td>Foundation (Tier 1)</td>
+                    </tr>
+                    <tr>
+                        <td>XMIDI (2024)</td>
+                        <td>108,023 instances</td>
+                        <td>MIDI + labels</td>
+                        <td>Gold standard (Tier 3)</td>
+                    </tr>
+                    <tr>
+                        <td>Emotion4MIDI (2023)</td>
+                        <td>12,000 songs</td>
+                        <td>MIDI</td>
+                        <td>Pre-training (Tier 2)</td>
+                    </tr>
+                    <tr>
+                        <td>Synthetic (MPN)</td>
+                        <td>50,000 pairs</td>
+                        <td>MIDI + profile</td>
+                        <td>Theory enforcement</td>
+                    </tr>
+                </table>
+
+                <h3>Hybrid 4:1 Ratio Pipeline</h3>
+                <pre><code>Tier 1 (Foundation): MetaScore + Lakh    → 500k+
+Tier 2 (Synthetic):  MPN Rules Engine    → 50k
+Tier 3 (Gold):       XMIDI + EMOPIA      → 10k+
+
+Data Augmentation:
+- Pitch Shifting: ±5 semitones
+- Time Stretching: ±10% duration
+- Velocity Humanization: Gaussian noise (σ=5)
+- Chord Inversion: Voice redistribution</code></pre>
+            </section>
+
+            <section class="wiki-section" id="v2-octuplemidi">
+                <h2>v2 OctupleMIDI Representation (02_representation_protocol)</h2>
+                <p><em>Added: 2026-01-20T22:11:09+11:00</em></p>
+
+                <h3>The Problem with REMI</h3>
+                <p>Linear REMI encoding uses 8+ tokens per note, causing:</p>
+                <ul>
+                    <li>Context length explosion (1000+ tokens for 4 bars)</li>
+                    <li>GPT-2 truncation at 1024 tokens</li>
+                    <li>Loss of long-range structure</li>
+                </ul>
+
+                <h3>OctupleMIDI Solution</h3>
+                <pre><code>// Each token T is an 8-tuple:
+T = [Bar, Pos, Inst, Pitch, Dur, Vel, TimeSig, Tempo]
+
+Benefits:
+- 75% sequence length reduction
+- 4× effective context window
+- Full polyphony in 1024 tokens
+
+Implementation:
+miditok.Octuple({
+    use_programs: true,
+    use_velocities: true,   // 32 bins
+    use_time_signatures: true,
+    use_tempos: true
+})</code></pre>
+            </section>
+
+            <section class="wiki-section" id="v2-hierarchical-planning">
+                <h2>v2 Hierarchical Planning (05_hierarchical_planning)</h2>
+                <p><em>Added: 2026-01-20T22:11:09+11:00</em></p>
+
+                <h3>Chain-of-Thought Musical Planning</h3>
+                <pre><code>// Step 1: Skeleton Generation (Macro)
+[PLAN_START]
+[FORM:AABA]
+[BAR:1][CHORD:Cm9][DENSITY:Low][TRAUMA_TARGET:0.3]
+[BAR:2][CHORD:Fm7][DENSITY:Low][TRAUMA_TARGET:0.4]
+...
+[PLAN_END]
+
+// Step 2: Inpainting (Micro)
+P(Notes | Profile, Skeleton)
+
+// Cascaded LoRA Adapters:
+1. Planner Adapter:    Profile → Chord Progression
+2. Performance Adapter: Skeleton → Full MIDI</code></pre>
+            </section>
+
+            <section class="wiki-section" id="v2-implementation-files">
+                <h2>v2 Implementation Files</h2>
+                <p><em>Added: 2026-01-20T22:11:09+11:00</em></p>
+
+                <table>
+                    <tr>
+                        <th>File</th>
+                        <th>Lines</th>
+                        <th>Purpose</th>
+                    </tr>
+                    <tr>
+                        <td><code>mckenney_lacan_calculus.py</code></td>
+                        <td>450+</td>
+                        <td>Core equations (§2-§7)</td>
+                    </tr>
+                    <tr>
+                        <td><code>advanced_extensions.py</code></td>
+                        <td>450+</td>
+                        <td>Dark Triad, Biases, Object a, Ising</td>
+                    </tr>
+                    <tr>
+                        <td><code>projector.py</code></td>
+                        <td>151</td>
+                        <td>57D → 768D MLP</td>
+                    </tr>
+                    <tr>
+                        <td><code>prompt_builder.py</code></td>
+                        <td>450+</td>
+                        <td>24 instruments, 7 modes, 6 styles</td>
+                    </tr>
+                    <tr>
+                        <td><code>server_v2.py</code></td>
+                        <td>465</td>
+                        <td>FastAPI inference with CoT</td>
+                    </tr>
+                </table>
+            </section>
+
+            <section class="wiki-section" id="v2-theory-references">
+                <h2>Theory Document References</h2>
+                <p><em>Updated: 2026-01-20T22:11:09+11:00</em></p>
+
+                <table>
+                    <tr>
+                        <th>Document</th>
+                        <th>Topic</th>
+                        <th>Status</th>
+                    </tr>
+                    <tr>
+                        <td><code>RSCH-39-MUSICAL_PSYCHOMETRIC_NOTATION.md</code></td>
+                        <td>Core MPN specification</td>
+                        <td>✅ Implemented</td>
+                    </tr>
+                    <tr>
+                        <td><code>RSCH-40-ORCHESTRAL_MANIFOLD_DYNAMICS.md</code></td>
+                        <td>Ising Hamiltonian, Sheaf Cohomology</td>
+                        <td>✅ Implemented</td>
+                    </tr>
+                    <tr>
+                        <td><code>RSCH-33-DARK_TRIAD.md</code></td>
+                        <td>M/N/P → ADSR envelope</td>
+                        <td>✅ Implemented</td>
+                    </tr>
+                    <tr>
+                        <td><code>RSCH-34-COGNITIVE_BIAS.md</code></td>
+                        <td>BSS score, audio effects</td>
+                        <td>✅ Implemented</td>
+                    </tr>
+                    <tr>
+                        <td><code>RSCH-10-OBJECT_PETIT_A.md</code></td>
+                        <td>Structural lack, deceptive cadences</td>
+                        <td>✅ Implemented</td>
+                    </tr>
+                    <tr>
+                        <td><code>10_CORE_EQUATIONS.md</code></td>
+                        <td>Φ transform, state vector</td>
+                        <td>✅ Implemented</td>
+                    </tr>
+                    <tr>
+                        <td><code>11_ENTROPY_CALCULUS.md</code></td>
+                        <td>Shannon entropy, tempo</td>
+                        <td>✅ Implemented</td>
+                    </tr>
+                    <tr>
+                        <td><code>12_LYAPUNOV_STABILITY.md</code></td>
+                        <td>λ exponent, crisis detection</td>
+                        <td>✅ Implemented</td>
+                    </tr>
+                    <tr>
+                        <td><code>13_NEO_RIEMANNIAN_MATH.md</code></td>
+                        <td>PLR operations, Tonnetz</td>
+                        <td>✅ Implemented</td>
+                    </tr>
+                </table>
+            </section>
+
             <footer class="wiki-footer">
                 <p>MPN Conductor Documentation v1.0 | <a href="index.html">Back to Index</a></p>
+                <p style="color: #64748b; font-size: 0.85em;">
+                    Last Updated: 2026-01-20T22:11:09+11:00 | 
+                    v2 Math Integration Complete | 
+                    11 Equations Implemented
+                </p>
             </footer>
         </main>
     </div>

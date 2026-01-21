@@ -264,9 +264,17 @@ class TrainingPair:
         }
 
 
-def generate_training_pairs(num_pairs: int) -> List[TrainingPair]:
-    """Generate multiple training pairs"""
+def generate_training_pairs(num_pairs: int, stratified: bool = False) -> List[TrainingPair]:
+    """Generate multiple training pairs.
+    
+    Args:
+        num_pairs: Total number of pairs to generate
+        stratified: If True, ensures balanced mode distribution (min 8% per mode)
+    """
     pairs = []
+    
+    if stratified:
+        return generate_stratified_pairs(num_pairs)
     
     for _ in tqdm(range(num_pairs), desc="Generating pairs"):
         profile = generate_random_profile()
@@ -280,6 +288,160 @@ def generate_training_pairs(num_pairs: int) -> List[TrainingPair]:
         pairs.append(TrainingPair(profile=profile, music_params=music_params))
     
     return pairs
+
+
+def generate_stratified_pairs(num_pairs: int, min_per_mode: float = 0.08) -> List[TrainingPair]:
+    """Generate pairs with balanced mode distribution.
+    
+    Ensures each of the 7 modes gets at least min_per_mode (8%) of the data.
+    This prevents the model from biasing toward low-trauma modes.
+    
+    Args:
+        num_pairs: Total pairs to generate
+        min_per_mode: Minimum fraction per mode (default 8%)
+    """
+    ALL_MODES = ['Ionian', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian', 'Locrian']
+    
+    pairs_per_mode = max(1, int(num_pairs * min_per_mode))
+    remaining = num_pairs - (pairs_per_mode * len(ALL_MODES))
+    
+    pairs = []
+    mode_counts = {mode: 0 for mode in ALL_MODES}
+    
+    print(f"Stratified sampling: {pairs_per_mode} guaranteed pairs per mode, {remaining} random")
+    
+    # Phase 1: Generate guaranteed pairs for each mode
+    for target_mode in tqdm(ALL_MODES, desc="Stratified mode sampling"):
+        generated = 0
+        attempts = 0
+        max_attempts = pairs_per_mode * 50  # Limit attempts
+        
+        while generated < pairs_per_mode and attempts < max_attempts:
+            attempts += 1
+            
+            # Generate profile biased toward target mode
+            profile = generate_mode_biased_profile(target_mode)
+            music_params = profile_to_music_params(profile)
+            
+            # Verify mode matches
+            if music_params.mode == target_mode:
+                profile.key = music_params.key
+                profile.mode = music_params.mode
+                profile.tempo = music_params.tempo
+                pairs.append(TrainingPair(profile=profile, music_params=music_params))
+                mode_counts[target_mode] += 1
+                generated += 1
+    
+    # Phase 2: Generate remaining pairs randomly
+    for _ in tqdm(range(remaining), desc="Random pairs"):
+        profile = generate_random_profile()
+        music_params = profile_to_music_params(profile)
+        
+        profile.key = music_params.key
+        profile.mode = music_params.mode
+        profile.tempo = music_params.tempo
+        
+        pairs.append(TrainingPair(profile=profile, music_params=music_params))
+        mode_counts[music_params.mode] += 1
+    
+    # Shuffle to mix stratified and random
+    random.shuffle(pairs)
+    
+    # Log distribution
+    print("\nStratified mode distribution:")
+    for mode, count in sorted(mode_counts.items(), key=lambda x: x[1], reverse=True):
+        pct = (count / len(pairs)) * 100
+        print(f"  {mode}: {count} ({pct:.1f}%)")
+    
+    return pairs
+
+
+def generate_mode_biased_profile(target_mode: str) -> PsychometricProfile:
+    """Generate a profile biased toward producing a specific mode.
+    
+    Uses the inverse of MODE_RULES to select appropriate RSI/trauma values.
+    """
+    # Mode to (RSI dominant, trauma level) mapping
+    MODE_TO_RSI_TRAUMA = {
+        'Dorian': ('real', 'low'),
+        'Aeolian': ('real', 'high'),
+        'Lydian': ('symbolic', 'low'),
+        'Mixolydian': ('symbolic', 'high'),
+        'Phrygian': ('imaginary', 'low'),
+        'Locrian': ('imaginary', 'high'),
+        'Ionian': ('symbolic', 'low'),  # Default major
+    }
+    
+    rsi_dom, trauma_level = MODE_TO_RSI_TRAUMA.get(target_mode, ('symbolic', 'low'))
+    
+    # Set RSI to favor dominant register
+    if rsi_dom == 'real':
+        rsi = {'real': 0.5 + random.uniform(0, 0.3), 
+               'symbolic': 0.15 + random.uniform(0, 0.15), 
+               'imaginary': 0.15 + random.uniform(0, 0.15)}
+    elif rsi_dom == 'imaginary':
+        rsi = {'real': 0.15 + random.uniform(0, 0.15), 
+               'symbolic': 0.15 + random.uniform(0, 0.15), 
+               'imaginary': 0.5 + random.uniform(0, 0.3)}
+    else:  # symbolic
+        rsi = {'real': 0.15 + random.uniform(0, 0.15), 
+               'symbolic': 0.5 + random.uniform(0, 0.3), 
+               'imaginary': 0.15 + random.uniform(0, 0.15)}
+    
+    # Normalize to sum to 1
+    total = sum(rsi.values())
+    rsi = {k: v/total for k, v in rsi.items()}
+    
+    # Set trauma based on level
+    if trauma_level == 'high':
+        trauma = random.uniform(0.65, 0.95)
+    else:
+        trauma = random.uniform(0.05, 0.55)
+    
+    # Standard generation for other values
+    disc = {
+        'D': random.betavariate(2, 5),
+        'I': random.betavariate(3, 3),
+        'S': random.betavariate(3, 3),
+        'C': random.betavariate(2, 4),
+    }
+    
+    ocean = {k: random.betavariate(3, 3) for k in 'OCEAN'}
+    entropy = random.betavariate(2, 3)
+    
+    dark_triad = {
+        'machiavellianism': random.betavariate(1.5, 8),
+        'narcissism': random.betavariate(1.5, 8),
+        'psychopathy': random.betavariate(1.2, 10),
+    }
+    
+    all_biases = [
+        'authority', 'scarcity', 'social_proof', 'confirmation',
+        'anchoring', 'availability', 'loss_aversion', 'hindsight',
+        'dunning_kruger', 'bandwagon', 'recency', 'halo', 'framing',
+        'sunk_cost', 'optimism', 'pessimism', 'groupthink', 'blind_spot',
+        'self_serving', 'fundamental_attribution', 'negativity',
+        'positivity', 'status_quo', 'attribution', 'projection'
+    ]
+    active_biases = random.sample(all_biases, k=random.randint(0, 5))
+    
+    physics = {
+        'hamiltonian_energy': random.random(),
+        'ising_spin': random.choice(['+', '-']),
+        'granovetter_threshold': random.random(),
+        'lyapunov_exponent': random.uniform(-0.5, 0.5),
+    }
+    
+    return PsychometricProfile(
+        disc=disc,
+        ocean=ocean,
+        rsi=rsi,
+        trauma=trauma,
+        entropy=entropy,
+        dark_triad=dark_triad,
+        cognitive_biases=active_biases,
+        physics=physics,
+    )
 
 
 def save_pairs(pairs: List[TrainingPair], output_dir: Path):
@@ -320,13 +482,18 @@ def main():
     parser.add_argument("--num_pairs", type=int, default=10000, help="Number of pairs to generate")
     parser.add_argument("--output", type=str, default="./data/synthetic", help="Output directory")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
+    parser.add_argument("--stratified", action="store_true", help="Use stratified sampling for balanced mode distribution")
     
     args = parser.parse_args()
     
     random.seed(args.seed)
     
-    print(f"Generating {args.num_pairs} synthetic psychometric→music pairs...")
-    pairs = generate_training_pairs(args.num_pairs)
+    if args.stratified:
+        print(f"Generating {args.num_pairs} STRATIFIED psychometric→music pairs...")
+    else:
+        print(f"Generating {args.num_pairs} synthetic psychometric→music pairs...")
+    
+    pairs = generate_training_pairs(args.num_pairs, stratified=args.stratified)
     
     save_pairs(pairs, Path(args.output))
     

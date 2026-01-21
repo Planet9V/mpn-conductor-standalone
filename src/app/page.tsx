@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { initScrollReveal } from '@/lib/micro-interactions';
 import {
   Music,
   ArrowRight,
@@ -25,7 +26,11 @@ export default function LandingPage() {
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 50);
     window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
+    const cleanupScrollReveal = initScrollReveal();
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      cleanupScrollReveal();
+    };
   }, []);
 
   return (
@@ -94,7 +99,7 @@ export default function LandingPage() {
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <button className="w-full sm:w-auto px-10 py-4 rounded-full bg-gold text-black font-black uppercase tracking-widest hover:scale-105 transition shadow-2xl shadow-gold/20">
+            <button className="btn-interactive w-full sm:w-auto px-10 py-4 rounded-full bg-gold text-black font-black uppercase tracking-widest shadow-2xl shadow-gold/20">
               Request Invitation
             </button>
             <Link href="/theory" className="w-full sm:w-auto px-10 py-4 rounded-full border border-white/10 hover:bg-white/5 transition text-xs font-bold uppercase tracking-widest">
@@ -109,7 +114,7 @@ export default function LandingPage() {
       </section>
 
       {/* Theory Highlight Section */}
-      <section id="theory" className="py-32 px-6 bg-black relative">
+      <section id="theory" className="scroll-reveal py-32 px-6 bg-black relative">
         <div className="max-w-7xl mx-auto">
           <div className="grid lg:grid-cols-2 gap-20 items-center">
             <motion.div
@@ -153,14 +158,14 @@ export default function LandingPage() {
       </section>
 
       {/* Capabilities / Endless Scroll feel */}
-      <section id="features" className="py-32 border-t border-white/5 bg-[#050505]">
+      <section id="features" className="scroll-reveal py-32 border-t border-white/5 bg-[#050505]">
         <div className="max-w-7xl mx-auto px-6 mb-20">
           <h2 className="text-3xl font-bold mb-12 flex items-center gap-4">
             <Shield className="w-8 h-8 text-gold" />
             Sovereign Architecture
           </h2>
 
-          <div className="grid md:grid-cols-3 gap-8">
+          <div className="stagger-container grid md:grid-cols-3 gap-8">
             <FeatureCard
               title="Genius Composer"
               desc="Layered orchestration engine with trauma-informed instrumentation selector."
@@ -181,11 +186,11 @@ export default function LandingPage() {
       </section>
 
       {/* Footer CTA */}
-      <section className="py-40 bg-gradient-to-b from-black to-gold/10 text-center px-6">
+      <section className="scroll-reveal-scale py-40 bg-gradient-to-b from-black to-gold/10 text-center px-6">
         <h2 className="text-4xl md:text-7xl font-black mb-10">THE FUTURE HAS <br /> <span className="text-gold italic">A SCORE.</span></h2>
         <Link
           href="/login"
-          className="inline-flex items-center gap-4 px-12 py-5 rounded-full bg-white text-black font-black uppercase tracking-widest hover:bg-gold transition shadow-2xl shadow-gold/40"
+          className="btn-interactive inline-flex items-center gap-4 px-12 py-5 rounded-full bg-white text-black font-black uppercase tracking-widest shadow-2xl shadow-gold/40"
         >
           Access Portal
           <ChevronRight className="w-5 h-5" />
@@ -223,7 +228,7 @@ function TheoryMetric({ icon, label, value }: any) {
 
 function FeatureCard({ title, desc, icon }: any) {
   return (
-    <div className="p-8 rounded-3xl bg-white/5 border border-white/10 hover:border-gold/30 transition-all group">
+    <div className="stagger-item card-interactive p-8 rounded-3xl bg-white/5 border border-white/10 hover:border-gold/30 transition-all group">
       <div className="w-12 h-12 rounded-xl bg-gold/10 flex items-center justify-center text-gold mb-6 group-hover:bg-gold group-hover:text-black transition">
         {icon}
       </div>

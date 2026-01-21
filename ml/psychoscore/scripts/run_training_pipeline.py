@@ -113,18 +113,21 @@ class TrainingPipeline:
         dataset.save_training_pairs(str(emopia_pairs_path))
 
     
-    def phase_generate_synthetic(self, num_pairs: int = 100000):
-        """Generate synthetic psychometric→MIDI pairs"""
+    def phase_generate_synthetic(self, num_pairs: int = 100000, stratified: bool = True):
+        """Generate synthetic psychometric→MIDI pairs with optional stratified sampling."""
         synthetic_dir = self.data_dir / "synthetic"
         
         if (synthetic_dir / "synthetic_pairs.jsonl").exists():
             logger.info("Synthetic data already exists, skipping...")
             return
         
-        logger.info(f"Generating {num_pairs} synthetic pairs...")
+        if stratified:
+            logger.info(f"Generating {num_pairs} STRATIFIED synthetic pairs...")
+        else:
+            logger.info(f"Generating {num_pairs} synthetic pairs...")
         
         from data.generate_synthetic_pairs import generate_training_pairs, save_pairs
-        pairs = generate_training_pairs(num_pairs)
+        pairs = generate_training_pairs(num_pairs, stratified=stratified)
         save_pairs(pairs, synthetic_dir)
     
     def phase_tokenize_data(self):
@@ -241,12 +244,21 @@ class TrainingPipeline:
         tokenizer.save_pretrained(str(self.base_dir / "tokenizers" / "psychoscore"))
     
     def phase_train_model(self):
-        """Run QLoRA training"""
-        logger.info("Starting QLoRA training...")
-        logger.info("This will take approximately 48-72 hours on RTX 5070 Ti")
+        """Run training (QLoRA for GPU, full precision for Mac)."""
+        logger.info("Starting training...")
         
-        # Import and run training
-        from train.train_psychoscore import train
+        # Detect if using Mac config
+        is_mac_config = 'mac' in self.config_path.lower()
+        
+        if is_mac_config:
+            logger.info("Using Mac training script (MPS/CPU, full precision)")
+            logger.info("Estimated time: 4-6 hours on M4 Pro")
+            from train.train_psychoscore_mac import train
+        else:
+            logger.info("Using GPU training script (QLoRA, half precision)")
+            logger.info("Estimated time: 2-3 hours on RTX 5070 Ti")
+            from train.train_psychoscore import train
+        
         train(self.config_path)
     
     def phase_evaluate_model(self):
@@ -309,11 +321,19 @@ class TrainingPipeline:
         
         logger.info(f"Generated {len(test_profiles)} evaluation samples")
     
-    def run(self, num_synthetic: int = 100000, skip_download: bool = False):
-        """Run complete training pipeline"""
+    def run(self, num_synthetic: int = 100000, skip_download: bool = False, stratified: bool = True):
+        """Run complete training pipeline.
+        
+        Args:
+            num_synthetic: Number of synthetic pairs to generate
+            skip_download: Skip EMOPIA dataset download
+            stratified: Use stratified sampling for balanced mode distribution
+        """
         
         logger.info("=" * 60)
         logger.info("PSYCHOSCORE Training Pipeline")
+        logger.info(f"  Synthetic pairs: {num_synthetic}")
+        logger.info(f"  Stratified sampling: {stratified}")
         logger.info("=" * 60)
         
         try:
@@ -321,9 +341,9 @@ class TrainingPipeline:
             if not skip_download:
                 self.run_phase("download_datasets", self.phase_download_datasets)
             
-            # Phase 2: Generate synthetic data
+            # Phase 2: Generate synthetic data (with stratified sampling)
             self.run_phase("generate_synthetic", 
-                          lambda: self.phase_generate_synthetic(num_synthetic))
+                          lambda: self.phase_generate_synthetic(num_synthetic, stratified=stratified))
             
             # Phase 3: Tokenize data
             self.run_phase("tokenize_data", self.phase_tokenize_data)
@@ -359,13 +379,18 @@ def main():
                        help="Number of synthetic pairs to generate")
     parser.add_argument("--skip-download", action="store_true",
                        help="Skip dataset download")
+    parser.add_argument("--stratified", action="store_true", default=True,
+                       help="Use stratified sampling for balanced mode distribution (default: True)")
+    parser.add_argument("--no-stratified", action="store_false", dest="stratified",
+                       help="Disable stratified sampling")
     
     args = parser.parse_args()
     
     pipeline = TrainingPipeline(args.config)
     pipeline.run(
         num_synthetic=args.num_synthetic,
-        skip_download=args.skip_download
+        skip_download=args.skip_download,
+        stratified=args.stratified
     )
 
 

@@ -1,0 +1,75 @@
+{
+  "initialPageLoad": {
+    "status": 200,
+    "ok": true,
+    "pageTitle": "MPN Conductor | Musical Psychometric Notation",
+    "heading": "Add to Library"
+  },
+  "formFields": {
+    "titleField": true,
+    "authorField": true,
+    "yearField": true,
+    "scriptTextarea": true,
+    "submitButton": true,
+    "aiValidateButton": true,
+    "allButtons": [
+      "Add to Script Library",
+      "Validate with AI"
+    ],
+    "allInputs": [
+      {
+        "name": null,
+        "placeholder": "e.g. Macbeth",
+        "type": "text"
+      },
+      {
+        "name": null,
+        "placeholder": "e.g. Shakespeare",
+        "type": "text"
+      },
+      {
+        "name": null,
+        "placeholder": "e.g. 1912",
+        "type": "text"
+      },
+      {
+        "name": null,
+        "placeholder": null,
+        "type": "file"
+      },
+      {
+        "name": null,
+        "placeholder": "# Act 1 Scene 1...  Use Markdown for best results.",
+        "type": null
+      }
+    ]
+  },
+  "formValidation": {
+    "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('button:has-text(\"Add\"), button:has-text(\"Submit\"), button:has-text(\"Import\"), button[type=\"submit\"]').first()\u001b[22m\n\u001b[2m    - locator resolved to <button disabled class=\"w-full py-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-bold shadow-lg shadow-amber-900/20 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 mb-4\">…</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    59 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is not enabled\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n",
+    "titleFilled": true,
+    "scriptFilled": true,
+    "characterCount": null
+  },
+  "aiValidation": {
+    "loadingState": true,
+    "result": null
+  },
+  "navigation": {
+    "backButtonWorks": false,
+    "destinationUrl": "http://localhost:3000/play-library/import"
+  },
+  "errorStates": {
+    "emptyInputError": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('button:has-text(\"Add\"), button:has-text(\"Submit\"), button:has-text(\"Import\"), button[type=\"submit\"]').first()\u001b[22m\n\u001b[2m    - locator resolved to <button disabled class=\"w-full py-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-bold shadow-lg shadow-amber-900/20 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 mb-4\">…</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    59 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is not enabled\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n",
+    "shortTextErrors": []
+  },
+  "screenshots": [
+    "/Users/jim/Documents/NPM_Music_Conductor_App/test_screenshots/01_initial_page_load.png",
+    "/Users/jim/Documents/NPM_Music_Conductor_App/test_screenshots/02_form_fields_identified.png",
+    "/Users/jim/Documents/NPM_Music_Conductor_App/test_screenshots/04_form_filled.png",
+    "/Users/jim/Documents/NPM_Music_Conductor_App/test_screenshots/05a_ai_validation_loading.png",
+    "/Users/jim/Documents/NPM_Music_Conductor_App/test_screenshots/05b_ai_validation_complete.png",
+    "/Users/jim/Documents/NPM_Music_Conductor_App/test_screenshots/06_after_back_navigation.png",
+    "/Users/jim/Documents/NPM_Music_Conductor_App/test_screenshots/08_short_text_input.png",
+    "/Users/jim/Documents/NPM_Music_Conductor_App/test_screenshots/08b_short_text_validation.png"
+  ]
+}

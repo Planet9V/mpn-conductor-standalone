@@ -1,64 +1,69 @@
-# Compiled output
-/dist
-/.next/
-/out
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
 
-# Dependencies
-/node_modules
-/.pnp
-.pnp.js
-.yarn/install-state.gz
+# Virtual Environment
+venv/
+env/
+ENV/
+.env
+.venv/
 
-# Testing
-/coverage
-/playwright-report/
-/test-results/
-
-# Environment
-.env*.local
-DATABASE_CREDENTIALS.md
-!.env.example
-
-# IDE
-.idea/
+# IDEs
 .vscode/
+.idea/
 *.swp
-*.swo
 .DS_Store
 
-# Debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+# Node
+node_modules/
+.next/
+out/
+coverage/
 
-# Vercel
-.vercel
+# ML Data & Models (IMPORTANT: Do not commit large files)
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.ckpt
+*.h5
+*.onnx
+*.arrow
+*.zip
+*.tar.gz
+*.wav
+*.mp3
+*.flac
+*.sf2
 
-# TypeScript
-*.tsbuildinfo
-next-env.d.ts
+# Specific Directories
+ml/psychoscore_v2/data/
+ml/psychoscore_v2/models/dpo_planner/checkpoint-*/
+ml/psychoscore_v2/models/lora_planner/checkpoint-*/
+ml/psychoscore_v2/output/
+ml/psychoscore_v2/logs/
+ml/psychoscore_v2/assets/
 
-# Docker
-.docker/
-
-# Database
-*.sql.bak
-
-# Large model checkpoints (use HuggingFace Hub instead)
-ml/psychoscore/checkpoints/
-ml/psychoscore/data/raw/
-ml/psychoscore/data/tokenized/
-ml/psychoscore/data/synthetic/synthetic_pairs.jsonl
-
-# Python cache
-__pycache__/
-*.pyc
-
-ml/psychoscore/.env
-
-# Python virtual environments
-ml/psychoscore/venv/
-
-# Large training data
-ml/psychoscore/data/synthetic/
-ml/psychoscore/data/emopia/
+# Allow specific small config files if needed
+!ml/psychoscore_v2/models/*/config.json
+!ml/psychoscore_v2/models/*/tokenizer.json

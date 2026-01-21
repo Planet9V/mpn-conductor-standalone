@@ -66,6 +66,7 @@
     "@types/react-scroll": "^1.8.10",
     "@types/react-simple-maps": "^3.0.6",
     "@vitejs/plugin-react": "^5.1.2",
+    "@vitest/coverage-v8": "^4.0.17",
     "@vitest/ui": "^4.0.16",
     "eslint": "^9",
     "eslint-config-next": "16.1.1",

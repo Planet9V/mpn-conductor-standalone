@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCP Servers Reference - MPN Conductor Documentation</title>
+    <link rel="stylesheet" href="wiki.css">
+</head>
+<body>
+    <div class="wiki-container">
+        <!-- Sidebar Navigation -->
+        <nav class="wiki-sidebar">
+            <a href="index.html" class="wiki-logo">MPN DOCS</a>
+            <div class="wiki-logo-sub">Musical Psychometric Notation</div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Getting Started</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="index.html" class="wiki-nav-link">Home</a></li>
+                    <li><a href="quickstart.html" class="wiki-nav-link">Quick Start</a></li>
+                    <li><a href="features.html" class="wiki-nav-link">Features</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Architecture</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="architecture.html" class="wiki-nav-link">System Overview</a></li>
+                    <li><a href="components.html" class="wiki-nav-link">Components</a></li>
+                    <li><a href="file-index.html" class="wiki-nav-link">File Index</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Reference</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="api-reference.html" class="wiki-nav-link">API Reference</a></li>
+                    <li><a href="theory.html" class="wiki-nav-link">Theory</a></li>
+                    <li><a href="testing.html" class="wiki-nav-link">Testing</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Deployment</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="deployment.html" class="wiki-nav-link">Deployment Guide</a></li>
+                </ul>
+            </div>
+
+            <div class="wiki-nav-section">
+                <div class="wiki-nav-title">Developer Tools</div>
+                <ul class="wiki-nav-list">
+                    <li><a href="developer-tools.html" class="wiki-nav-link">Claude Code Tools</a></li>
+                    <li><a href="mcp-servers.html" class="wiki-nav-link active">MCP Servers</a></li>
+                    <li><a href="workflow-automation.html" class="wiki-nav-link">Workflow Automation</a></li>
+                </ul>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="wiki-content">
+            <div class="wiki-breadcrumb">
+                <a href="index.html">Docs</a> / <a href="developer-tools.html">Developer Tools</a> / MCP Servers
+            </div>
+
+            <h1 class="wiki-title">MCP Servers Reference</h1>
+            <p class="wiki-subtitle">Model Context Protocol Server Configurations and Integration Guide</p>
+
+            <div class="callout">
+                <div class="callout-title">What is MCP?</div>
+                <p>Model Context Protocol (MCP) servers act as bridges between Claude Code and external tools, APIs, databases, and services. They enable real-time interaction with your development ecosystem.</p>
+            </div>
+
+            <!-- Server Categories -->
+            <section class="wiki-section">
+                <h2>Server Categories</h2>
+
+                <div class="wiki-card-grid">
+                    <div class="wiki-card">
+                        <span class="badge badge-success">CODE</span>
+                        <div class="wiki-card-title">Development</div>
+                        <div class="wiki-card-desc">GitHub, GitLab, code review, CI/CD integration.</div>
+                    </div>
+                    <div class="wiki-card">
+                        <span class="badge badge-warning">DATA</span>
+                        <div class="wiki-card-title">Databases</div>
+                        <div class="wiki-card-desc">PostgreSQL, MySQL, MongoDB, vector databases.</div>
+                    </div>
+                    <div class="wiki-card">
+                        <span class="badge badge-gold">TEST</span>
+                        <div class="wiki-card-title">Testing</div>
+                        <div class="wiki-card-desc">Playwright, browser automation, E2E testing.</div>
+                    </div>
+                    <div class="wiki-card">
+                        <span class="badge badge-error">OPS</span>
+                        <div class="wiki-card-title">Operations</div>
+                        <div class="wiki-card-desc">Docker, Kubernetes, Sentry, observability.</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Development Servers -->
+            <section class="wiki-section">
+                <h2>Development Servers</h2>
+
+                <h3>GitHub MCP Server</h3>
+                <p>Connect Claude Code to GitHub's API for repository management, PR reviews, and CI/CD.</p>
+                <pre><code># Installation
+claude mcp add --transport http github https://api.githubcopilot.com/mcp/
+
+# Then authenticate with /mcp command in Claude Code</code></pre>
+
+                <h4>Capabilities</h4>
+                <ul>
+                    <li>Read and create issues</li>
+                    <li>Review and manage pull requests</li>
+                    <li>Trigger CI/CD workflows</li>
+                    <li>Analyze commit history</li>
+                    <li>Search code across repositories</li>
+                </ul>
+
+                <h4>Example Usage</h4>
+                <pre><code># In Claude Code:
+"Review PR #456 and suggest improvements"
+"Create a new issue for the bug we just found"
+"What commits changed the auth module this week?"</code></pre>
+
+                <h3>Figma MCP Server</h3>
+                <p>Access live design structure from Figma Dev Mode for design-to-code workflows.</p>
+                <pre><code># Installation
+claude mcp add figma npx -y @anthropic-ai/claude-code-mcp-server-figma</code></pre>
+
+                <h4>Capabilities</h4>
+                <ul>
+                    <li>Read layer hierarchy and structure</li>
+                    <li>Extract auto-layout configurations</li>
+                    <li>Access design tokens and variants</li>
+                    <li>Generate code from design components</li>
+                </ul>
+            </section>
+
+            <!-- Database Servers -->
+            <section class="wiki-section">
+                <h2>Database Servers</h2>
+
+                <h3>PostgreSQL MCP Server</h3>
+                <p>Query PostgreSQL databases using natural language.</p>
+                <pre><code># Installation
+claude mcp add postgres npx -y @modelcontextprotocol/server-postgres
+
+# Configuration (add to MCP config)
+{
+  "mcpServers": {
+    "postgres": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-postgres"],
+      "env": {
+        "POSTGRES_CONNECTION_STRING": "postgresql://user:password@localhost:5432/dbname"
+      }
+    }
+  }
+}</code></pre>
+
+                <h4>Features</h4>
+                <ul>
+                    <li>Automatic schema discovery</li>
+                    <li>SQL injection protection</li>
+                    <li>Role-based access control</li>
+                    <li>Query optimization suggestions</li>
+                </ul>
+
+                <div class="callout callout-warning">
+                    <div class="callout-title">Security Best Practice</div>
+                    <p>Always use read-only database credentials for MCP servers. Create a dedicated user with SELECT-only permissions for development environments.</p>
+                </div>
+
+                <h3>DBHub Universal Database</h3>
+                <p>Connect to MySQL, MariaDB, PostgreSQL, and SQL Server with a single MCP server.</p>
+                <pre><code># Installation
+claude mcp add dbhub npx -y @anthropic-ai/claude-code-mcp-server-dbhub</code></pre>
+            </section>
+
+            <!-- Testing Servers -->
+            <section class="wiki-section">
+                <h2>Testing & Browser Automation</h2>
+
+                <h3>Playwright MCP Server</h3>
+                <p>Browser automation using accessibility snapshots for reliable, fast web interaction.</p>
+                <pre><code># Installation (Microsoft Official)
+claude mcp add playwright npx -y @anthropic-ai/claude-code-mcp-server-playwright
+
+# Alternative (ExecuteAutomation)
+claude mcp add playwright npx -y @executeautomation/mcp-playwright</code></pre>
+
+                <h4>Key Features</h4>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Feature</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Accessibility Snapshots</td>
+                            <td>Semantic page understanding without screenshots</td>
+                        </tr>
+                        <tr>
+                            <td>Auto Browser Install</td>
+                            <td>Automatically downloads required browsers</td>
+                        </tr>
+                        <tr>
+                            <td>Multi-Browser Support</td>
+                            <td>Chromium, Firefox, WebKit</td>
+                        </tr>
+                        <tr>
+                            <td>API Testing</td>
+                            <td>HTTP request/response testing</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <h4>Example Usage</h4>
+                <pre><code># In Claude Code:
+"Navigate to the login page and verify the form fields"
+"Test the checkout flow end-to-end"
+"Check accessibility of the dashboard"</code></pre>
+
+                <h3>E2B Code Interpreter</h3>
+                <p>Secure cloud environment for code execution and browser automation.</p>
+                <pre><code># Installation
+claude mcp add e2b npx -y @e2b/mcp-server</code></pre>
+
+                <h4>Capabilities</h4>
+                <ul>
+                    <li>Python/JavaScript execution in sandbox</li>
+                    <li>Shell command execution</li>
+                    <li>Browser automation</li>
+                    <li>File system operations</li>
+                </ul>
+            </section>
+
+            <!-- Operations Servers -->
+            <section class="wiki-section">
+                <h2>Operations & Observability</h2>
+
+                <h3>Sentry MCP Server</h3>
+                <p>Error tracking and performance monitoring integration.</p>
+                <pre><code># Installation (Cloud)
+claude mcp add --transport http sentry https://mcp.sentry.dev/mcp
+
+# Installation (Self-Hosted)
+claude mcp add sentry npx -y @modelcontextprotocol/server-sentry
+
+# Configuration for self-hosted
+{
+  "env": {
+    "SENTRY_AUTH_TOKEN": "your_token_here",
+    "SENTRY_ORG": "your_org",
+    "SENTRY_URL": "https://your-sentry-instance.com"
+  }
+}</code></pre>
+
+                <h4>Example Queries</h4>
+                <pre><code>"What are the most common errors in the last 24 hours?"
+"Show me the stack trace for issue PROJ-123"
+"Which release introduced the most new errors?"</code></pre>
+
+                <h3>PostHog MCP Server</h3>
+                <p>Product analytics, feature flags, and A/B testing.</p>
+                <pre><code># Installation
+claude mcp add posthog npx -y @anthropic-ai/claude-code-mcp-server-posthog</code></pre>
+
+                <h4>Capabilities</h4>
+                <ul>
+                    <li>Feature flag configuration</li>
+                    <li>User funnel analysis</li>
+                    <li>A/B test results</li>
+                    <li>Product usage patterns</li>
+                </ul>
+
+                <h3>Docker MCP Server</h3>
+                <p>Container management and orchestration.</p>
+                <pre><code># Already configured in this project
+# Server: MCP_DOCKER - docker mcp gateway run</code></pre>
+            </section>
+
+            <!-- Utility Servers -->
+            <section class="wiki-section">
+                <h2>Utility Servers</h2>
+
+                <h3>Filesystem MCP Server</h3>
+                <p>Enhanced file operations beyond native Claude Code capabilities.</p>
+                <pre><code># Configuration
+{
+  "filesystem": {
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-filesystem",
+             "/Users/Shared", "/Users/jim/Documents", "/Users/jim/Desktop"]
+  }
+}</code></pre>
+
+                <h3>Memory MCP Server</h3>
+                <p>Knowledge graph-based persistent memory across sessions.</p>
+                <pre><code># Installation
+claude mcp add memory npx -y @modelcontextprotocol/server-memory</code></pre>
+
+                <h4>Operations</h4>
+                <ul>
+                    <li><code>create_entities</code> - Create knowledge nodes</li>
+                    <li><code>create_relations</code> - Link entities together</li>
+                    <li><code>search_nodes</code> - Query the knowledge graph</li>
+                    <li><code>read_graph</code> - Export full graph</li>
+                </ul>
+
+                <h3>Sequential Thinking MCP Server</h3>
+                <p>Structured multi-step reasoning and analysis.</p>
+                <pre><code># Installation
+claude mcp add thinking npx -y @modelcontextprotocol/server-sequential-thinking</code></pre>
+            </section>
+
+            <!-- Configuration Reference -->
+            <section class="wiki-section">
+                <h2>Configuration Reference</h2>
+
+                <h3>Full MCP Config Example</h3>
+                <pre><code>{
+  "mcpServers": {
+    "github": {
+      "transport": "http",
+      "url": "https://api.githubcopilot.com/mcp/"
+    },
+    "sentry": {
+      "transport": "http",
+      "url": "https://mcp.sentry.dev/mcp"
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@anthropic-ai/claude-code-mcp-server-playwright"]
+    },
+    "postgres": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-postgres"],
+      "env": {
+        "POSTGRES_CONNECTION_STRING": "${POSTGRES_URL}"
+      }
+    },
+    "memory": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"]
+    },
+    "thinking": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"]
+    },
+    "claude-flow": {
+      "command": "npx",
+      "args": ["-y", "claude-flow@v3alpha", "mcp", "start"]
+    }
+  }
+}</code></pre>
+
+                <h3>Management Commands</h3>
+                <pre><code># List all configured servers
+claude mcp list
+
+# Add a new server
+claude mcp add &lt;name&gt; &lt;command&gt; [args...]
+
+# Add HTTP transport server
+claude mcp add --transport http &lt;name&gt; &lt;url&gt;
+
+# Remove a server
+claude mcp remove &lt;name&gt;
+
+# Test server connection
+claude mcp test &lt;name&gt;</code></pre>
+            </section>
+
+            <!-- Best Practices -->
+            <section class="wiki-section">
+                <h2>Best Practices</h2>
+
+                <div class="callout">
+                    <div class="callout-title">Security First</div>
+                    <p>Start with read-only servers. Scope each server to a narrow blast radius using per-project keys and limited directories.</p>
+                </div>
+
+                <h3>Recommended Setup Order</h3>
+                <ol>
+                    <li><strong>Observability:</strong> Sentry, PostHog (read-only insights)</li>
+                    <li><strong>Documentation:</strong> Memory, Context7 (knowledge access)</li>
+                    <li><strong>Version Control:</strong> GitHub (with scoped tokens)</li>
+                    <li><strong>Testing:</strong> Playwright (isolated test environments)</li>
+                    <li><strong>Database:</strong> PostgreSQL (read-only credentials)</li>
+                </ol>
+
+                <h3>Environment Variables</h3>
+                <p>Never hardcode credentials. Use environment variables:</p>
+                <pre><code># .env or shell profile
+export POSTGRES_URL="postgresql://readonly:pass@localhost:5432/dev"
+export SENTRY_AUTH_TOKEN="sntrys_..."
+export GITHUB_TOKEN="ghp_..."</code></pre>
+            </section>
+
+            <footer class="wiki-footer">
+                <p>MPN Conductor Documentation v1.0 | MCP Servers Reference | Updated: January 2026</p>
+                <p>Model Context Protocol | Claude Code v2.1.12</p>
+            </footer>
+        </main>
+    </div>
+</body>
+</html>

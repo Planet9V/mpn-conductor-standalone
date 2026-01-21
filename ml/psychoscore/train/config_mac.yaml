@@ -1,0 +1,150 @@
+# PSYCHOSCORE Training Configuration - Mac M4 Pro
+# Optimized for Apple Silicon with MPS backend
+# Updated: 2026-01-20
+
+# Model Configuration
+model:
+  base_model: "openai-community/gpt2"
+  trust_remote_code: false
+
+# NO QUANTIZATION - Use full precision with 48GB unified memory
+# bitsandbytes is not compatible with MPS
+quantization:
+  enabled: false
+
+# LoRA Configuration
+lora:
+  r: 32
+  lora_alpha: 64
+  lora_dropout: 0.05
+  target_modules:
+    - "c_attn"
+    - "c_proj"
+    - "c_fc"
+    - "lm_head"
+  bias: "none"
+  task_type: "CAUSAL_LM"
+
+# Training Arguments (Mac M4 Pro optimized)
+training:
+  output_dir: "./checkpoints/psychoscore"
+  
+  # Larger batch with 48GB unified RAM
+  per_device_train_batch_size: 8
+  per_device_eval_batch_size: 8
+  gradient_accumulation_steps: 4  # Effective batch = 32
+  
+  # Learning rate
+  learning_rate: 1.0e-4
+  lr_scheduler_type: "cosine"
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  
+  # Training duration - more epochs for larger dataset
+  num_train_epochs: 15
+  max_steps: -1
+  
+  # Memory optimization
+  gradient_checkpointing: true
+  fp16: false  # Not supported on MPS
+  bf16: false  # Not supported on MPS
+  optim: "adamw_torch"  # Standard optimizer (no 8-bit on MPS)
+  
+  # Sequence length
+  max_seq_length: 1024
+  
+  # Logging
+  logging_steps: 50
+  logging_first_step: true
+  
+  # Evaluation
+  eval_strategy: "steps"
+  eval_steps: 500
+  
+  # Checkpointing - save frequently to avoid data loss
+  save_strategy: "steps"
+  save_steps: 500
+  save_total_limit: 5
+  
+  # Other
+  dataloader_num_workers: 6  # M4 Pro has many cores
+  seed: 42
+  report_to: []  # Disable external reporting
+
+# Data Configuration
+data:
+  train_path: "./data/tokenized/train"
+  val_path: "./data/tokenized/val"
+  test_path: "./data/tokenized/test"
+  
+  # Preprocessing
+  max_prefix_length: 100
+  max_midi_length: 924
+  
+  # Augmentation
+  augment: true
+  transpose_range: [-6, 6]
+  tempo_variation: 0.1
+
+# Tokenizer Configuration
+tokenizer:
+  path: "./tokenizers/psychoscore"
+  vocab_size: 50000
+  use_programs: true
+  use_time_signatures: true
+  use_tempos: true
+  use_rests: true
+  num_velocities: 32
+  num_tempos: 32
+
+# Evaluation
+evaluation:
+  compute_perplexity: true
+  compute_emotion_accuracy: true
+  generate_samples: 10
+  max_new_tokens: 512
+  temperature: 0.8
+  top_p: 0.9
+  save_audio_samples: true
+  sample_output_dir: "./eval_samples"
+
+# Hardware (Mac M4 Pro)
+hardware:
+  device: "mps"  # Metal Performance Shaders
+  device_map: null  # Not used on MPS
+  torch_dtype: "float32"
+
+# EMOPIA Dataset Configuration
+emopia:
+  enabled: true
+  dataset_path: "./data/raw/EMOPIA/EMOPIA_2.2"
+  pairs_output: "./data/emopia/emopia_pairs.jsonl"
+
+# Contrastive Learning (ENABLED for improved coherence)
+contrastive:
+  enabled: true
+  weight: 0.1  # λ in L_total = L_lm + λ * L_contrastive
+  temperature: 0.07
+  positive_threshold: 0.7
+  negative_threshold: 0.3
+  hard_negative_mining: true
+
+# Stratified Sampling (NEW for balanced mode distribution)
+stratified_sampling:
+  enabled: true
+  min_per_mode: 0.08  # Minimum 8% per mode
+  modes:
+    - "Ionian"
+    - "Dorian"
+    - "Phrygian"
+    - "Lydian"
+    - "Mixolydian"
+    - "Aeolian"
+    - "Locrian"
+
+# Per-Project Config Support
+workspace:
+  config_search_paths:
+    - "./psychoscore.json"
+    - "./.psychoscore/config.json"
+  preset: null
