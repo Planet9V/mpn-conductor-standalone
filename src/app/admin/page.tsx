@@ -95,6 +95,16 @@ export default function AdminDashboard() {
                         icon={<Activity className="w-4 h-4" />}
                         label="Audit Logs"
                     />
+
+                    <div className="pt-4 mt-4 border-t border-white/5">
+                        <a
+                            href="/dashboard"
+                            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition text-sm font-medium text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 hover:text-emerald-300"
+                        >
+                            <Plus className="w-4 h-4" />
+                            Launch Application
+                        </a>
+                    </div>
                 </nav>
 
                 <div className="mt-auto pt-6 border-t border-white/5 px-2">
@@ -261,8 +271,8 @@ function TabButton({ active, onClick, icon, label }: any) {
         <button
             onClick={onClick}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition text-sm font-medium ${active
-                    ? 'bg-gold text-black'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
+                ? 'bg-gold text-black'
+                : 'text-white/60 hover:text-white hover:bg-white/5'
                 }`}
         >
             {icon}

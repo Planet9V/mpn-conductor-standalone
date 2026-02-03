@@ -22,6 +22,11 @@ const config = {
 };
 
 // Create connection pool
+console.log('[MPN-DB] Init Config:', {
+    host: config.host,
+    port: config.port,
+    connectionString: config.connectionString ? 'Set (Hidden)' : 'Not Set'
+});
 export const mpnPool = new Pool(config);
 
 // Connection event handlers

@@ -139,6 +139,25 @@ Provides BOS + notes + EOS token sequence.
 
 ---
 
+### 5. Agentic Verification (Visual Audit)
+
+Antigravity employs an autonomous `browser_subagent` for high-fidelity visual verification. This transcends programmatic assertion testing by using an AI agent to "look" at the application.
+
+**Capabilities:**
+- **Visual Integrity:** Checks for layout shifts, broken assets, and aesthetic consistency.
+- **Complex Interactions:** Executes multi-step user flows (e.g., A/B testing voting, slider manipulation) that appear natural.
+- **Session Recording:** Captures `.webp` artifacts of the session for human review.
+
+**Standard Protocol:**
+1. **Critical Path Tour:** Agent visits key routes (`/mpn-lab/ab-test`, `/wiki`) to verify "proof of life".
+2. **Filler Deficit Check:** Qualitatively reviews content for "Lorem Ipsum" or placeholder text.
+3. **Responsive Stress Test:** Agent resizes viewport to verify mobile/desktop adaptation.
+
+**Invocation:**
+This testing tier is invoked manually via natural language, e.g., "Visually verify the A/B test page."
+
+---
+
 ## Coverage Matrix
 
 | Module | Unit | E2E | Integration |

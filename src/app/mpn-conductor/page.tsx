@@ -16,7 +16,7 @@ import { motion } from 'framer-motion';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import {
-    BookOpen, Volume2, VolumeX, RotateCcw, BarChart, Users, Brain, AlertTriangle, FileDown, FileText, Sliders, Save, Activity, Zap, Music, Layers, ChevronDown, Play, Pause, SkipForward
+    BookOpen, Volume2, VolumeX, RotateCcw, BarChart, Users, Brain, AlertTriangle, FileDown, FileText, Sliders, Save, Activity, Zap, Music, Layers, ChevronDown, Play, Pause, SkipForward, LayoutGrid, ArrowLeft
 } from 'lucide-react';
 import Link from 'next/link';
 import { OXOTLogo } from '@/components/branding/OXOTLogo';
@@ -740,34 +740,43 @@ function MPNConductorPageContent() {
                 <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 flex-wrap">
 
                     {/* LEFT GROUP: Scenario & Status */}
-                    <div className="flex items-center gap-4 bg-gray-900/50 rounded-full px-4 py-1.5 border border-white/5">
-                        <div className="flex items-center gap-2 pr-4 border-r border-white/10">
-                            <span className="text-gray-500 text-[10px] font-bold uppercase tracking-wider">Scenario</span>
-                            <select
-                                data-testid="scenario-selector"
-                                value={selectedScenario.title}
-                                onChange={(e) => {
-                                    const s = availableScenarios.find(sc => sc.title === e.target.value);
-                                    if (s) {
-                                        handleScenarioChange(s);
-                                        // If switching to a built-in scenario, clear DB flag
-                                        if (LITERARY_SCENARIOS.find(sc => sc.title === s.title)) {
-                                            setIsDbScenario(false);
+                    <div className="flex items-center gap-4">
+                        <Link
+                            href="/dashboard"
+                            className="p-2 rounded-full bg-gray-900/50 border border-white/5 hover:bg-white/10 hover:border-white/20 transition-all text-gray-400 hover:text-white"
+                            title="Back to Workspace"
+                        >
+                            <LayoutGrid className="w-4 h-4" />
+                        </Link>
+                        <div className="flex items-center gap-4 bg-gray-900/50 rounded-full px-4 py-1.5 border border-white/5">
+                            <div className="flex items-center gap-2 pr-4 border-r border-white/10">
+                                <span className="text-gray-500 text-[10px] font-bold uppercase tracking-wider">Scenario</span>
+                                <select
+                                    data-testid="scenario-selector"
+                                    value={selectedScenario.title}
+                                    onChange={(e) => {
+                                        const s = availableScenarios.find(sc => sc.title === e.target.value);
+                                        if (s) {
+                                            handleScenarioChange(s);
+                                            // If switching to a built-in scenario, clear DB flag
+                                            if (LITERARY_SCENARIOS.find(sc => sc.title === s.title)) {
+                                                setIsDbScenario(false);
+                                            }
                                         }
-                                    }
-                                }}
-                                className="bg-transparent border-none text-sm text-white font-medium focus:outline-none cursor-pointer hover:text-gold transition-colors"
-                            >
-                                {availableScenarios.map(s => (
-                                    <option key={s.title} value={s.title} className="bg-gray-900">
-                                        {s.title}{isDbScenario && s.title === selectedScenario.title ? ' (Library)' : ''}
-                                    </option>
-                                ))}
-                            </select>
+                                    }}
+                                    className="bg-transparent border-none text-sm text-white font-medium focus:outline-none cursor-pointer hover:text-gold transition-colors"
+                                >
+                                    {availableScenarios.map(s => (
+                                        <option key={s.title} value={s.title} className="bg-gray-900">
+                                            {s.title}{isDbScenario && s.title === selectedScenario.title ? ' (Library)' : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <span className="text-gray-500 text-xs font-mono" data-testid="frame-counter">
+                                Frame <span className="text-white">{currentFrameIndex + 1}</span> / {selectedScenario.frames.length}
+                            </span>
                         </div>
-                        <span className="text-gray-500 text-xs font-mono" data-testid="frame-counter">
-                            Frame <span className="text-white">{currentFrameIndex + 1}</span> / {selectedScenario.frames.length}
-                        </span>
                     </div>
 
                     {/* CENTER GROUP: Playback */}

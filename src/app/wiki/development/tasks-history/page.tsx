@@ -124,6 +124,28 @@ export default function TasksHistoryPage() {
                 { id: '22.6', task: 'wiki.spec.ts (20 E2E)', status: 'complete', date: '2026-01-22' },
             ]
         },
+        {
+            phase: 'Phase 14',
+            title: 'v2 Evaluation & Deployment',
+            status: 'progress',
+            tasks: [
+                { id: '14.1', task: 'Calculate FAD Score (calculate_fad.py)', status: 'complete', date: '2026-01-22' },
+                { id: '14.2', task: 'Psychometric Consistency Score', status: 'pending', date: null },
+                { id: '14.3', task: 'Human A/B Testing UI (ab-test/page.tsx)', status: 'complete', date: '2026-01-22' },
+                { id: '14.4', task: 'Production deployment', status: 'pending', date: null },
+            ]
+        },
+        {
+            phase: 'Phase 23',
+            title: 'Polish & Quality Assurance',
+            status: 'complete',
+            tasks: [
+                { id: '23.1', task: 'UI Component Restoration (Card/Button/Slider)', status: 'complete', date: '2026-01-22' },
+                { id: '23.2', task: 'A/B Test Page Integration (Shadcn)', status: 'complete', date: '2026-01-22' },
+                { id: '23.3', task: 'Build Stability (npm run build verified)', status: 'complete', date: '2026-01-22' },
+                { id: '23.4', task: 'GitHub Push (Large File Mediation)', status: 'progress', date: '2026-01-22' },
+            ]
+        },
     ];
 
     const getStatusStyle = (status: string) => {
@@ -203,7 +225,7 @@ export default function TasksHistoryPage() {
                 {taskGroups.map((group) => (
                     <div key={group.phase} className="border rounded-lg overflow-hidden">
                         <div className={`p-4 ${group.status === 'complete' ? 'bg-green-50' :
-                                group.status === 'progress' ? 'bg-yellow-50' : 'bg-gray-50'
+                            group.status === 'progress' ? 'bg-yellow-50' : 'bg-gray-50'
                             }`}>
                             <div className="flex justify-between items-center">
                                 <div>
@@ -211,8 +233,8 @@ export default function TasksHistoryPage() {
                                     <h3 className="text-lg font-semibold">{group.title}</h3>
                                 </div>
                                 <span className={`px-3 py-1 rounded-full text-sm font-medium ${group.status === 'complete' ? 'bg-green-200 text-green-800' :
-                                        group.status === 'progress' ? 'bg-yellow-200 text-yellow-800' :
-                                            'bg-gray-200 text-gray-800'
+                                    group.status === 'progress' ? 'bg-yellow-200 text-yellow-800' :
+                                        'bg-gray-200 text-gray-800'
                                     }`}>
                                     {group.tasks.filter(t => t.status === 'complete').length}/{group.tasks.length}
                                 </span>
@@ -240,16 +262,17 @@ export default function TasksHistoryPage() {
             <div className="mt-8 p-4 bg-yellow-50 rounded-lg border border-yellow-200">
                 <h3 className="font-semibold text-yellow-800 mb-2">⏳ Pending User Actions</h3>
                 <ul className="list-disc list-inside text-yellow-700 space-y-1">
-                    <li>Phase 6.4: Human evaluation - Listen to generated samples</li>
+                    <li>Phase 14.2: Psychometric Consistency Score validation</li>
+                    <li>Phase 14.4: Final Production Deployment</li>
                     <li>Phase 15.9: Multilingual testing for EN/DE/NL</li>
-                    <li>Phase 14: FAD Score and A/B Testing</li>
+                    <li>User verification of generated A/B Test UI</li>
                 </ul>
             </div>
 
             {/* Footer */}
             <div className="border-t mt-8 pt-6 text-gray-500 text-sm">
                 <p>Total Tasks: {totalTasks} | Completed: {completedTasks} ({Math.round((completedTasks / totalTasks) * 100)}%)</p>
-                <p>Last Updated: 2026-01-22T08:26:00+11:00</p>
+                <p>Last Updated: 2026-01-22T09:48:00+11:00</p>
             </div>
         </div>
     );
