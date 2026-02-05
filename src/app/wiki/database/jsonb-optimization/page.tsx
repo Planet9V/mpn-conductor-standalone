@@ -6,14 +6,15 @@ import { useEffect, useRef } from 'react';
 
 /**
  * JSONB Optimization Documentation
- * 
+ *
  * Complete guide to PostgreSQL JSONB indexing strategies for
- * MPN psychometric metadata storage.
- * 
- * Updated: 2026-01-05 15:25 CST
- * Version: 1.1.0
- * 
+ * MPN psychometric metadata storage and wizard configuration storage.
+ *
+ * Updated: 2026-02-04 12:00 CST
+ * Version: 1.2.0
+ *
  * CHANGE LOG:
+ * - 2026-02-04 12:00: Added wizard musical parameters and instrument assignments schemas
  * - 2026-01-05 15:25: Added Phase 5 temporal versioning and audit log sections
  * - 2026-01-05 07:35: Initial documentation created
  */
@@ -67,7 +68,7 @@ export default function JSONBOptimizationPage() {
                             </div>
                         </div>
                     </div>
-                    <span className="text-xs text-white/40">Updated: 2026-01-05</span>
+                    <span className="text-xs text-white/40">Updated: 2026-02-04</span>
                 </div>
             </header>
 
@@ -382,6 +383,147 @@ ORDER BY pg_relation_size(indexrelid) DESC;`} />
 }`} language="json" />
                 </section>
 
+                {/* Wizard Configuration Schema */}
+                <section className="mb-12">
+                    <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                        <span className="w-8 h-8 rounded-lg bg-[#FFD700]/20 flex items-center justify-center text-sm">7</span>
+                        Wizard Musical Parameters (JSONB)
+                    </h3>
+                    <p className="text-white/60 text-sm mb-4">
+                        Stored in <code className="bg-black/40 px-1 rounded">wizard_configurations.musical_params</code>
+                    </p>
+                    <CodeBlock code={`-- wizard_configurations.musical_params
+{
+  "tempo": 120,                    -- BPM (integer)
+  "key": "C major",                -- Key signature
+  "time_signature": "4/4",         -- Time signature
+  "duration_bars": 32,             -- Total bars
+  "dynamics": {
+    "min": "pp",                   -- Pianissimo
+    "max": "ff",                   -- Fortissimo
+    "default": "mf"                -- Mezzo-forte
+  },
+  "articulation": [
+    "legato",
+    "staccato",
+    "marcato"
+  ],
+  "expression_level": 0.8,         -- 0-1 scale
+  "variation_enabled": true,       -- Include variations
+  "loop_enabled": false,           -- Looping
+  "humanize": {
+    "timing_variance": 0.05,       -- ±5% timing
+    "dynamics_variance": 0.10      -- ±10% dynamics
+  }
+}`} language="json" />
+
+                    <div className="mt-6 p-4 rounded-lg border border-blue-500/30 bg-blue-500/10">
+                        <h4 className="font-semibold text-blue-400 mb-2">Query Example</h4>
+                        <CodeBlock code={`-- Find wizard configs with specific tempo range
+SELECT id, name, (musical_params->>'tempo')::int as tempo
+FROM wizard_configurations
+WHERE (musical_params->>'tempo')::int BETWEEN 90 AND 140
+  AND profile_id = $1
+ORDER BY updated_at DESC;`} />
+                    </div>
+                </section>
+
+                {/* Instrument Assignments Schema */}
+                <section className="mb-12">
+                    <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                        <span className="w-8 h-8 rounded-lg bg-[#FFD700]/20 flex items-center justify-center text-sm">8</span>
+                        Wizard Instrument Assignments (JSONB)
+                    </h3>
+                    <p className="text-white/60 text-sm mb-4">
+                        Stored in <code className="bg-black/40 px-1 rounded">wizard_configurations.instrument_assignments</code>
+                    </p>
+                    <CodeBlock code={`-- wizard_configurations.instrument_assignments
+{
+  "voices": [
+    {
+      "name": "Soprano",
+      "instrument_id": "uuid-1",    -- References instrument_profiles.id
+      "instrument_name": "violin",
+      "midi_channel": 1,
+      "midi_program": 40,           -- String ensemble
+      "octave_offset": 0,
+      "volume": 0.8,                -- 0-1 scale
+      "pan": 0.0                    -- -1 to 1 (left to right)
+    },
+    {
+      "name": "Alto",
+      "instrument_id": "uuid-2",
+      "instrument_name": "viola",
+      "midi_channel": 2,
+      "midi_program": 41,
+      "octave_offset": -1,
+      "volume": 0.7,
+      "pan": -0.3
+    },
+    {
+      "name": "Tenor",
+      "instrument_id": "uuid-3",
+      "instrument_name": "cello",
+      "midi_channel": 3,
+      "midi_program": 42,
+      "octave_offset": -2,
+      "volume": 0.75,
+      "pan": 0.3
+    },
+    {
+      "name": "Bass",
+      "instrument_id": "uuid-4",
+      "instrument_name": "double bass",
+      "midi_channel": 4,
+      "midi_program": 43,
+      "octave_offset": -3,
+      "volume": 0.7,
+      "pan": 0.0
+    }
+  ],
+  "percussion": [
+    {
+      "name": "Timpani",
+      "instrument_id": "uuid-5",
+      "midi_channel": 9,            -- Standard percussion channel
+      "midi_program": 0,            -- Timpani
+      "volume": 0.5
+    }
+  ],
+  "effects": {
+    "reverb": {
+      "enabled": true,
+      "room_size": 0.6,
+      "wet": 0.3
+    },
+    "echo": {
+      "enabled": false
+    }
+  }
+}`} language="json" />
+
+                    <div className="mt-6 p-4 rounded-lg border border-purple-500/30 bg-purple-500/10">
+                        <h4 className="font-semibold text-purple-400 mb-2">Query Examples</h4>
+                        <CodeBlock code={`-- Find configurations with violin voice
+SELECT id, name, instrument_assignments
+FROM wizard_configurations
+WHERE instrument_assignments->'voices' @> '[{"instrument_name": "violin"}]'
+  AND profile_id = $1;
+
+-- Count voices per configuration
+SELECT id, name,
+       jsonb_array_length(instrument_assignments->'voices') as voice_count
+FROM wizard_configurations
+WHERE profile_id = $1;
+
+-- Find all percussion assignments
+SELECT id, name, (instrument_assignments->'percussion') as percussion
+FROM wizard_configurations
+WHERE instrument_assignments->'percussion' IS NOT NULL
+  AND jsonb_array_length(instrument_assignments->'percussion') > 0;`} />
+                    </div>
+                </section>
+
                 {/* Related */}
                 <section className="p-6 rounded-xl border border-white/10 bg-white/5">
                     <h3 className="text-lg font-semibold mb-4">Related Documentation</h3>
@@ -401,7 +543,7 @@ ORDER BY pg_relation_size(indexrelid) DESC;`} />
             <footer className="border-t border-white/10 px-6 py-6 mt-16">
                 <div className="max-w-7xl mx-auto flex items-center justify-between text-xs text-white/40">
                     <span>MPN Wiki • JSONB Optimization</span>
-                    <span>Last updated: 2026-01-05 07:35 CST</span>
+                    <span>Last updated: 2026-02-04 12:00 CST</span>
                 </div>
             </footer>
         </div>

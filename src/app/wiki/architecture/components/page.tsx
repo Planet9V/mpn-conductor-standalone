@@ -20,6 +20,87 @@ interface ComponentDep {
 }
 
 const COMPONENTS: ComponentDep[] = [
+    // === WIZARD SYSTEM COMPONENTS (Added 2026-02-04) ===
+    {
+        name: 'WizardContainer',
+        file: 'WizardContainer.tsx',
+        dependsOn: ['Zustand', 'Zundo', 'WizardSteps'],
+        providesTo: ['ScoreOrchestrator', 'page.tsx'],
+        status: 'complete',
+        description: 'Main wizard orchestrator with temporal state management (Added 2026-02-04)'
+    },
+    {
+        name: 'GenreStyleSelector',
+        file: 'GenreStyleSelector.tsx',
+        dependsOn: ['WizardContainer'],
+        providesTo: ['GeniusComposer'],
+        status: 'complete',
+        description: 'Genre and style selection with AI-powered recommendations (Added 2026-02-04)'
+    },
+    {
+        name: 'TimbreInstrumentPicker',
+        file: 'TimbreInstrumentPicker.tsx',
+        dependsOn: ['WizardContainer', 'InstrumentPresets'],
+        providesTo: ['MPNSynthesizer', 'ScoreOrchestrator'],
+        status: 'complete',
+        description: 'Timbre and instrument selection with live preview (Added 2026-02-04)'
+    },
+    {
+        name: 'TempoSelector',
+        file: 'TempoSelector.tsx',
+        dependsOn: ['WizardContainer'],
+        providesTo: ['ScoreOrchestrator', 'MPNSynthesizer'],
+        status: 'complete',
+        description: 'Tempo and duration configuration with BPM slider (Added 2026-02-04)'
+    },
+    {
+        name: 'CustomizationOptions',
+        file: 'CustomizationOptions.tsx',
+        dependsOn: ['WizardContainer', 'AdvancedSettings'],
+        providesTo: ['ScoreOrchestrator'],
+        status: 'complete',
+        description: 'Advanced customization with dynamic complexity, key signature, time signature (Added 2026-02-04)'
+    },
+    {
+        name: 'ReviewGenerate',
+        file: 'ReviewGenerate.tsx',
+        dependsOn: ['WizardContainer', 'ScoreOrchestrator'],
+        providesTo: ['MPNSynthesizer', 'page.tsx'],
+        status: 'complete',
+        description: 'Final review and generation trigger with configuration summary (Added 2026-02-04)'
+    },
+    {
+        name: 'WizardProgressBar',
+        file: 'WizardProgressBar.tsx',
+        dependsOn: ['WizardContainer'],
+        providesTo: ['WizardContainer'],
+        status: 'complete',
+        description: 'Visual progress indicator with step validation status (Added 2026-02-04)'
+    },
+    {
+        name: 'WizardNavigation',
+        file: 'WizardNavigation.tsx',
+        dependsOn: ['WizardContainer', 'Zundo'],
+        providesTo: ['WizardContainer'],
+        status: 'complete',
+        description: 'Step navigation with undo/redo support (Added 2026-02-04)'
+    },
+    {
+        name: 'PreviewPanel',
+        file: 'PreviewPanel.tsx',
+        dependsOn: ['Tone.js', 'MPNSynthesizer'],
+        providesTo: ['WizardContainer'],
+        status: 'complete',
+        description: 'Real-time audio preview with waveform visualization (Added 2026-02-04)'
+    },
+    {
+        name: 'WizardStore',
+        file: 'wizardStore.ts',
+        dependsOn: ['Zustand', 'Zundo'],
+        providesTo: ['WizardContainer', 'AllWizardSteps'],
+        status: 'complete',
+        description: 'Centralized state management with temporal history (Added 2026-02-04)'
+    },
     {
         name: 'ScoreOrchestrator',
         file: 'score_orchestrator.ts',
@@ -335,6 +416,12 @@ export default function ComponentsPage() {
                     <h3 className="text-lg font-semibold mb-4">Understanding Dependencies</h3>
                     <div className="grid md:grid-cols-2 gap-6 text-sm">
                         <div>
+                            <h4 className="font-medium text-[#FFD700] mb-2">Wizard Input Chain (New)</h4>
+                            <div className="text-white/70 font-mono text-xs bg-black/50 p-3 rounded">
+                                WizardContainer → GenreStyleSelector → TimbreInstrumentPicker → TempoSelector → CustomizationOptions → ReviewGenerate → ScoreOrchestrator
+                            </div>
+                        </div>
+                        <div>
                             <h4 className="font-medium text-[#FFD700] mb-2">Core Processing Chain</h4>
                             <div className="text-white/70 font-mono text-xs bg-black/50 p-3 rounded">
                                 page.tsx → OrchestratorWorker → ScoreOrchestrator → GeniusComposer → LeitmotifGenerator
@@ -358,6 +445,12 @@ export default function ComponentsPage() {
                                 ScoreExporter → MidiWriter / AudioExporter → Blob → Download
                             </div>
                         </div>
+                        <div>
+                            <h4 className="font-medium text-[#FFD700] mb-2">State Management Chain (New)</h4>
+                            <div className="text-white/70 font-mono text-xs bg-black/50 p-3 rounded">
+                                Zustand → WizardStore → Zundo (Temporal) → WizardContainer → Preview
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -377,6 +470,18 @@ export default function ComponentsPage() {
                             <h4 className="font-medium text-[#FFD700]">AI Model Inventory</h4>
                             <p className="text-xs text-white/50 mt-1">Complete model catalog</p>
                         </Link>
+                        <Link href="/wiki/features/wizard" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                            <h4 className="font-medium text-[#FFD700]">Wizard System</h4>
+                            <p className="text-xs text-white/50 mt-1">Interactive composition wizard</p>
+                        </Link>
+                        <Link href="/wiki/features/wizard/state-management" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                            <h4 className="font-medium text-[#FFD700]">Wizard State Management</h4>
+                            <p className="text-xs text-white/50 mt-1">Zustand + Zundo integration</p>
+                        </Link>
+                        <Link href="/wiki/architecture/production-audio" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                            <h4 className="font-medium text-[#FFD700]">Production Audio</h4>
+                            <p className="text-xs text-white/50 mt-1">Tone.js playback engine</p>
+                        </Link>
                     </div>
                 </section>
             </main>
@@ -385,7 +490,7 @@ export default function ComponentsPage() {
             <footer className="border-t border-white/10 px-6 py-6 mt-16">
                 <div className="max-w-7xl mx-auto flex items-center justify-between text-xs text-white/40">
                     <span>MPN Wiki • Component Dependency Matrix</span>
-                    <span>Last updated: 2026-01-06 01:15 CST</span>
+                    <span>Last updated: 2026-02-04</span>
                 </div>
             </footer>
         </div>

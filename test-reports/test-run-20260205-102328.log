@@ -1,0 +1,444 @@
+
+> mpn-conductor-standalone@1.0.0 test
+> vitest --run
+
+
+[1m[46m RUN [49m[22m [36mv4.0.16 [39m[90m/Users/jim/Documents/NPM_Music_Conductor_App[39m
+
+[90mstdout[2m | src/__tests__/integration/ace-step.integration.test.ts[2m > [22m[2mACE-Step Integration Tests (REAL)
+[22m[39mACE-Step container is not available - integration tests will be skipped
+
+[90mstdout[2m | src/__tests__/integration/ace-step.integration.test.ts[2m > [22m[2mACE-Step Integration Tests (REAL)[2m > [22m[2mHealth Check Endpoint[2m > [22m[2mshould return healthy status from /health endpoint
+[22m[39mSKIPPED: ACE-Step container not running
+
+[90mstdout[2m | src/__tests__/integration/ace-step.integration.test.ts[2m > [22m[2mACE-Step Integration Tests (REAL)[2m > [22m[2mPsychometric Prompt Generation[2m > [22m[2mshould generate prompt from psychometric profile
+[22m[39mSKIPPED: ACE-Step container not running
+
+[90mstdout[2m | src/__tests__/integration/ace-step.integration.test.ts[2m > [22m[2mACE-Step Integration Tests (REAL)[2m > [22m[2mPsychometric Prompt Generation[2m > [22m[2mshould handle missing required fields gracefully
+[22m[39mSKIPPED: ACE-Step container not running
+
+[90mstdout[2m | src/__tests__/integration/ace-step.integration.test.ts[2m > [22m[2mACE-Step Integration Tests (REAL)[2m > [22m[2mAudio Generation Performance[2m > [22m[2mshould record generation timing metrics
+[22m[39mSKIPPED: ACE-Step container not running
+
+ [32m✓[39m src/__tests__/integration/ace-step.integration.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)
+[22m[39mDatabase connection: NOT AVAILABLE - integration tests will be skipped
+Error: AggregateError
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mConnection Tests[2m > [22m[2mshould connect to PostgreSQL database
+[22m[39mSKIPPED: Database not available
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mConnection Tests[2m > [22m[2mshould report correct database version
+[22m[39mSKIPPED: Database not available
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mSchema Verification[2m > [22m[2mshould have scores table with required columns
+[22m[39mSKIPPED: Database not available
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mSchema Verification[2m > [22m[2mshould have actor_profiles table with DISC columns
+[22m[39mSKIPPED: Database not available
+
+[90mstderr[2m | src/lib/__tests__/text2midi_client.test.ts[2m > [22m[2mText2midi Client[2m > [22m[2mText2midiClient[2m > [22m[2mshould return empty array for invalid MIDI
+[22m[39m[Text2midi] MIDI parsing failed: DOMException [InvalidCharacterError]: Invalid character
+[90m    at atob (node:buffer:1304:13)[39m
+    at Text2midiClient.parseMidiToNotes [90m(/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/lib/text2midi_client.ts:290:47[90m)[39m
+    at [90m/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/lib/__tests__/text2midi_client.test.ts:161:34
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:145:11
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:915:26
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1243:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1209:10[90m)[39m
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:37
+    at Traces.$ [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/traces.U4xDYhzZ.js:115:27[90m)[39m
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mSchema Verification[2m > [22m[2mshould have presets table
+[22m[39mSKIPPED: Database not available
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mSchema Verification[2m > [22m[2mshould have leitmotifs table
+[22m[39mSKIPPED: Database not available
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mData Integrity[2m > [22m[2mshould read from actor_profiles table
+[22m[39mSKIPPED: Database not available
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mData Integrity[2m > [22m[2mshould read from presets table
+[22m[39mSKIPPED: Database not available
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mData Integrity[2m > [22m[2mshould verify default preset exists
+[22m[39mSKIPPED: Database not available
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mWrite Operations[2m > [22m[2mshould insert and delete test actor profile
+[22m[39mSKIPPED: Database not available
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mPerformance[2m > [22m[2mshould complete simple query within reasonable time
+[22m[39mSKIPPED: Database not available
+
+[90mstdout[2m | src/__tests__/integration/database.integration.test.ts[2m > [22m[2mDatabase Integration Tests (REAL)[2m > [22m[2mPerformance[2m > [22m[2mshould handle concurrent queries
+[22m[39mSKIPPED: Database not available
+
+[90mstderr[2m | src/lib/__tests__/psychoscore_e2e.test.ts[2m > [22m[2mPSYCHOSCORE E2E Integration
+[22m[39mPSYCHOSCORE server not available at http://localhost:8001
+
+[90mstdout[2m | src/lib/__tests__/psychoscore_e2e.test.ts[2m > [22m[2mPSYCHOSCORE E2E Integration[2m > [22m[2mHealth Check E2E[2m > [22m[2mshould connect to live server
+[22m[39mSkipped: Server not available
+
+ [32m✓[39m src/__tests__/integration/database.integration.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m src/lib/__tests__/psychoscore_e2e.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/__tests__/literary_data.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+[90mstderr[2m | src/__tests__/api/psychoscore.test.ts[2m > [22m[2m/api/psychoscore/generate[2m > [22m[2mPOST - Generate psychoscore[2m > [22m[2mshould return 503 when inference server is unavailable
+[22m[39m[PSYCHOSCORE API] Request failed: TypeError: fetch failed
+    at [90m/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/__tests__/api/psychoscore.test.ts:124:45
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:145:11
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:915:26
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1243:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1209:10[90m)[39m
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:37
+    at Traces.$ [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/traces.U4xDYhzZ.js:115:27[90m)[39m
+    at trace [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/test.B8ej_ZHS.js:239:21[90m)[39m
+    at runTest [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:12[90m)[39m
+
+[90mstderr[2m | src/__tests__/api/psychoscore.test.ts[2m > [22m[2m/api/psychoscore/generate[2m > [22m[2mPOST - Generate psychoscore[2m > [22m[2mshould forward inference server errors
+[22m[39m[PSYCHOSCORE API] Server error: 422 Validation error
+
+ [32m✓[39m src/__tests__/api/psychoscore.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+[90mstdout[2m | src/__tests__/genius_composer.test.ts[2m > [22m[2mGeniusComposer[2m > [22m[2mMelody Composition[2m > [22m[2mshould generate melody notes
+[22m[39m[GeniusComposer] Professional Transform: mode=Phrygian, orch=SECTION, frag=core_motif
+[GeniusComposer] Fragmentation applied: 4 notes remaining
+
+[90mstdout[2m | src/__tests__/genius_composer.test.ts[2m > [22m[2mGeniusComposer[2m > [22m[2mMelody Composition[2m > [22m[2mshould generate notes with valid structure
+[22m[39m[GeniusComposer] Professional Transform: mode=Phrygian, orch=SECTION, frag=core_motif
+[GeniusComposer] Fragmentation applied: 4 notes remaining
+
+[90mstdout[2m | src/__tests__/genius_composer.test.ts[2m > [22m[2mGeniusComposer[2m > [22m[2mMelody Composition[2m > [22m[2mshould respond to intensity parameter
+[22m[39m[GeniusComposer] Professional Transform: mode=Phrygian, orch=CHAMBER, frag=truncated
+[GeniusComposer] Fragmentation applied: 3 notes remaining
+
+[90mstdout[2m | src/__tests__/genius_composer.test.ts[2m > [22m[2mGeniusComposer[2m > [22m[2mMelody Composition[2m > [22m[2mshould respond to intensity parameter
+[22m[39m[GeniusComposer] Professional Transform: mode=Locrian, orch=FULL_ORCHESTRA, frag=core_motif
+[GeniusComposer] Fragmentation applied: 4 notes remaining
+
+[90mstdout[2m | src/__tests__/genius_composer.test.ts[2m > [22m[2mGeniusComposer[2m > [22m[2mMelody Composition[2m > [22m[2mshould use leitmotif pitch classes
+[22m[39m[GeniusComposer] Professional Transform: mode=Phrygian, orch=SECTION, frag=core_motif
+[GeniusComposer] Fragmentation applied: 4 notes remaining
+
+[90mstdout[2m | src/__tests__/genius_composer.test.ts[2m > [22m[2mGeniusComposer[2m > [22m[2mCounterpoint Generation[2m > [22m[2mshould generate counterpoint from melody
+[22m[39m[GeniusComposer] Professional Transform: mode=Phrygian, orch=SECTION, frag=core_motif
+[GeniusComposer] Fragmentation applied: 4 notes remaining
+
+[90mstdout[2m | src/__tests__/genius_composer.test.ts[2m > [22m[2mGeniusComposer[2m > [22m[2mCounterpoint Generation[2m > [22m[2mshould offset counterpoint by specified interval
+[22m[39m[GeniusComposer] Professional Transform: mode=Phrygian, orch=SECTION, frag=core_motif
+[GeniusComposer] Fragmentation applied: 4 notes remaining
+
+[90mstdout[2m | src/__tests__/genius_composer.test.ts[2m > [22m[2mGeniusComposer[2m > [22m[2mCounterpoint Generation[2m > [22m[2mshould maintain timing alignment
+[22m[39m[GeniusComposer] Professional Transform: mode=Phrygian, orch=SECTION, frag=core_motif
+[GeniusComposer] Fragmentation applied: 4 notes remaining
+
+[90mstdout[2m | src/__tests__/genius_composer.test.ts[2m > [22m[2mNote Naming Validation[2m > [22m[2mshould generate valid note name format
+[22m[39m[GeniusComposer] Professional Transform: mode=Phrygian, orch=SECTION, frag=core_motif
+[GeniusComposer] Fragmentation applied: 4 notes remaining
+
+ [32m✓[39m src/__tests__/genius_composer.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m src/components/mpn-lab/__tests__/Dial.test.tsx [2m([22m[2m16 tests[22m[2m)[22m[32m 71[2mms[22m[39m
+ [32m✓[39m src/components/wiki/__tests__/WikiCallout.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[32m 105[2mms[22m[39m
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mActor Registration[2m > [22m[2mshould register an actor successfully
+[22m[39m[InstrumentMapper] Selected piano for undefined
+[InstrumentMapper] Score: 0.26 - 
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mActor Registration[2m > [22m[2mshould assign instruments based on DISC profile
+[22m[39m[InstrumentMapper] Selected tuba for undefined
+[InstrumentMapper] Score: 0.32 - Strong DISC match (80%)
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould process a script frame and return output
+[22m[39m[InstrumentMapper] Selected piano for undefined
+[InstrumentMapper] Score: 0.27 - 
+[InstrumentMapper] Selected cymbals for undefined
+[InstrumentMapper] Score: 0.29 - Strong DISC match (73%)
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould process a script frame and return output
+[22m[39m[InstrumentMapper] Selected celesta for undefined
+[InstrumentMapper] Score: 0.47 - RSI imaginary register match
+[GeniusComposer] Professional Transform: mode=Phrygian, orch=SECTION, frag=truncated
+[GeniusComposer] Fragmentation applied: 3 notes remaining
+[InstrumentMapper] Selected french_horn for undefined
+[InstrumentMapper] Score: 0.45 - RSI imaginary register match
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould increment frame index on each process
+[22m[39m[InstrumentMapper] Selected piano for undefined
+[InstrumentMapper] Score: 0.27 - 
+[InstrumentMapper] Selected cymbals for undefined
+[InstrumentMapper] Score: 0.29 - Strong DISC match (73%)
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould increment frame index on each process
+[22m[39m[InstrumentMapper] Selected celesta for undefined
+[InstrumentMapper] Score: 0.47 - RSI imaginary register match
+[GeniusComposer] Professional Transform: mode=Phrygian, orch=CHAMBER, frag=truncated
+[GeniusComposer] Fragmentation applied: 3 notes remaining
+[InstrumentMapper] Selected french_horn for undefined
+[InstrumentMapper] Score: 0.45 - RSI imaginary register match
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould increment frame index on each process
+[22m[39m[InstrumentMapper] Selected celesta for undefined
+[InstrumentMapper] Score: 0.47 - RSI imaginary register match
+[GeniusComposer] Professional Transform: mode=Phrygian, orch=CHAMBER, frag=truncated
+[GeniusComposer] Fragmentation applied: 3 notes remaining
+[InstrumentMapper] Selected french_horn for undefined
+[InstrumentMapper] Score: 0.45 - RSI imaginary register match
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould activate speaking actor stave
+[22m[39m[InstrumentMapper] Selected piano for undefined
+[InstrumentMapper] Score: 0.27 - 
+[InstrumentMapper] Selected cymbals for undefined
+[InstrumentMapper] Score: 0.29 - Strong DISC match (73%)
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould activate speaking actor stave
+[22m[39m[InstrumentMapper] Selected piano for undefined
+[InstrumentMapper] Score: 0.47 - RSI symbolic register match
+[GeniusComposer] Professional Transform: mode=Phrygian, orch=SECTION, frag=core_motif
+[GeniusComposer] Fragmentation applied: 4 notes remaining
+[InstrumentMapper] Selected trumpet for undefined
+[InstrumentMapper] Score: 0.48 - Strong DISC match (70%), RSI symbolic register match
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould generate notes for speaking actor
+[22m[39m[InstrumentMapper] Selected piano for undefined
+[InstrumentMapper] Score: 0.27 - 
+[InstrumentMapper] Selected cymbals for undefined
+[InstrumentMapper] Score: 0.29 - Strong DISC match (73%)
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould generate notes for speaking actor
+[22m[39m[InstrumentMapper] Selected celesta for undefined
+[InstrumentMapper] Score: 0.47 - RSI imaginary register match
+[GeniusComposer] Professional Transform: mode=Phrygian, orch=SECTION, frag=core_motif
+[GeniusComposer] Fragmentation applied: 4 notes remaining
+[InstrumentMapper] Selected french_horn for undefined
+[InstrumentMapper] Score: 0.45 - RSI imaginary register match
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould respond to trauma levels
+[22m[39m[InstrumentMapper] Selected piano for undefined
+[InstrumentMapper] Score: 0.27 - 
+[InstrumentMapper] Selected cymbals for undefined
+[InstrumentMapper] Score: 0.29 - Strong DISC match (73%)
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould respond to trauma levels
+[22m[39m[InstrumentMapper] Selected celesta for undefined
+[InstrumentMapper] Score: 0.62 - Low trauma → imaginary register, RSI imaginary register match
+[GeniusComposer] Professional Transform: mode=Phrygian, orch=CHAMBER, frag=truncated
+[GeniusComposer] Fragmentation applied: 3 notes remaining
+[InstrumentMapper] Selected french_horn for undefined
+[InstrumentMapper] Score: 0.60 - Low trauma → imaginary register, RSI imaginary register match
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mFrame Processing[2m > [22m[2mshould respond to trauma levels
+[22m[39m[InstrumentMapper] Selected flute for undefined
+[InstrumentMapper] Score: 0.58 - High entropy → woodwind expressiveness, RSI imaginary register match
+[GeniusComposer] Professional Transform: mode=Locrian, orch=FULL_ORCHESTRA, frag=core_motif
+[GeniusComposer] Fragmentation applied: 2 notes remaining
+[InstrumentMapper] Selected flute for undefined
+[InstrumentMapper] Score: 0.50 - High entropy → woodwind expressiveness, RSI imaginary register match
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mGraph Generation[2m > [22m[2mshould generate graph nodes for actors
+[22m[39m[InstrumentMapper] Selected violin for undefined
+[InstrumentMapper] Score: 0.20 - 
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mGraph Generation[2m > [22m[2mshould generate graph nodes for actors
+[22m[39m[InstrumentMapper] Selected violin for undefined
+[InstrumentMapper] Score: 0.40 - RSI imaginary register match
+[GeniusComposer] Professional Transform: mode=Phrygian, orch=CHAMBER, frag=truncated
+[GeniusComposer] Fragmentation applied: 3 notes remaining
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mGraph Generation[2m > [22m[2mshould include RSI concept nodes
+[22m[39m[InstrumentMapper] Selected violin for undefined
+[InstrumentMapper] Score: 0.20 - 
+
+[90mstdout[2m | src/__tests__/score_orchestrator.test.ts[2m > [22m[2mScore Orchestrator[2m > [22m[2mGraph Generation[2m > [22m[2mshould include RSI concept nodes
+[22m[39m[InstrumentMapper] Selected violin for undefined
+[InstrumentMapper] Score: 0.40 - RSI imaginary register match
+[GeniusComposer] Professional Transform: mode=Phrygian, orch=SECTION, frag=core_motif
+[GeniusComposer] Fragmentation applied: 4 notes remaining
+
+ [32m✓[39m src/__tests__/score_orchestrator.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m src/components/mpn-lab/__tests__/Slider.test.tsx [2m([22m[2m20 tests[22m[2m)[22m[32m 156[2mms[22m[39m
+[90mstderr[2m | src/components/mpn-lab/__tests__/ExportButton.test.tsx[2m > [22m[2mExportButton Component[2m > [22m[2mshould render both MP3 and MIDI export buttons
+[22m[39mReceived `true` for a non-boolean attribute `jsx`.
+
+If you want to write it to the DOM, pass a string instead: jsx="true" or jsx={value.toString()}.
+
+[90mstderr[2m | src/components/mpn-lab/__tests__/ExportButton.test.tsx[2m > [22m[2mExportButton Component[2m > [22m[2mMP3 Export[2m > [22m[2mshould handle export errors gracefully
+[22m[39m[ExportButton] Export failed: Error: Export failed
+    at [90m/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/components/mpn-lab/__tests__/ExportButton.test.tsx:166:70
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:145:11
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:915:26
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1243:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1209:10[90m)[39m
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:37
+    at Traces.$ [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/traces.U4xDYhzZ.js:115:27[90m)[39m
+    at trace [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/test.B8ej_ZHS.js:239:21[90m)[39m
+    at runTest [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:12[90m)[39m
+
+ [32m✓[39m src/components/mpn-lab/__tests__/ExportButton.test.tsx [2m([22m[2m15 tests[22m[2m)[22m[32m 124[2mms[22m[39m
+ [32m✓[39m src/__tests__/wizard/GenreStyleSelector.test.tsx [2m([22m[2m18 tests[22m[2m)[22m[32m 271[2mms[22m[39m
+[90mstderr[2m | src/__tests__/api/plays-id.test.ts[2m > [22m[2m/api/plays/[id][2m > [22m[2mGET - Fetch single play[2m > [22m[2mshould return 500 on database error
+[22m[39m[API] Get play failed: Error: DB error
+    at [90m/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/__tests__/api/plays-id.test.ts:93:55
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:145:11
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:915:26
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1243:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1209:10[90m)[39m
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:37
+    at Traces.$ [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/traces.U4xDYhzZ.js:115:27[90m)[39m
+    at trace [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/test.B8ej_ZHS.js:239:21[90m)[39m
+    at runTest [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:12[90m)[39m
+
+[90mstderr[2m | src/__tests__/api/plays-id.test.ts[2m > [22m[2m/api/plays/[id][2m > [22m[2mPUT - Update a play[2m > [22m[2mshould return 500 on database error
+[22m[39m[API] Update play failed: Error: Update failed
+    at [90m/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/__tests__/api/plays-id.test.ts:187:55
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:145:11
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:915:26
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1243:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1209:10[90m)[39m
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:37
+    at Traces.$ [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/traces.U4xDYhzZ.js:115:27[90m)[39m
+    at trace [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/test.B8ej_ZHS.js:239:21[90m)[39m
+    at runTest [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:12[90m)[39m
+
+[90mstderr[2m | src/__tests__/api/plays-id.test.ts[2m > [22m[2m/api/plays/[id][2m > [22m[2mDELETE - Remove a play[2m > [22m[2mshould return 500 on database error
+[22m[39m[API] Delete play failed: Error: Delete failed
+    at [90m/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/__tests__/api/plays-id.test.ts:252:55
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:145:11
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:915:26
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1243:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1209:10[90m)[39m
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:37
+    at Traces.$ [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/traces.U4xDYhzZ.js:115:27[90m)[39m
+    at trace [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/test.B8ej_ZHS.js:239:21[90m)[39m
+    at runTest [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:12[90m)[39m
+
+ [32m✓[39m src/__tests__/api/plays-id.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+[90mstdout[2m | src/__tests__/api/tts.test.ts[2m > [22m[2m/api/tts[2m > [22m[2mPOST - Synthesize speech[2m > [22m[2mshould map psychometrics to emotion style
+[22m[39m[TTS API] Mapped psychometrics to emotion: fearful
+
+[90mstderr[2m | src/__tests__/api/tts.test.ts[2m > [22m[2m/api/tts[2m > [22m[2mPOST - Synthesize speech[2m > [22m[2mshould return 500 on internal error
+[22m[39m[TTS API] Error: Error: API error
+    at [90m/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/__tests__/api/tts.test.ts:155:69
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:145:11
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:915:26
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1243:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1209:10[90m)[39m
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:37
+    at Traces.$ [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/traces.U4xDYhzZ.js:115:27[90m)[39m
+    at trace [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/test.B8ej_ZHS.js:239:21[90m)[39m
+    at runTest [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:12[90m)[39m
+
+ [32m✓[39m src/__tests__/api/tts.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/__tests__/api/admin-users.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/__tests__/reference_data.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+[90mstderr[2m | src/__tests__/api/auth.test.ts[2m > [22m[2m/api/auth/login[2m > [22m[2mPOST - Login[2m > [22m[2mshould return 500 on database error
+[22m[39mLogin error: Error: Database connection failed
+    at [90m/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/__tests__/api/auth.test.ts:160:55
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:145:11
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:915:26
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1243:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1209:10[90m)[39m
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:37
+    at Traces.$ [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/traces.U4xDYhzZ.js:115:27[90m)[39m
+    at trace [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/test.B8ej_ZHS.js:239:21[90m)[39m
+    at runTest [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:12[90m)[39m
+
+ [32m✓[39m src/__tests__/api/auth.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/app/api/generate-music/route.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/__tests__/wizard/PlaybackEngine.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+[90mstderr[2m | src/lib/__tests__/psychoscore_client.test.ts[2m > [22m[2mPsychoscoreClient[2m > [22m[2mgenerateMidi[2m > [22m[2mshould return null on failure
+[22m[39mPSYCHOSCORE generation failed: Generation failed
+
+ [32m✓[39m src/lib/__tests__/psychoscore_client.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+[90mstderr[2m | src/lib/__tests__/text2midi_client.test.ts[2m > [22m[2mText2midi Client[2m > [22m[2mAPI Integration (Mocked)[2m > [22m[2mshould handle API errors gracefully
+[22m[39m[Text2midi] HF API failed, trying Spaces fallback... Error: Network error
+    at [90m/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/lib/__tests__/text2midi_client.test.ts:194:45
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:145:11
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:915:26
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1243:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1209:10[90m)[39m
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:37
+    at Traces.$ [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/traces.U4xDYhzZ.js:115:27[90m)[39m
+    at trace [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4mvitest[24m/dist/chunks/test.B8ej_ZHS.js:239:21[90m)[39m
+    at runTest [90m(file:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:1653:12[90m)[39m
+
+[90mstderr[2m | src/lib/__tests__/text2midi_client.test.ts[2m > [22m[2mText2midi Client[2m > [22m[2mAPI Integration (Mocked)[2m > [22m[2mshould handle API errors gracefully
+[22m[39m[Text2midi] Spaces fallback also failed: TypeError: Cannot read properties of undefined (reading 'ok')
+    at Text2midiClient.callSpacesAPI [90m(/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/lib/text2midi_client.ts:249:23[90m)[39m
+    at Text2midiClient.generate [90m(/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/lib/text2midi_client.ts:162:43[90m)[39m
+    at [90m/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/lib/__tests__/text2midi_client.test.ts:198:28
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:915:20
+
+ [32m✓[39m src/lib/__tests__/text2midi_client.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 1009[2mms[22m[39m
+       [33m[2m✓[22m[39m should handle API errors gracefully [33m 1001[2mms[22m[39m
+ [32m✓[39m src/__tests__/phase3_7_integration.test.ts [2m([22m[2m72 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+[90mstderr[2m | src/__tests__/api/plays.test.ts[2m > [22m[2m/api/plays[2m > [22m[2mGET - List all plays[2m > [22m[2mshould return 500 on database error
+[22m[39m[API-PLAYS] GET Error: Connection failed
+
+[90mstderr[2m | src/__tests__/api/plays.test.ts[2m > [22m[2m/api/plays[2m > [22m[2mPOST - Create a new play[2m > [22m[2mshould return 500 on database error
+[22m[39m[API-PLAYS] POST Error: Insert failed
+
+ [32m✓[39m src/__tests__/api/plays.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/__tests__/wizard/MusicalParametersPanel.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/__tests__/wizard/ScoreRenderer.test.ts [2m([22m[2m32 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+[90mstderr[2m | src/lib/__tests__/ai_music_client.test.ts[2m > [22m[2mAIMusicClient[2m > [22m[2mshould return null for generateAudio if no API key is set
+[22m[39m[AIMusicClient] No HuggingFace API key found
+
+[90mstderr[2m | src/lib/__tests__/ai_music_client.test.ts[2m > [22m[2mAIMusicClient[2m > [22m[2mshould handle API errors gracefully
+[22m[39m[AIMusicClient] Audio generation failed: Error: HF API error: 500 Internal Server Error
+    at AIMusicClient.generateAudio [90m(/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/lib/ai_music_client.ts:238:23[90m)[39m
+[90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+    at [90m/Users/jim/Documents/NPM_Music_Conductor_App/[39msrc/lib/__tests__/ai_music_client.test.ts:86:24
+    at [90mfile:///Users/jim/Documents/NPM_Music_Conductor_App/[39mnode_modules/[4m@vitest/runner[24m/dist/index.js:915:20
+
+ [32m✓[39m src/lib/__tests__/ai_music_client.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/__tests__/psychometric_calculus.test.ts [2m([22m[2m33 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/lib/persona/__tests__/persona.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/__tests__/database.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/lib/__tests__/playback_engine.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/__tests__/wizard/TimbreInstrumentPicker.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/__tests__/leitmotif_generator.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/lib/sound-library/__tests__/sound-library.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+[90mstdout[2m | src/lib/__tests__/psychometric_instrument_mapper.test.ts[2m > [22m[2mPsychometric Instrument Mapper[2m > [22m[2mshould select BRASS for High Dominance (D)
+[22m[39m[InstrumentMapper] Selected french_horn for undefined
+[InstrumentMapper] Score: 0.60 - Low trauma → imaginary register, RSI imaginary register match
+
+[90mstdout[2m | src/lib/__tests__/psychometric_instrument_mapper.test.ts[2m > [22m[2mPsychometric Instrument Mapper[2m > [22m[2mshould select STRINGS for High Steadiness (S)
+[22m[39m[InstrumentMapper] Selected violin for undefined
+[InstrumentMapper] Score: 0.65 - Strong DISC match (75%), Low trauma → imaginary register, RSI imaginary register match
+
+[90mstdout[2m | src/lib/__tests__/psychometric_instrument_mapper.test.ts[2m > [22m[2mPsychometric Instrument Mapper[2m > [22m[2mshould select WOODWINDS for High Influence (I)
+[22m[39m[InstrumentMapper] Selected flute for undefined
+[InstrumentMapper] Score: 0.67 - Strong DISC match (80%), Low trauma → imaginary register, RSI imaginary register match
+
+[90mstdout[2m | src/lib/__tests__/psychometric_instrument_mapper.test.ts[2m > [22m[2mPsychometric Instrument Mapper[2m > [22m[2mshould select KEYBOARD for High Compliance (C)
+[22m[39m[InstrumentMapper] Selected celesta for undefined
+[InstrumentMapper] Score: 0.63 - Strong DISC match (71%), Low trauma → imaginary register, RSI imaginary register match
+
+ [32m✓[39m src/lib/__tests__/playback_types.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+[90mstdout[2m | src/lib/__tests__/psychometric_instrument_mapper.test.ts[2m > [22m[2mPsychometric Instrument Mapper[2m > [22m[2mshould prefer REAL register instruments when TRAUMA is HIGH
+[22m[39m[InstrumentMapper] Selected cello for undefined
+[InstrumentMapper] Score: 0.49 - Strong DISC match (73%), High trauma → real register
+
+[90mstdout[2m | src/lib/__tests__/psychometric_instrument_mapper.test.ts[2m > [22m[2mPsychometric Instrument Mapper[2m > [22m[2mshould prefer IMAGINARY register instruments when TRAUMA is LOW
+[22m[39m[InstrumentMapper] Selected flute for undefined
+[InstrumentMapper] Score: 0.65 - Strong DISC match (75%), Low trauma → imaginary register, RSI imaginary register match
+
+[90mstdout[2m | src/lib/__tests__/psychometric_instrument_mapper.test.ts[2m > [22m[2mPsychometric Instrument Mapper[2m > [22m[2mshould prefer WOODWINDS when ENTROPY is HIGH
+[22m[39m[InstrumentMapper] Selected flute for undefined
+[InstrumentMapper] Score: 0.51 - High entropy → woodwind expressiveness, RSI imaginary register match
+
+ [32m✓[39m src/lib/__tests__/psychometric_instrument_mapper.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/__tests__/vexflow_score.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 2[2mms[22m[39m
+ [32m✓[39m src/components/mpn-lab/__tests__/mpn_calculus.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 2[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m37 passed[39m[22m[90m (37)[39m
+[2m      Tests [22m [1m[32m658 passed[39m[22m[90m (658)[39m
+[2m   Start at [22m 10:23:28
+[2m   Duration [22m 2.75s[2m (transform 1.43s, setup 2.83s, import 2.37s, tests 1.97s, environment 22.52s)[22m
+

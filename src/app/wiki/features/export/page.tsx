@@ -209,10 +209,73 @@ GET /export/formats`}
                 </div>
             </section>
 
+            {/* Export from Wizard */}
+            <section className="mb-12 bg-purple-50 border border-purple-200 rounded-lg p-6">
+                <h2 className="text-2xl font-semibold mb-4 text-purple-900">Export from Wizard</h2>
+                <p className="text-gray-700 mb-4">
+                    The Music Conductor Wizard integrates export capabilities throughout the user's composition journey.
+                    Generated scores can be exported directly from the playback controls without leaving the wizard interface.
+                </p>
+
+                <div className="bg-white p-4 rounded-lg border border-purple-100 mb-4">
+                    <h3 className="font-semibold mb-3 text-purple-800">Wizard Export Workflow</h3>
+                    <div className="space-y-2 text-sm">
+                        <p><strong>Step 1:</strong> User completes wizard configuration (genre, instruments, parameters)</p>
+                        <p><strong>Step 2:</strong> Wizard generates MIDI score and synthesizes preview</p>
+                        <p><strong>Step 3:</strong> Playback controls display with export options</p>
+                        <p><strong>Step 4:</strong> User selects export format (MIDI, WAV, or PDF)</p>
+                        <p><strong>Step 5:</strong> File downloads automatically with wizard-generated filename</p>
+                    </div>
+                </div>
+
+                <div className="bg-white p-4 rounded-lg border border-purple-100 mb-4">
+                    <h3 className="font-semibold mb-3 text-purple-800">Export Format Integration</h3>
+                    <ul className="list-disc list-inside space-y-2 text-sm">
+                        <li><strong>MIDI Export:</strong> Full MIDI file for DAW editing and further synthesis</li>
+                        <li><strong>WAV Export:</strong> High-quality 44.1kHz audio from wizard-selected instruments</li>
+                        <li><strong>PDF Export:</strong> Professional score with conductor format (11×17″ landscape) including psychometric parameters and wizard configuration</li>
+                    </ul>
+                </div>
+
+                <div className="bg-white p-4 rounded-lg border border-purple-100 mb-4">
+                    <h3 className="font-semibold mb-3 text-purple-800">PDF Score Metadata from Wizard</h3>
+                    <p className="text-sm text-gray-700 mb-2">
+                        PDF exports from the wizard automatically include:
+                    </p>
+                    <ul className="list-disc list-inside space-y-1 text-sm">
+                        <li>Wizard genre preset selected</li>
+                        <li>Orchestration mode used</li>
+                        <li>Psychometric parameters (trauma, entropy, RSI balance)</li>
+                        <li>Instrument families assigned</li>
+                        <li>Generation timestamp and version</li>
+                    </ul>
+                </div>
+
+                <p className="text-gray-700 text-sm mb-4">
+                    The wizard's playback controls seamlessly integrate export functionality, allowing users to preview
+                    their composition and then immediately export it in their preferred format without additional configuration steps.
+                </p>
+
+                <div className="mt-4 p-3 bg-purple-100 rounded-lg">
+                    <p className="text-sm text-purple-900">
+                        <strong>Wizard Link:</strong> Navigate to
+                        <Link href="/wizard/playback-controls" className="text-purple-700 hover:underline ml-1">
+                            /wizard/playback-controls
+                        </Link>
+                        to see the export interface.
+                    </p>
+                </div>
+            </section>
+
             {/* Related Pages */}
             <section className="mb-12">
                 <h2 className="text-2xl font-semibold mb-4">Related Documentation</h2>
                 <ul className="space-y-2">
+                    <li>
+                        <Link href="/wizard/playback-controls" className="text-blue-600 hover:underline">
+                            Wizard Playback Controls →
+                        </Link>
+                    </li>
                     <li>
                         <Link href="/wiki/ai/psychoscore/api" className="text-blue-600 hover:underline">
                             PSYCHOSCORE API Reference →

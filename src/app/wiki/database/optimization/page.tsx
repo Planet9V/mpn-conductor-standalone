@@ -35,10 +35,10 @@ export default function DatabaseOptimizationPage() {
                         <p className="text-gray-600 mb-2">Find profiles matching trauma/entropy range:</p>
                         <div className="bg-gray-900 text-green-400 p-3 rounded overflow-x-auto">
                             <pre className="text-sm">
-                                {`SELECT * FROM profiles 
-WHERE trauma BETWEEN 0.4 AND 0.6 
+                                {`SELECT * FROM profiles
+WHERE trauma BETWEEN 0.4 AND 0.6
   AND entropy BETWEEN 0.3 AND 0.5
-ORDER BY created_at DESC 
+ORDER BY created_at DESC
 LIMIT 50;`}
                             </pre>
                         </div>
@@ -52,9 +52,9 @@ LIMIT 50;`}
                         <p className="text-gray-600 mb-2">Find scores with specific chain-of-thought mode:</p>
                         <div className="bg-gray-900 text-green-400 p-3 rounded overflow-x-auto">
                             <pre className="text-sm">
-                                {`SELECT * FROM scores 
+                                {`SELECT * FROM scores
 WHERE metadata @> '{"chain_of_thought": {"step_2_mode": "aeolian"}}'
-ORDER BY created_at DESC 
+ORDER BY created_at DESC
 LIMIT 20;`}
                             </pre>
                         </div>
@@ -68,16 +68,49 @@ LIMIT 20;`}
                         <p className="text-gray-600 mb-2">Find scores similar to a given embedding:</p>
                         <div className="bg-gray-900 text-green-400 p-3 rounded overflow-x-auto">
                             <pre className="text-sm">
-                                {`SELECT id, title, 
+                                {`SELECT id, title,
        embedding <=> $1 AS distance
-FROM scores 
+FROM scores
 WHERE embedding IS NOT NULL
-ORDER BY embedding <=> $1 
+ORDER BY embedding <=> $1
 LIMIT 10;`}
                             </pre>
                         </div>
                         <p className="text-sm text-gray-500 mt-2">
                             ✅ Uses IVFFlat index: <code>scores_embedding_idx</code>
+                        </p>
+                    </div>
+
+                    <div className="bg-gray-50 p-4 rounded-lg">
+                        <h3 className="font-semibold mb-2">4. Wizard Configuration Lookup</h3>
+                        <p className="text-gray-600 mb-2">Fetch incomplete wizard setups for a profile:</p>
+                        <div className="bg-gray-900 text-green-400 p-3 rounded overflow-x-auto">
+                            <pre className="text-sm">
+                                {`SELECT id, name, step_progress, musical_params
+FROM wizard_configurations
+WHERE profile_id = $1
+  AND is_completed = FALSE
+ORDER BY updated_at DESC;`}
+                            </pre>
+                        </div>
+                        <p className="text-sm text-gray-500 mt-2">
+                            ✅ Uses composite index: <code>wizard_configurations_profile_status_idx</code>
+                        </p>
+                    </div>
+
+                    <div className="bg-gray-50 p-4 rounded-lg">
+                        <h3 className="font-semibold mb-2">5. Musical Style with Instruments</h3>
+                        <p className="text-gray-600 mb-2">Fetch style presets with recommended instruments:</p>
+                        <div className="bg-gray-900 text-green-400 p-3 rounded overflow-x-auto">
+                            <pre className="text-sm">
+                                {`SELECT id, name, default_tempo, default_key, default_instruments
+FROM musical_styles
+WHERE default_instruments @> '["violin", "cello"]'
+ORDER BY name;`}
+                            </pre>
+                        </div>
+                        <p className="text-sm text-gray-500 mt-2">
+                            ✅ Uses GIN index: <code>musical_styles_default_instruments_gin</code>
                         </p>
                     </div>
                 </div>
@@ -119,6 +152,70 @@ LIMIT 10;`}
                             </tr>
                         </tbody>
                     </table>
+                </div>
+            </section>
+
+            {/* Wizard Caching Strategy */}
+            <section className="mb-12">
+                <h2 className="text-2xl font-semibold mb-4">Wizard System Caching Strategy</h2>
+
+                <p className="text-gray-600 mb-4">
+                    The musical wizard system uses an LRU (Least Recently Used) cache to improve performance for frequently accessed data.
+                </p>
+
+                <div className="overflow-x-auto">
+                    <table className="min-w-full bg-white border border-gray-200 rounded-lg">
+                        <thead className="bg-gray-100">
+                            <tr>
+                                <th className="px-4 py-2 text-left">Cache Type</th>
+                                <th className="px-4 py-2 text-left">Data</th>
+                                <th className="px-4 py-2 text-left">TTL</th>
+                                <th className="px-4 py-2 text-left">Use Case</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                            <tr>
+                                <td className="px-4 py-2 font-medium">Musical Styles</td>
+                                <td className="px-4 py-2">Style presets with defaults</td>
+                                <td className="px-4 py-2">24 hours</td>
+                                <td className="px-4 py-2">Dropdown/selection lists (rarely change)</td>
+                            </tr>
+                            <tr>
+                                <td className="px-4 py-2 font-medium">Instrument Profiles</td>
+                                <td className="px-4 py-2">MIDI programs and ranges</td>
+                                <td className="px-4 py-2">24 hours</td>
+                                <td className="px-4 py-2">Instrument selection recommendations</td>
+                            </tr>
+                            <tr>
+                                <td className="px-4 py-2 font-medium">User Configurations</td>
+                                <td className="px-4 py-2">Wizard step progress</td>
+                                <td className="px-4 py-2">1 hour</td>
+                                <td className="px-4 py-2">Current wizard state for resumed sessions</td>
+                            </tr>
+                            <tr>
+                                <td className="px-4 py-2 font-medium">Style Recommendations</td>
+                                <td className="px-4 py-2">Recommended styles per profile</td>
+                                <td className="px-4 py-2">6 hours</td>
+                                <td className="px-4 py-2">Personalized style suggestions based on psychometrics</td>
+                            </tr>
+                            <tr>
+                                <td className="px-4 py-2 font-medium">Instrument Assignments</td>
+                                <td className="px-4 py-2">Current instrument selections</td>
+                                <td className="px-4 py-2">30 minutes</td>
+                                <td className="px-4 py-2">Active wizard session instrument state</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div className="mt-4 bg-blue-50 border border-blue-200 p-4 rounded-lg">
+                    <h4 className="font-semibold text-blue-800 mb-2">💡 Cache Invalidation</h4>
+                    <ul className="list-disc list-inside text-blue-700 space-y-1 text-sm">
+                        <li>Musical Styles: Invalidate on admin update</li>
+                        <li>Instrument Profiles: Invalidate on MIDI config change</li>
+                        <li>User Configurations: Invalidate on form submission</li>
+                        <li>Recommendations: Invalidate on profile psychometric update</li>
+                    </ul>
                 </div>
             </section>
 
@@ -256,7 +353,7 @@ default_pool_size = 20`}
 
             {/* Footer */}
             <div className="border-t pt-6 text-gray-500 text-sm">
-                <p>Last Updated: 2026-01-22</p>
+                <p>Last Updated: 2026-02-04</p>
             </div>
         </div>
     );

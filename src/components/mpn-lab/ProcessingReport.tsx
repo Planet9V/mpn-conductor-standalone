@@ -233,12 +233,23 @@ export default function ProcessingReport({
                                             </span>
                                         </div>
                                         <div className="grid grid-cols-2 gap-x-3 gap-y-1 mt-2">
-                                            {Object.entries(char.psychometrics || {}).map(([k, v]: [string, any]) => (
-                                                <div key={k} className="flex justify-between items-center text-[10px]">
-                                                    <span className="text-gray-600 capitalize">{k}</span>
-                                                    <span className="text-gray-300">{v}%</span>
-                                                </div>
-                                            ))}
+                                            {Object.entries(char.psychometrics || {}).map(([k, v]: [string, any]) => {
+                                                // Handle nested objects (like DISC with {dominance, influence, steadiness, compliance})
+                                                if (v && typeof v === 'object') {
+                                                    return Object.entries(v).map(([subKey, subVal]: [string, any]) => (
+                                                        <div key={`${k}-${subKey}`} className="flex justify-between items-center text-[10px]">
+                                                            <span className="text-gray-600 capitalize">{subKey}</span>
+                                                            <span className="text-gray-300">{typeof subVal === 'number' ? `${subVal}%` : String(subVal)}</span>
+                                                        </div>
+                                                    ));
+                                                }
+                                                return (
+                                                    <div key={k} className="flex justify-between items-center text-[10px]">
+                                                        <span className="text-gray-600 capitalize">{k}</span>
+                                                        <span className="text-gray-300">{typeof v === 'number' ? `${v}%` : String(v)}</span>
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 </div>

@@ -936,107 +936,142 @@ function MPNConductorPageContent() {
                 </div>
             </section>
 
-            {/* Split View Layout */}
+            {/* Split View Layout - Redesigned */}
             <div className="flex flex-1 overflow-hidden h-[calc(100vh-140px)]">
-                {/* Left Panel: Script Viewer */}
-                <div className="w-5/12 border-r border-white/10 bg-black/60 relative flex flex-col">
-                    <ScriptViewer
-                        scenario={selectedScenario}
-                        currentIndex={currentFrameIndex}
-                        onFrameClick={(idx) => {
-                            setCurrentFrameIndex(idx);
-                            orchestratorRef.current?.jumpToFrame(idx);
-                        }}
-                    />
+                {/* Left Panel: Collapsible Script Viewer */}
+                <div className={`${isBoardOpen ? 'w-16' : 'w-1/4'} border-r border-white/10 bg-black/60 relative flex flex-col transition-all duration-300`}>
+                    {/* Collapse Toggle */}
+                    <button
+                        onClick={() => setIsBoardOpen(!isBoardOpen)}
+                        className="absolute top-2 right-2 z-20 p-1.5 rounded-lg bg-gray-900/80 hover:bg-gray-800 border border-white/10 text-gray-400 hover:text-white transition-all"
+                        title={isBoardOpen ? 'Expand Script' : 'Collapse Script'}
+                    >
+                        <ChevronDown className={`w-4 h-4 transition-transform ${isBoardOpen ? 'rotate-90' : '-rotate-90'}`} />
+                    </button>
+
+                    {isBoardOpen ? (
+                        /* Mini frame indicators when collapsed */
+                        <div className="flex-1 overflow-y-auto py-4 px-3 space-y-2">
+                            {selectedScenario.frames.map((frame, idx) => (
+                                <button
+                                    key={idx}
+                                    onClick={() => {
+                                        setCurrentFrameIndex(idx);
+                                        orchestratorRef.current?.jumpToFrame(idx);
+                                    }}
+                                    className={`w-full h-10 rounded-lg text-xs font-bold transition-all flex items-center justify-center ${currentFrameIndex === idx
+                                            ? 'bg-gold/20 border border-gold/50 text-gold'
+                                            : 'bg-gray-900/40 border border-transparent text-gray-500 hover:text-white hover:border-white/20'
+                                        }`}
+                                    title={frame.character || frame.script?.speaker || `Frame ${idx + 1}`}
+                                >
+                                    {idx + 1}
+                                </button>
+                            ))}
+                        </div>
+                    ) : (
+                        <ScriptViewer
+                            scenario={selectedScenario}
+                            currentIndex={currentFrameIndex}
+                            onFrameClick={(idx) => {
+                                setCurrentFrameIndex(idx);
+                                orchestratorRef.current?.jumpToFrame(idx);
+                            }}
+                        />
+                    )}
                 </div>
 
-                {/* Right Panel: Orchestrator Dashboard & Score */}
-                <div className="w-7/12 flex flex-col bg-gray-950">
-                    {/* Top: Orchestrator Dashboard (Controls) */}
-                    <div data-testid="orchestrator-dashboard" className="min-h-[500px] flex-1 border-b border-white/10 overflow-hidden relative">
-                        {/* Pass derived actors if state is empty, to ensure the dashboard populates even if initial state is lagging */}
-                        <OrchestratorDashboard
-                            variant={currentVariant}
-                            activeActorId={activeActorId}
-                            actors={actors.length > 0 ? actors : (scoreFrame?.staves || []).map((s, i) => createActorProfile(s.actorName, i))}
-                            onUpdateVariant={async (updated) => {
-                                setCurrentVariant(updated);
-                                orchestratorRef.current?.setVariantOverrides(updated);
-                            }}
-                            onGenerate={() => {
-                                // Reset for new generation run
-                                if (confirm('This will clear the current score buffer and restart the scenario. Continue?')) {
-                                    setScoreBuffer([]);
-                                    setProcessedIndex(-1);
-                                    setCurrentFrameIndex(0);
-                                    orchestratorRef.current?.reset();
-                                    setIsPlaying(true);
-                                }
-                            }}
-                            onSave={async () => {
-                                if (!currentVariant) return;
-                                try {
-                                    // Save both overrides and the generated score buffer
-                                    const response = await fetch(`/api/variants/${currentVariant.id}`, {
-                                        method: 'PUT',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({
-                                            voice_overrides: currentVariant.voice_overrides || {},
-                                            parameter_overrides: currentVariant.parameter_overrides || {},
-                                            generated_score: {
-                                                frames: scoreBuffer,
-                                                metadata: {
-                                                    savedAt: new Date().toISOString(),
-                                                    frameCount: scoreBuffer.length,
-                                                    finalTrauma: trauma,
-                                                    finalEntropy: entropy
-                                                }
-                                            }
-                                        })
-                                    });
-                                    if (!response.ok) throw new Error('Failed to save');
-                                    alert('Variant and Generated Score saved successfully!');
-                                } catch (e) {
-                                    console.error("Failed to save variant", e);
-                                    alert('Failed to save variant. Check console for details.');
-                                }
-                            }}
-                            className="h-full w-full"
+                {/* Right Panel: Score View - Full Focus */}
+                <div className={`${isBoardOpen ? 'flex-1' : 'w-3/4'} flex flex-col bg-gray-950 transition-all duration-300`}>
+                    {/* Metrics Bar - Now at top */}
+                    <div data-testid="metrics-bar" className="sticky top-0 z-10 flex items-center gap-6 px-6 py-3 bg-black/90 border-b border-white/10 text-sm font-mono">
+                        <div className="flex items-center gap-2 text-red-400">
+                            <Activity className="w-4 h-4" />
+                            <span data-testid="trauma-value">Trauma: <span className="font-bold">{trauma.toFixed(2)}</span></span>
+                        </div>
+                        <div className="flex items-center gap-2 text-yellow-400">
+                            <Zap className="w-4 h-4" />
+                            <span data-testid="entropy-value">Entropy: <span className="font-bold">{entropy.toFixed(2)}</span></span>
+                        </div>
+                        <div className="flex items-center gap-2 text-blue-400">
+                            <Users className="w-4 h-4" />
+                            <span>Stability: <span className="font-bold">{borromeanStability.toFixed(2)}</span></span>
+                        </div>
+
+                        {/* Current Speaker Badge */}
+                        {activeSpeakerLabel && (
+                            <div className="ml-auto px-3 py-1 bg-gold/20 border border-gold/30 rounded-full text-gold text-sm font-medium flex items-center gap-2">
+                                <BookOpen className="w-4 h-4" />
+                                <span>Speaking: {activeSpeakerLabel}</span>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Score View - Now with more space */}
+                    <div data-testid="score-canvas-container" className="flex-1 p-6 overflow-y-auto min-h-[400px]">
+                        <ConductorScoreView
+                            frame={scoreFrame as any}
+                            frames={scoreBuffer.slice(currentFrameIndex, currentFrameIndex + 4)}
+                            showChordSymbols={true}
+                            showDynamics={true}
+                            isPlaying={isPlaying}
+                            currentBeat={currentFrameIndex}
+                            totalFrames={selectedScenario.frames.length}
+                            currentFrameIndex={currentFrameIndex}
                         />
                     </div>
 
-                    {/* Bottom: Score Visualization & Analysis */}
-                    <div className="h-[400px] overflow-y-auto relative bg-black/80 flex flex-col">
-                        {/* Metrics Bar */}
-                        <div data-testid="metrics-bar" className="sticky top-0 z-10 flex items-center gap-4 px-4 py-2 bg-black/90 border-b border-white/10 text-xs font-mono">
-                            <div className="flex items-center gap-2 text-red-400">
-                                <Activity className="w-3 h-3" />
-                                <span data-testid="trauma-value">Trauma: {trauma.toFixed(2)}</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-yellow-400">
-                                <Zap className="w-3 h-3" />
-                                <span data-testid="entropy-value">Entropy: {entropy.toFixed(2)}</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-blue-400">
-                                <Users className="w-3 h-3" />
-                                <span>Stability: {borromeanStability.toFixed(2)}</span>
-                            </div>
-                        </div>
-
-                        {/* Score View */}
-                        <div data-testid="score-canvas-container" className="p-4 min-h-[300px]">
-                            <ConductorScoreView
-                                frame={scoreFrame as any}
-                                frames={scoreBuffer.slice(currentFrameIndex, currentFrameIndex + 4)}
-                                showChordSymbols={true}
-                                showDynamics={true}
-                                isPlaying={isPlaying}
-                                currentBeat={currentFrameIndex}
-                                totalFrames={selectedScenario.frames.length}
-                                currentFrameIndex={currentFrameIndex}
+                    {/* Orchestrator Dashboard - Now collapsible at bottom */}
+                    {currentVariant && (
+                        <div data-testid="orchestrator-dashboard" className="border-t border-white/10 bg-gray-900/40 max-h-[300px] overflow-y-auto">
+                            <OrchestratorDashboard
+                                variant={currentVariant}
+                                activeActorId={activeActorId}
+                                actors={actors.length > 0 ? actors : (scoreFrame?.staves || []).map((s, i) => createActorProfile(s.actorName, i))}
+                                onUpdateVariant={async (updated) => {
+                                    setCurrentVariant(updated);
+                                    orchestratorRef.current?.setVariantOverrides(updated);
+                                }}
+                                onGenerate={() => {
+                                    if (confirm('This will clear the current score buffer and restart the scenario. Continue?')) {
+                                        setScoreBuffer([]);
+                                        setProcessedIndex(-1);
+                                        setCurrentFrameIndex(0);
+                                        orchestratorRef.current?.reset();
+                                        setIsPlaying(true);
+                                    }
+                                }}
+                                onSave={async () => {
+                                    if (!currentVariant) return;
+                                    try {
+                                        const response = await fetch(`/api/variants/${currentVariant.id}`, {
+                                            method: 'PUT',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({
+                                                voice_overrides: currentVariant.voice_overrides || {},
+                                                parameter_overrides: currentVariant.parameter_overrides || {},
+                                                generated_score: {
+                                                    frames: scoreBuffer,
+                                                    metadata: {
+                                                        savedAt: new Date().toISOString(),
+                                                        frameCount: scoreBuffer.length,
+                                                        finalTrauma: trauma,
+                                                        finalEntropy: entropy
+                                                    }
+                                                }
+                                            })
+                                        });
+                                        if (!response.ok) throw new Error('Failed to save');
+                                        alert('Variant and Generated Score saved successfully!');
+                                    } catch (e) {
+                                        console.error("Failed to save variant", e);
+                                        alert('Failed to save variant. Check console for details.');
+                                    }
+                                }}
+                                className="w-full"
                             />
                         </div>
-                    </div>
+                    )}
                 </div>
             </div>
 

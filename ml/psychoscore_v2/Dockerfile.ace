@@ -1,0 +1,57 @@
+# ACE-Step Music Generation - Apple Silicon (MPS)
+# Optimized for Mac M1/M2/M3/M4 with Metal Performance Shaders
+#
+# Features:
+# - Commercial-grade music generation from text prompts
+# - Supports instrumental, orchestral, and genre-specific styles
+# - <4GB VRAM requirement
+# - Controllable via mood, tempo, instruments, style tags
+#
+# Key: Use --bf16 false on macOS to avoid precision errors
+
+FROM python:3.10-slim
+
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    git \
+    ffmpeg \
+    libsndfile1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install PyTorch with MPS support (handled via pip on Mac Silicon)
+RUN pip install --no-cache-dir \
+    torch \
+    torchvision \
+    torchaudio
+
+# Install ACE-Step from GitHub
+RUN pip install --no-cache-dir \
+    git+https://github.com/ace-step/ACE-Step.git
+
+# Install additional dependencies for API server
+RUN pip install --no-cache-dir \
+    fastapi \
+    uvicorn \
+    python-multipart
+
+# Copy custom API integration scripts
+COPY scripts/ ./scripts/
+COPY psychoscore_api.py ./
+
+# Environment
+ENV CHECKPOINT_PATH=/app/checkpoints
+ENV OUTPUT_DIR=/app/output
+ENV DEVICE=mps
+ENV BF16=false
+
+# Expose API port
+EXPOSE 8000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+# Run custom FastAPI server (not Gradio)
+CMD ["python", "-m", "uvicorn", "psychoscore_api:app", "--host", "0.0.0.0", "--port", "8000"]

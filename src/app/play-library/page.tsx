@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, BookOpen, Music, FileText, Plus, LayoutGrid, List as ListIcon, X, Wand2, Trash2, Edit, AlertCircle, Eye, Layers } from 'lucide-react';
+import { Search, BookOpen, Music, FileText, Plus, LayoutGrid, List as ListIcon, X, Wand2, Trash2, Edit, AlertCircle, Eye, Layers, Clock, User, ArrowUpDown, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -26,8 +26,35 @@ interface PlayRecord {
     source_text?: string;
     is_processed: boolean;
     created_at: string;
+    updated_at?: string;
+    created_by?: string;
     processed_data?: LiteraryScenario;
 }
+
+// Helper: Format relative time
+const getRelativeTime = (dateString: string): string => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return date.toLocaleDateString();
+};
+
+// Helper: Check if item is new (within 24 hours)
+const isNewItem = (dateString: string): boolean => {
+    const date = new Date(dateString);
+    const now = new Date();
+    return (now.getTime() - date.getTime()) < 86400000; // 24 hours
+};
+
+type SortOption = 'newest' | 'oldest' | 'title' | 'author';
 
 // --- Components ---
 
@@ -115,6 +142,9 @@ export default function PlayLibraryPage() {
 
     // Variant Management State
     const [managingVariantPlayId, setManagingVariantPlayId] = useState<string | null>(null);
+
+    // Sorting State
+    const [sortBy, setSortBy] = useState<SortOption>('newest');
 
     // Fetch DB plays
     const fetchPlays = async () => {
@@ -219,16 +249,36 @@ export default function PlayLibraryPage() {
         return [...staticScenarios, ...dbProcessed];
     }, [dbPlays]);
 
-    // Filter
+    // Filter and Sort
     const filteredItems = useMemo(() => {
         const items = activeTab === 'scripts' ? rawScripts : processedScenarios;
-        if (!searchQuery) return items;
-        const q = searchQuery.toLowerCase();
-        return items.filter(i =>
-            i.title.toLowerCase().includes(q) ||
-            i.author.toLowerCase().includes(q)
-        );
-    }, [activeTab, rawScripts, processedScenarios, searchQuery]);
+
+        // Filter by search query
+        let filtered = items;
+        if (searchQuery) {
+            const q = searchQuery.toLowerCase();
+            filtered = items.filter(i =>
+                i.title.toLowerCase().includes(q) ||
+                i.author.toLowerCase().includes(q)
+            );
+        }
+
+        // Sort
+        return [...filtered].sort((a, b) => {
+            switch (sortBy) {
+                case 'newest':
+                    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+                case 'oldest':
+                    return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+                case 'title':
+                    return a.title.localeCompare(b.title);
+                case 'author':
+                    return a.author.localeCompare(b.author);
+                default:
+                    return 0;
+            }
+        });
+    }, [activeTab, rawScripts, processedScenarios, searchQuery, sortBy]);
 
     const handleProcessingComplete = () => {
         setProcessModalOpen(false);
@@ -310,6 +360,21 @@ export default function PlayLibraryPage() {
                             <ListIcon className="w-5 h-5" />
                         </button>
                     </div>
+
+                    {/* Sorting Dropdown */}
+                    <div className="flex items-center gap-2">
+                        <ArrowUpDown className="w-4 h-4 text-gray-500" />
+                        <select
+                            value={sortBy}
+                            onChange={(e) => setSortBy(e.target.value as SortOption)}
+                            className="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                        >
+                            <option value="newest">Newest First</option>
+                            <option value="oldest">Oldest First</option>
+                            <option value="title">By Title</option>
+                            <option value="author">By Author</option>
+                        </select>
+                    </div>
                 </div>
 
                 {/* Content Grid */}
@@ -337,14 +402,36 @@ export default function PlayLibraryPage() {
 
                                 <div className="flex-1">
                                     <div className="flex items-start justify-between mb-2 pr-10">
-                                        <h3 className="font-bold text-lg text-white group-hover:text-amber-400 transition-colors line-clamp-1">{item.title}</h3>
+                                        <div className="flex items-center gap-2">
+                                            <h3 className="font-bold text-lg text-white group-hover:text-amber-400 transition-colors line-clamp-1">{item.title}</h3>
+                                            {isNewItem(item.created_at) && (
+                                                <span className="px-2 py-0.5 bg-gradient-to-r from-amber-500 to-amber-600 text-black text-[10px] font-bold uppercase rounded-full animate-pulse flex items-center gap-1">
+                                                    <Sparkles className="w-3 h-3" />
+                                                    NEW
+                                                </span>
+                                            )}
+                                        </div>
                                         <span className="text-xs text-gray-500 font-mono uppercase tracking-wider">{item.theme}</span>
                                     </div>
-                                    <p className="text-sm text-gray-400 mb-4">{item.author}</p>
+                                    <p className="text-sm text-gray-400">{item.author}</p>
+
+                                    {/* Metadata Row */}
+                                    <div className="flex items-center gap-4 mt-2 text-[10px] text-gray-500">
+                                        <span className="flex items-center gap-1">
+                                            <Clock className="w-3 h-3" />
+                                            {getRelativeTime(item.created_at)}
+                                        </span>
+                                        {(item as PlayRecord).created_by && (
+                                            <span className="flex items-center gap-1">
+                                                <User className="w-3 h-3" />
+                                                {(item as PlayRecord).created_by}
+                                            </span>
+                                        )}
+                                    </div>
 
                                     {viewMode === 'grid' && (
-                                        <div className="h-24 p-3 bg-black/30 rounded-lg mb-4 text-xs text-gray-500 overflow-hidden relative">
-                                            {item.description || (item.source_text ? item.source_text.substring(0, 150) : 'No description available')}
+                                        <div className="h-20 p-3 bg-black/30 rounded-lg mt-3 text-xs text-gray-500 overflow-hidden relative">
+                                            {item.description || ((item as PlayRecord).source_text ? (item as PlayRecord).source_text!.substring(0, 150) : 'No description available')}
                                             <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent pointer-events-none" />
                                         </div>
                                     )}

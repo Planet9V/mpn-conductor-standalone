@@ -1,8 +1,8 @@
-"""
-WikiCallout Component Tests
-
-Tests for the Wiki callout component used across the application.
-"""
+/**
+ * WikiCallout Component Tests
+ *
+ * Tests for the Wiki callout component used across the application.
+ */
 
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';

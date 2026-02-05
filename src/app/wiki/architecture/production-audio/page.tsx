@@ -350,6 +350,82 @@ export default function ProductionAudioPage() {
                     </div>
                 </section>
 
+                {/* Tone.js Playback Engine */}
+                <section className="mb-16">
+                    <h3 className="text-xl font-semibold mb-6 flex items-center gap-2">
+                        <span className="w-8 h-8 rounded-lg bg-[#FFD700]/20 flex items-center justify-center text-sm">5</span>
+                        Tone.js Playback Engine
+                    </h3>
+
+                    <div className="grid md:grid-cols-2 gap-6 mb-6">
+                        <div className="p-6 rounded-xl border border-emerald-500/20 bg-emerald-500/5">
+                            <h4 className="text-emerald-400 font-semibold mb-4">Browser Audio Architecture</h4>
+                            <ul className="text-sm text-white/70 space-y-2">
+                                <li>• <strong>Tone.js</strong> - Web Audio API abstraction layer</li>
+                                <li>• <strong>Samplers</strong> - High-quality instrument samples</li>
+                                <li>• <strong>AudioContext</strong> - Browser autoplay policy handling</li>
+                                <li>• <strong>Pre-scheduling</strong> - CPU-efficient playback</li>
+                            </ul>
+                        </div>
+
+                        <div className="p-6 rounded-xl border border-blue-500/20 bg-blue-500/5">
+                            <h4 className="text-blue-400 font-semibold mb-4">Instrument Loading Strategy</h4>
+                            <ul className="text-sm text-white/70 space-y-2">
+                                <li>• <strong>Lazy Loading</strong> - Load samples on demand</li>
+                                <li>• <strong>Sample Caching</strong> - Persistent browser storage</li>
+                                <li>• <strong>Multi-layer Samples</strong> - Velocity-sensitive playback</li>
+                                <li>• <strong>Format Support</strong> - MP3, OGG, WAV</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div className="p-6 rounded-xl border border-white/10 bg-white/5 mb-6">
+                        <h4 className="text-[#FFD700] font-semibold mb-4">Performance Optimization</h4>
+                        <div className="grid md:grid-cols-2 gap-4 text-sm">
+                            <div className="border-l-2 border-green-500 pl-4">
+                                <span className="text-xs text-green-400 uppercase tracking-widest block mb-1">Pre-Scheduling</span>
+                                <div className="text-white/70">
+                                    Notes are scheduled ahead of playback time using Tone.Transport.schedule(), reducing CPU spikes during real-time playback.
+                                </div>
+                            </div>
+                            <div className="border-l-2 border-blue-500 pl-4">
+                                <span className="text-xs text-blue-400 uppercase tracking-widest block mb-1">CPU Usage</span>
+                                <div className="text-white/70">
+                                    Target: 10-15% CPU utilization. Achieved through Web Workers for score processing and efficient sample management.
+                                </div>
+                            </div>
+                            <div className="border-l-2 border-purple-500 pl-4">
+                                <span className="text-xs text-purple-400 uppercase tracking-widest block mb-1">Autoplay Policy</span>
+                                <div className="text-white/70">
+                                    Browser requires user interaction before audio. Wizard system handles AudioContext initialization on first user action.
+                                </div>
+                            </div>
+                            <div className="border-l-2 border-orange-500 pl-4">
+                                <span className="text-xs text-orange-400 uppercase tracking-widest block mb-1">Sample Management</span>
+                                <div className="text-white/70">
+                                    Dynamic sample loading based on selected instruments. Unload unused samples to manage memory efficiently.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="p-6 rounded-xl border border-amber-500/20 bg-amber-500/5">
+                        <h4 className="font-bold text-amber-300 mb-2 flex items-center gap-2">
+                            <AlertTriangle className="w-4 h-4" />
+                            Browser Autoplay Policy
+                        </h4>
+                        <p className="text-white/70 text-sm mb-4">
+                            Modern browsers require user interaction before allowing audio playback. The wizard system handles this by:
+                        </p>
+                        <ol className="text-white/70 text-sm space-y-2 ml-4 list-decimal">
+                            <li>Initializing AudioContext on first button click</li>
+                            <li>Displaying clear "Click to Enable Audio" prompts</li>
+                            <li>Resuming AudioContext if suspended</li>
+                            <li>Providing fallback for unsupported browsers</li>
+                        </ol>
+                    </div>
+                </section>
+
                 {/* Future Roadmap */}
                 <section className="mb-16 p-6 rounded-xl border border-white/10 bg-white/5">
                     <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
@@ -378,12 +454,13 @@ export default function ProductionAudioPage() {
             <footer className="border-t border-white/10 px-6 py-8 mt-16">
                 <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-white/40">
                     <div>
-                        Cyborg Conductor Architecture • McKenney-Lacan Project
+                        Cyborg Conductor Architecture • McKenney-Lacan Project • Updated: 2026-02-04
                     </div>
                     <div className="flex items-center gap-6">
                         <Link href="/wiki" className="hover:text-[#FFD700] transition">Wiki Home</Link>
                         <Link href="/wiki/architecture/data-flow" className="hover:text-[#FFD700] transition">Data Flow</Link>
                         <Link href="/wiki/ai/audio-models" className="hover:text-[#FFD700] transition">AI Models</Link>
+                        <Link href="/wiki/features/wizard/playback-controls" className="hover:text-[#FFD700] transition">Wizard Playback</Link>
                     </div>
                 </div>
             </footer>

@@ -266,10 +266,65 @@ export default function LeitmotifPage() {
                     </div>
                 </section>
 
+                {/* Wizard Leitmotif Configuration */}
+                <section className="p-6 rounded-xl border border-amber-500/30 bg-amber-500/10 mb-8">
+                    <h3 className="text-lg font-semibold mb-4 text-amber-400">Wizard Leitmotif Configuration</h3>
+                    <p className="text-white/70 mb-4">
+                        The Music Conductor Wizard uses Wagnerian-style leitmotif presets to assign character themes
+                        to orchestration modes and psychometric profiles. Users select from predefined leitmotif styles
+                        during instrument assignment.
+                    </p>
+
+                    <div className="space-y-4">
+                        <div className="p-4 rounded-lg bg-black/40 border border-amber-500/20">
+                            <h4 className="font-semibold text-amber-300 mb-2">Wizard Leitmotif Presets</h4>
+                            <ul className="space-y-2 text-sm text-white/70">
+                                <li><strong>Heroic Theme:</strong> Full orchestra ascent, modal transformation to Lydian</li>
+                                <li><strong>Shadow Motif:</strong> Low strings, chromatic descent, Locrian fragmentation</li>
+                                <li><strong>Love Theme:</strong> Lyrical woodwinds + strings, Lydian with harmonic recontextualization</li>
+                                <li><strong>Corruption Motif:</strong> Dissonant brass, distorted harmony, Phrygian dissolution</li>
+                                <li><strong>Transformation Theme:</strong> Evolving orchestration (solo → full), modal switching</li>
+                            </ul>
+                        </div>
+
+                        <div className="p-4 rounded-lg bg-black/40 border border-amber-500/20">
+                            <h4 className="font-semibold text-amber-300 mb-2">Psychometric → Leitmotif Mapping</h4>
+                            <ul className="space-y-1 text-sm text-white/70">
+                                <li>High Trauma + Real RSI → Shadow Motif (fragmented, dark)</li>
+                                <li>Low Trauma + Symbolic RSI → Heroic Theme (structured, ascending)</li>
+                                <li>High Entropy + Imaginary RSI → Transformation Theme (evolving, mysterious)</li>
+                                <li>High Dark Triad Traits → Corruption Motif (deceptive, dissonant)</li>
+                            </ul>
+                        </div>
+
+                        <div className="p-4 rounded-lg bg-black/40 border border-amber-500/20">
+                            <p className="text-sm text-white/70">
+                                <strong>Wizard Integration:</strong> During instrument assignment, users select which leitmotif
+                                transformation style applies to their composition. This controls how character themes evolve
+                                during playback based on the selected orchestration mode.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="mt-4 p-3 bg-amber-500/20 rounded-lg border border-amber-500/30">
+                        <p className="text-xs text-amber-300">
+                            <strong>Wizard Link:</strong> See
+                            <Link href="/wizard/instrument-assignment" className="text-amber-300 hover:text-amber-200 ml-1">
+                                /wizard/instrument-assignment
+                            </Link>
+                            for leitmotif selection interface.
+                        </p>
+                    </div>
+                </section>
+
                 {/* Related */}
                 <section className="p-6 rounded-xl border border-white/10 bg-white/5">
                     <h3 className="text-lg font-semibold mb-4">Related Documentation</h3>
                     <div className="grid md:grid-cols-2 gap-4">
+                        <Link href="/wizard/instrument-assignment" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                            <h4 className="font-medium text-[#FFD700]">Wizard Instrument Assignment</h4>
+                            <p className="text-xs text-white/50 mt-1">Select leitmotif configuration in the wizard</p>
+                        </Link>
                         <Link href="/wiki/architecture/data-flow" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
                             <h4 className="font-medium text-[#FFD700]">Data Flow Architecture</h4>
                             <p className="text-xs text-white/50 mt-1">See how leitmotifs flow through the system</p>
@@ -277,6 +332,10 @@ export default function LeitmotifPage() {
                         <Link href="/wiki/ai/psychoscore" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
                             <h4 className="font-medium text-[#FFD700]">Psychometric Calculus</h4>
                             <p className="text-xs text-white/50 mt-1">The ψ → ♪ transformation engine</p>
+                        </Link>
+                        <Link href="/wiki/features/orchestration" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                            <h4 className="font-medium text-[#FFD700]">Orchestration Modes</h4>
+                            <p className="text-xs text-white/50 mt-1">15 orchestration styles for leitmotif application</p>
                         </Link>
                     </div>
                 </section>

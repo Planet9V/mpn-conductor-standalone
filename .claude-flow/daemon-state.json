@@ -1,47 +1,51 @@
 {
   "running": true,
-  "startedAt": "2026-01-20T00:14:00.290Z",
+  "startedAt": "2026-02-03T13:58:01.293Z",
   "workers": {
     "map": {
-      "runCount": 0,
-      "successCount": 0,
+      "runCount": 3,
+      "successCount": 3,
       "failureCount": 0,
-      "averageDurationMs": 0,
-      "isRunning": false,
-      "nextRun": "2026-01-20T11:39:34.524Z"
+      "averageDurationMs": 1.3333333333333333,
+      "lastRun": "2026-01-26T20:49:24.464Z",
+      "nextRun": "2026-02-03T13:58:01.293Z",
+      "isRunning": false
     },
     "audit": {
-      "runCount": 1,
-      "successCount": 0,
-      "failureCount": 1,
-      "averageDurationMs": 0,
-      "isRunning": false,
-      "nextRun": "2026-01-20T11:29:34.518Z",
-      "lastRun": "2026-01-20T11:34:34.545Z"
+      "runCount": 4,
+      "successCount": 1,
+      "failureCount": 3,
+      "averageDurationMs": 126771870.66666667,
+      "lastRun": "2026-01-26T20:54:24.703Z",
+      "nextRun": "2026-02-03T14:00:01.293Z",
+      "isRunning": false
     },
     "optimize": {
-      "runCount": 0,
+      "runCount": 2,
       "successCount": 0,
-      "failureCount": 0,
+      "failureCount": 2,
       "averageDurationMs": 0,
-      "isRunning": false,
-      "nextRun": "2026-01-20T11:39:34.524Z"
+      "lastRun": "2026-01-26T20:59:33.870Z",
+      "nextRun": "2026-02-03T14:02:01.293Z",
+      "isRunning": false
     },
     "consolidate": {
-      "runCount": 0,
-      "successCount": 0,
+      "runCount": 2,
+      "successCount": 2,
       "failureCount": 0,
-      "averageDurationMs": 0,
-      "isRunning": false,
-      "nextRun": "2026-01-20T11:39:34.505Z"
+      "averageDurationMs": 0.5,
+      "lastRun": "2026-01-26T20:49:24.464Z",
+      "nextRun": "2026-02-03T14:04:01.293Z",
+      "isRunning": false
     },
     "testgaps": {
-      "runCount": 0,
-      "successCount": 0,
-      "failureCount": 0,
-      "averageDurationMs": 0,
-      "isRunning": false,
-      "nextRun": "2026-01-20T11:39:34.515Z"
+      "runCount": 2,
+      "successCount": 1,
+      "failureCount": 1,
+      "averageDurationMs": 380314457,
+      "lastRun": "2026-01-26T20:39:33.625Z",
+      "nextRun": "2026-02-03T14:06:01.293Z",
+      "isRunning": false
     },
     "predict": {
       "runCount": 0,
@@ -127,5 +131,5 @@
       }
     ]
   },
-  "savedAt": "2026-01-20T11:34:34.545Z"
+  "savedAt": "2026-02-03T13:58:01.293Z"
 }

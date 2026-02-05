@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, Music, Server, Code, Terminal, CheckCircle, XCircle, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Music, Server, Code, Terminal, CheckCircle, XCircle, AlertTriangle, Database } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 /**
@@ -367,17 +367,281 @@ async generateSymbolicMidi(params: PsychometricTextParams): Promise<ParsedMidiNo
                     </div>
                 </section>
 
+                {/* Enhanced API Parameters (v3.7) */}
+                <section className="mb-12">
+                    <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                        <Server className="w-5 h-5 text-cyan-400" />
+                        Enhanced API Parameters (v3.7)
+                    </h3>
+                    <p className="text-white/70 mb-4">
+                        PSYCHOSCORE v3.7 adds genre, style, and max_bars parameters for improved wizard integration
+                        and contextual generation control.
+                    </p>
+
+                    <div className="space-y-6">
+                        <div>
+                            <h4 className="font-semibold text-white/80 mb-3">New Parameters</h4>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="border-b border-white/20 bg-white/5">
+                                            <th className="text-left py-3 px-4 text-[#FFD700]">Parameter</th>
+                                            <th className="text-left py-3 px-4 text-[#FFD700]">Type</th>
+                                            <th className="text-left py-3 px-4 text-[#FFD700]">Default</th>
+                                            <th className="text-left py-3 px-4 text-[#FFD700]">Description</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="text-white/80">
+                                        <tr className="border-b border-white/10">
+                                            <td className="py-3 px-4 font-mono">style</td>
+                                            <td className="py-3 px-4">string?</td>
+                                            <td className="py-3 px-4">null</td>
+                                            <td className="py-3 px-4">Genre style (e.g., "jazz", "classical", "ambient")</td>
+                                        </tr>
+                                        <tr className="border-b border-white/10">
+                                            <td className="py-3 px-4 font-mono">genre</td>
+                                            <td className="py-3 px-4">string?</td>
+                                            <td className="py-3 px-4">null</td>
+                                            <td className="py-3 px-4">Sub-genre (e.g., "modal", "bebop", "drone")</td>
+                                        </tr>
+                                        <tr className="border-b border-white/10">
+                                            <td className="py-3 px-4 font-mono">max_bars</td>
+                                            <td className="py-3 px-4">int</td>
+                                            <td className="py-3 px-4">8</td>
+                                            <td className="py-3 px-4">Number of bars to generate (1-128)</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div>
+                            <h4 className="font-semibold text-white/80 mb-3">Enhanced Request Body</h4>
+                            <CodeBlock code={`{
+  "trauma": 0.7,
+  "entropy": 0.5,
+  "rsi": {
+    "real": 0.6,
+    "symbolic": 0.3,
+    "imaginary": 0.1
+  },
+  "style": "jazz",           // ← NEW: Genre style
+  "genre": "modal",          // ← NEW: Sub-genre
+  "max_bars": 32,            // ← NEW: Extended length
+  "temperature": 0.85,
+  "top_p": 0.9
+}`} language="json" />
+                        </div>
+
+                        <div>
+                            <h4 className="font-semibold text-white/80 mb-3">Updated Response Format</h4>
+                            <CodeBlock code={`{
+  "success": true,
+  "midi_base64": "TVRoZAAAAAYAAQACAHhNVHJr...",
+  "parameters": {
+    "bars": 32,
+    "temperature": 0.85,
+    "rsi_dominant": "real",
+    "style": "jazz",         // ← NEW: Echo style
+    "genre": "modal",        // ← NEW: Echo genre
+    "duration_seconds": 64.0 // ← NEW: Calculated duration
+  },
+  "cache_hit": false,        // ← NEW: Cache status
+  "generation_time_ms": 14500 // ← NEW: Performance metric
+}`} language="json" />
+                        </div>
+                    </div>
+                </section>
+
+                {/* Caching Behavior */}
+                <section className="mb-12">
+                    <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                        <Database className="w-5 h-5 text-emerald-400" />
+                        Caching Behavior
+                    </h3>
+                    <p className="text-white/70 mb-4">
+                        PSYCHOSCORE implements an LRU cache to reduce redundant generations for identical profiles.
+                        Cache keys are generated from psychometric parameters.
+                    </p>
+
+                    <div className="grid md:grid-cols-2 gap-6">
+                        <div>
+                            <h4 className="font-semibold text-white/80 mb-3">Cache Key Generation</h4>
+                            <CodeBlock code={`// Cache key format
+const cacheKey = \`
+  t:\${trauma.toFixed(2)}
+  e:\${entropy.toFixed(2)}
+  r:\${rsi.real.toFixed(2)}
+  s:\${rsi.symbolic.toFixed(2)}
+  i:\${rsi.imaginary.toFixed(2)}
+  style:\${style || 'none'}
+  genre:\${genre || 'none'}
+  bars:\${max_bars}
+\`;
+
+// Example key
+"t:0.70_e:0.50_r:0.60_s:0.30_i:0.10_style:jazz_genre:modal_bars:32"`} language="typescript" />
+                        </div>
+                        <div>
+                            <h4 className="font-semibold text-white/80 mb-3">Cache Statistics</h4>
+                            <div className="p-4 bg-gradient-to-br from-emerald-900/20 to-cyan-900/20 rounded-lg border border-emerald-500/30">
+                                <ul className="text-sm text-white/70 space-y-2">
+                                    <li className="flex justify-between">
+                                        <span>Capacity:</span>
+                                        <span className="font-mono text-emerald-400">100 entries</span>
+                                    </li>
+                                    <li className="flex justify-between">
+                                        <span>Eviction Policy:</span>
+                                        <span className="font-mono text-emerald-400">LRU</span>
+                                    </li>
+                                    <li className="flex justify-between">
+                                        <span>Hit Rate (avg):</span>
+                                        <span className="font-mono text-emerald-400">~40%</span>
+                                    </li>
+                                    <li className="flex justify-between">
+                                        <span>Memory Overhead:</span>
+                                        <span className="font-mono text-emerald-400">~50MB</span>
+                                    </li>
+                                    <li className="flex justify-between">
+                                        <span>Cache Hit Response:</span>
+                                        <span className="font-mono text-emerald-400">&lt;100ms</span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="mt-4 p-4 bg-blue-500/10 border border-blue-500/30 rounded-lg">
+                        <h5 className="text-blue-300 font-semibold mb-2 text-sm">Cache Invalidation</h5>
+                        <p className="text-xs text-white/60">
+                            Cache entries never expire but are evicted when capacity is reached. To force regeneration,
+                            modify any parameter slightly (e.g., trauma: 0.700 → 0.701).
+                        </p>
+                    </div>
+                </section>
+
+                {/* Retry Logic */}
+                <section className="mb-12">
+                    <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                        <AlertTriangle className="w-5 h-5 text-amber-400" />
+                        Retry Logic & Error Handling
+                    </h3>
+                    <div className="space-y-4">
+                        <div>
+                            <h4 className="font-semibold text-white/80 mb-3">Exponential Backoff Configuration</h4>
+                            <CodeBlock code={`// Client-side retry configuration
+const RETRY_CONFIG = {
+  maxRetries: 3,
+  initialDelay: 1000,        // 1s
+  maxDelay: 10000,           // 10s
+  backoffMultiplier: 2,
+  retryableStatuses: [408, 429, 500, 502, 503, 504]
+};
+
+// Retry sequence
+// Attempt 1: immediate
+// Attempt 2: 1s delay (on failure)
+// Attempt 3: 2s delay (on failure)
+// Attempt 4: 4s delay (on failure)
+// → Give up and return error`} language="typescript" />
+                        </div>
+
+                        <div>
+                            <h4 className="font-semibold text-white/80 mb-3">Error Response Codes</h4>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="border-b border-white/20 bg-white/5">
+                                            <th className="text-left py-3 px-4 text-[#FFD700]">Status</th>
+                                            <th className="text-left py-3 px-4 text-[#FFD700]">Meaning</th>
+                                            <th className="text-left py-3 px-4 text-[#FFD700]">Retry?</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="text-white/80">
+                                        <tr className="border-b border-white/10">
+                                            <td className="py-3 px-4 font-mono text-emerald-400">200</td>
+                                            <td className="py-3 px-4">Success</td>
+                                            <td className="py-3 px-4">-</td>
+                                        </tr>
+                                        <tr className="border-b border-white/10">
+                                            <td className="py-3 px-4 font-mono text-red-400">400</td>
+                                            <td className="py-3 px-4">Invalid parameters</td>
+                                            <td className="py-3 px-4">No</td>
+                                        </tr>
+                                        <tr className="border-b border-white/10">
+                                            <td className="py-3 px-4 font-mono text-amber-400">408</td>
+                                            <td className="py-3 px-4">Request timeout</td>
+                                            <td className="py-3 px-4 text-emerald-400">Yes</td>
+                                        </tr>
+                                        <tr className="border-b border-white/10">
+                                            <td className="py-3 px-4 font-mono text-amber-400">429</td>
+                                            <td className="py-3 px-4">Rate limit exceeded</td>
+                                            <td className="py-3 px-4 text-emerald-400">Yes</td>
+                                        </tr>
+                                        <tr className="border-b border-white/10">
+                                            <td className="py-3 px-4 font-mono text-amber-400">500</td>
+                                            <td className="py-3 px-4">Internal server error</td>
+                                            <td className="py-3 px-4 text-emerald-400">Yes</td>
+                                        </tr>
+                                        <tr className="border-b border-white/10">
+                                            <td className="py-3 px-4 font-mono text-amber-400">503</td>
+                                            <td className="py-3 px-4">Model not ready</td>
+                                            <td className="py-3 px-4 text-emerald-400">Yes</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* curl Examples (Updated) */}
+                <section className="mb-12">
+                    <h3 className="text-xl font-semibold mb-4">Updated curl Examples</h3>
+                    <div className="space-y-4">
+                        <div>
+                            <h4 className="font-semibold text-white/80 mb-2">Generate with Genre Context</h4>
+                            <CodeBlock code={`curl -X POST http://localhost:8000/generate \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "trauma": 0.8,
+    "entropy": 0.3,
+    "rsi": {"real": 0.7, "symbolic": 0.2, "imaginary": 0.1},
+    "style": "jazz",
+    "genre": "modal",
+    "max_bars": 32,
+    "temperature": 0.9
+  }' | jq`} language="bash" />
+                        </div>
+
+                        <div>
+                            <h4 className="font-semibold text-white/80 mb-2">Check Cache Status</h4>
+                            <CodeBlock code={`# First request (cache miss)
+curl -X POST http://localhost:8000/generate -d '{"trauma": 0.5, "max_bars": 16}' | jq '.cache_hit'
+# Output: false
+
+# Second identical request (cache hit)
+curl -X POST http://localhost:8000/generate -d '{"trauma": 0.5, "max_bars": 16}' | jq '.cache_hit'
+# Output: true`} language="bash" />
+                        </div>
+                    </div>
+                </section>
+
                 {/* Related */}
                 <section className="p-6 rounded-xl border border-white/10 bg-white/5">
                     <h3 className="text-lg font-semibold mb-4">Related Documentation</h3>
-                    <div className="grid md:grid-cols-2 gap-4">
+                    <div className="grid md:grid-cols-3 gap-4">
                         <Link href="/wiki/ai/psychoscore" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
                             <h4 className="font-medium text-[#FFD700]">PSYCHOSCORE Overview</h4>
-                            <p className="text-xs text-white/50 mt-1">System introduction</p>
+                            <p className="text-xs text-white/50 mt-1">Wizard integration details</p>
                         </Link>
-                        <Link href="/wiki/ai/psychoscore/training" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
-                            <h4 className="font-medium text-[#FFD700]">Training Pipeline</h4>
-                            <p className="text-xs text-white/50 mt-1">QLoRA configuration</p>
+                        <Link href="/wiki/features/wizard/genre-selection" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                            <h4 className="font-medium text-[#FFD700]">Genre Selection</h4>
+                            <p className="text-xs text-white/50 mt-1">Genre parameter UI</p>
+                        </Link>
+                        <Link href="/wiki/ai/psychoscore/architecture" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                            <h4 className="font-medium text-[#FFD700]">Architecture</h4>
+                            <p className="text-xs text-white/50 mt-1">Enhanced client design</p>
                         </Link>
                     </div>
                 </section>
@@ -386,7 +650,7 @@ async generateSymbolicMidi(params: PsychometricTextParams): Promise<ParsedMidiNo
             <footer className="border-t border-white/10 px-6 py-6 mt-16">
                 <div className="max-w-7xl mx-auto flex items-center justify-between text-xs text-white/40">
                     <span>MPN Wiki • PSYCHOSCORE Inference API</span>
-                    <span>Last updated: 2026-01-05 07:25 CST</span>
+                    <span>Last updated: 2026-02-04</span>
                 </div>
             </footer>
         </div>

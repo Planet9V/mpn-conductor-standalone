@@ -72,9 +72,16 @@ export default function VoicePage() {
                         <span className="text-[#FFD700]">Emotional</span> Text-to-Speech
                     </h2>
                     <p className="text-lg text-white/60">
-                        MPN Conductor uses a multi-provider TTS architecture with GST (Global Style Tokens)
+                        MPN Conductor uses <strong className="text-emerald-400">ElevenLabs</strong> as the primary TTS provider,
+                        with optional Azure Speech fallback for high-intensity emotions. The system uses GST (Global Style Tokens)
                         emotion mapping to synthesize speech that matches character psychometric states.
                     </p>
+                    <div className="mt-4 p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+                        <p className="text-sm text-emerald-300">
+                            <strong>Primary:</strong> ElevenLabs (default, highest voice quality)<br />
+                            <strong>Optional:</strong> Azure Speech (only used when AZURE_SPEECH_KEY is configured AND emotion intensity &gt; 70%)
+                        </p>
+                    </div>
                 </div>
 
                 {/* Architecture Diagram */}
@@ -96,9 +103,8 @@ export default function VoicePage() {
     end
 
     subgraph Providers["TTS PROVIDERS"]
-        Azure[Azure Speech]
-        Eleven[ElevenLabs]
-        Bark[Bark/Suno]
+        Eleven[ElevenLabs PRIMARY]
+        Azure[Azure Speech OPTIONAL]
     end
 
     subgraph Output["OUTPUT"]
@@ -107,12 +113,10 @@ export default function VoicePage() {
 
     Text --> GST
     Psycho --> GST
-    GST --> |High intensity| Azure
-    GST --> |Baseline| Eleven
-    GST --> |Experimental| Bark
-    Azure --> Audio
+    GST --> |All emotions - DEFAULT| Eleven
+    GST --> |High intensity + Azure configured| Azure
     Eleven --> Audio
-    Bark --> Audio`}
+    Azure --> Audio`}
                         </div>
                     </div>
                 </section>
@@ -134,24 +138,25 @@ export default function VoicePage() {
                                 </tr>
                             </thead>
                             <tbody className="text-white/80">
-                                <tr className="border-b border-white/10">
-                                    <td className="py-3 px-4 font-medium">Azure Speech</td>
-                                    <td className="py-3 px-4">
-                                        <span className="text-emerald-400">★★★★★</span>
-                                        <span className="text-xs text-white/50 ml-2">Native SSML emotions</span>
-                                    </td>
-                                    <td className="py-3 px-4"><span className="text-emerald-400">★★★★☆</span></td>
-                                    <td className="py-3 px-4">High-intensity emotions (fear, anger)</td>
-                                </tr>
-                                <tr className="border-b border-white/10">
-                                    <td className="py-3 px-4 font-medium">ElevenLabs</td>
+                                <tr className="border-b border-white/10 bg-emerald-500/10">
+                                    <td className="py-3 px-4 font-medium">ElevenLabs <span className="text-emerald-400 text-xs ml-1">PRIMARY</span></td>
                                     <td className="py-3 px-4">
                                         <span className="text-amber-400">★★★☆☆</span>
                                         <span className="text-xs text-white/50 ml-2">Stability/similarity</span>
                                     </td>
                                     <td className="py-3 px-4"><span className="text-emerald-400">★★★★★</span></td>
-                                    <td className="py-3 px-4">Natural baseline, high quality</td>
+                                    <td className="py-3 px-4">Natural baseline, high quality (DEFAULT)</td>
                                 </tr>
+                                <tr className="border-b border-white/10 opacity-70">
+                                    <td className="py-3 px-4 font-medium">Azure Speech <span className="text-white/40 text-xs ml-1">OPTIONAL</span></td>
+                                    <td className="py-3 px-4">
+                                        <span className="text-emerald-400">★★★★★</span>
+                                        <span className="text-xs text-white/50 ml-2">Native SSML emotions</span>
+                                    </td>
+                                    <td className="py-3 px-4"><span className="text-emerald-400">★★★★☆</span></td>
+                                    <td className="py-3 px-4">Only used if configured + intensity &gt; 70%</td>
+                                </tr>
+
                                 <tr>
                                     <td className="py-3 px-4 font-medium">Bark (Suno)</td>
                                     <td className="py-3 px-4">
@@ -234,12 +239,15 @@ export default function VoicePage() {
                             </p>
                         </div>
                     </div>
-                    <CodeBlock code={`# ElevenLabs (recommended baseline)
+                    <CodeBlock code={`# ElevenLabs (REQUIRED - PRIMARY PROVIDER)
 ELEVENLABS_API_KEY=your_key_here
 
-# Azure Speech (for high-intensity emotions)
-AZURE_SPEECH_KEY=your_key_here
-AZURE_SPEECH_REGION=eastus
+# Azure Speech (OPTIONAL - only for high-intensity emotions)
+# Only used when BOTH are true:
+#   1. AZURE_SPEECH_KEY is configured
+#   2. Emotion intensity > 70%
+AZURE_SPEECH_KEY=your_key_here  # Optional
+AZURE_SPEECH_REGION=eastus      # Optional
 
 # API costs (approximate)
 # ElevenLabs: ~$0.30/1000 chars

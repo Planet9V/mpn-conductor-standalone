@@ -7,8 +7,8 @@ import { useState } from 'react';
 /**
  * MPN Wiki - Comprehensive Documentation Hub
  * 
- * Updated: 2026-01-10 17:15 CST
- * Version: 3.6.1
+ * Updated: 2026-02-04 03:15 NZDT
+ * Version: 3.7.0
  */
 
 interface WikiSection {
@@ -36,7 +36,7 @@ const WIKI_SECTIONS: WikiSection[] = [
             { id: 'overview', title: 'Architecture Overview', description: 'High-level system design and stack', updated: '2026-01-04' },
             { id: 'data-flow', title: 'Data Flow Architecture', description: 'Complete data pipeline from input to output', updated: '2026-01-04' },
             { id: 'components', title: 'Component Dependency Matrix', description: 'Module relationships and dependencies', updated: '2026-01-04' },
-            { id: 'production-audio', title: 'Production Audio Architecture', description: 'Dockerized ML pipeline & AudioLDM integration', updated: '2026-01-21' },
+            { id: 'production-audio', title: 'Production Audio Architecture', description: 'Dockerized ML pipeline & ACE-Step integration', updated: '2026-02-05' },
         ]
     },
     {
@@ -45,6 +45,8 @@ const WIKI_SECTIONS: WikiSection[] = [
         icon: <Music className="w-5 h-5" />,
         description: 'Detailed documentation of MPN capabilities',
         articles: [
+            { id: 'wizard', title: 'Processing Wizard', description: '4-step script processing wizard', updated: '2026-02-04' },
+            { id: 'wizard/wizard-process', title: 'Wizard Process — Technical Deep Dive', description: 'SSF format, data structures, Mermaid diagrams', updated: '2026-02-04' },
             { id: 'leitmotif', title: 'Leitmotif Transformation System', description: 'Williams/Shore professional techniques', updated: '2026-01-04' },
             { id: 'physics', title: 'Physics Frameworks', description: 'Hamiltonian, Ising, Granovetter, Lyapunov', updated: '2026-01-04' },
             { id: 'frameworks', title: '40+ Theoretical Frameworks', description: 'Grand Unified Codex integration', updated: '2026-01-04' },
@@ -59,8 +61,8 @@ const WIKI_SECTIONS: WikiSection[] = [
         icon: <Cpu className="w-5 h-5" />,
         description: 'Machine learning models and AI-powered features',
         articles: [
-            { id: 'psychoscore', title: 'PSYCHOSCORE System', description: 'Custom transformer for ψ→MIDI generation', updated: '2026-01-05' },
-            { id: 'audio-models', title: 'Neural Audio Models', description: 'AudioLDM v1 Architecture & Roadmap', updated: '2026-01-21' },
+            { id: 'psychoscore', title: 'PSYCHOSCORE System', description: 'Custom transformer for ψ→MIDI + ACE-Step integration', updated: '2026-02-04' },
+            { id: 'audio-models', title: 'Neural Audio Models', description: 'ACE-Step v1.5: 27× RTF, 10-min duration, MPS support', updated: '2026-02-05' },
             { id: 'voice', title: 'Emotional TTS System', description: 'Multi-provider speech synthesis', updated: '2026-01-05' },
             { id: 'elevenlabs-api', title: 'ElevenLabs API', description: 'Audio Tags, SSML, voice settings', updated: '2026-01-05' },
         ]
@@ -108,6 +110,26 @@ const WIKI_SECTIONS: WikiSection[] = [
             { id: 'phase-audit', title: 'Phase Audit', description: 'ICE-scored implementation status for all 22 phases', updated: '2026-01-22' },
             { id: 'implementation-timeline', title: 'Timeline', description: 'Complete development history from Jan 1', updated: '2026-01-22' },
             { id: 'tasks-history', title: 'Tasks History', description: 'Detailed task breakdown with completion', updated: '2026-01-22' },
+        ]
+    },
+    {
+        id: 'testing',
+        title: 'Testing',
+        icon: <Cpu className="w-5 h-5" />,
+        description: 'Test suite, procedures, and quality assurance',
+        articles: [
+            { id: 'test-suite', title: 'Test Suite', description: '20+ test files, test book of procedures', updated: '2026-02-04' },
+        ]
+    },
+    {
+        id: 'use-cases',
+        title: 'Use Cases & UX',
+        icon: <FileText className="w-5 h-5" />,
+        description: 'User journeys, feature use cases, and UX patterns',
+        articles: [
+            { id: 'use-cases', title: 'Use Cases', description: '8 detailed use cases with alternate flows', updated: '2026-02-04' },
+            { id: 'user-journeys', title: 'User Journeys', description: 'First-time composer, professional dramaturg, researcher', updated: '2026-02-04' },
+            { id: 'ux-patterns', title: 'UX Patterns', description: 'Progressive disclosure, keyboard-first, AI-assisted defaults', updated: '2026-02-04' },
         ]
     },
     {
@@ -165,7 +187,7 @@ export default function WikiPage() {
 
             <main className="max-w-7xl mx-auto px-6 py-12">
                 {/* Hero */}
-                <div className="text-center mb-16">
+                <div className="text-center mb-8">
                     <h2 className="text-4xl font-bold mb-4">
                         <span className="text-[#FFD700]">Complete</span> System Documentation
                     </h2>
@@ -175,49 +197,92 @@ export default function WikiPage() {
                     </p>
                 </div>
 
-                {/* Quick Links */}
-                <div className="grid md:grid-cols-3 gap-4 mb-16">
+                {/* NEW in v3.7 - Wizard System Highlight */}
+                <div className="mb-12 p-6 rounded-xl border border-amber-500/40 bg-gradient-to-r from-amber-500/10 to-orange-500/10">
+                    <div className="flex items-start gap-4">
+                        <div className="w-12 h-12 rounded-lg bg-amber-500/20 flex items-center justify-center flex-shrink-0">
+                            <span className="text-xl">✨</span>
+                        </div>
+                        <div className="flex-1">
+                            <h3 className="text-lg font-semibold mb-2 text-amber-400">
+                                New in v3.7: Comprehensive Wiki Navigation System
+                            </h3>
+                            <p className="text-white/70 mb-3">
+                                We've added powerful tools to explore MPN documentation:
+                            </p>
+                            <ul className="space-y-2 text-sm text-white/60">
+                                <li className="flex gap-2">
+                                    <span className="text-amber-400">•</span>
+                                    <span><strong>Wiki Index:</strong> Complete sitemap with search and tag filters across 34+ pages</span>
+                                </li>
+                                <li className="flex gap-2">
+                                    <span className="text-amber-400">•</span>
+                                    <span><strong>Navigation Guide:</strong> 7 learning paths by role/experience, documentation clusters, and tips</span>
+                                </li>
+                                <li className="flex gap-2">
+                                    <span className="text-amber-400">•</span>
+                                    <span><strong>Breadcrumb Navigation:</strong> Easy navigation showing where you are in the documentation</span>
+                                </li>
+                                <li className="flex gap-2">
+                                    <span className="text-amber-400">•</span>
+                                    <span><strong>Smart Tagging:</strong> Filter content by difficulty level and topic (beginner, advanced, core, theory, etc.)</span>
+                                </li>
+                            </ul>
+                            <div className="flex gap-3 mt-4">
+                                <Link href="/wiki/index" className="inline-block px-4 py-2 rounded-lg bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 transition text-sm font-medium">
+                                    Explore Index →
+                                </Link>
+                                <Link href="/wiki/navigation" className="inline-block px-4 py-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition text-sm font-medium">
+                                    View Learning Paths →
+                                </Link>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Navigation & Quick Links */}
+                <div className="grid md:grid-cols-4 gap-4 mb-16">
+                    <Link href="/wiki/index" className="group p-4 rounded-xl border border-blue-500/30 hover:border-blue-500 bg-blue-500/5 transition-all">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-lg bg-blue-500/20 flex items-center justify-center">
+                                <FileText className="w-5 h-5 text-blue-400" />
+                            </div>
+                            <div>
+                                <h3 className="font-semibold text-blue-400">Wiki Index</h3>
+                                <p className="text-xs text-white/50">34+ pages, searchable</p>
+                            </div>
+                        </div>
+                    </Link>
+                    <Link href="/wiki/navigation" className="group p-4 rounded-xl border border-purple-500/30 hover:border-purple-500 bg-purple-500/5 transition-all">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center">
+                                <Layers className="w-5 h-5 text-purple-400" />
+                            </div>
+                            <div>
+                                <h3 className="font-semibold text-purple-400">Navigation Guide</h3>
+                                <p className="text-xs text-white/50">Learning paths + tips</p>
+                            </div>
+                        </div>
+                    </Link>
+                    <Link href="/wiki/deployment/quickstart" className="group p-4 rounded-xl border border-green-500/30 hover:border-green-500 bg-green-500/5 transition-all">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-lg bg-green-500/20 flex items-center justify-center">
+                                <Server className="w-5 h-5 text-green-400" />
+                            </div>
+                            <div>
+                                <h3 className="font-semibold text-green-400">Quick Start</h3>
+                                <p className="text-xs text-white/50">5-minute setup</p>
+                            </div>
+                        </div>
+                    </Link>
                     <Link href="/wiki/architecture/data-flow" className="group p-4 rounded-xl border border-emerald-500/30 hover:border-emerald-500 bg-emerald-500/5 transition-all">
                         <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-lg bg-emerald-500/20 flex items-center justify-center">
                                 <Layers className="w-5 h-5 text-emerald-400" />
                             </div>
                             <div>
-                                <h3 className="font-semibold text-emerald-400">Data Flow Diagram</h3>
-                                <p className="text-xs text-white/50">Interactive architecture visualization</p>
-                            </div>
-                        </div>
-                    </Link>
-                    <Link href="/wiki/deployment/quickstart" className="group p-4 rounded-xl border border-blue-500/30 hover:border-blue-500 bg-blue-500/5 transition-all">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-blue-500/20 flex items-center justify-center">
-                                <Server className="w-5 h-5 text-blue-400" />
-                            </div>
-                            <div>
-                                <h3 className="font-semibold text-blue-400">Quick Start</h3>
-                                <p className="text-xs text-white/50">Get running in 5 minutes</p>
-                            </div>
-                        </div>
-                    </Link>
-                    <Link href="/wiki/ai/voice" className="group p-4 rounded-xl border border-purple-500/30 hover:border-purple-500 bg-purple-500/5 transition-all">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center">
-                                <Volume2 className="w-5 h-5 text-purple-400" />
-                            </div>
-                            <div>
-                                <h3 className="font-semibold text-purple-400">Voice Integration</h3>
-                                <p className="text-xs text-white/50">Emotional TTS setup guide</p>
-                            </div>
-                        </div>
-                    </Link>
-                    <Link href="/mpn-reference" className="group p-4 rounded-xl border border-[#FFD700]/30 hover:border-[#FFD700] bg-[#FFD700]/5 transition-all">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-[#FFD700]/20 flex items-center justify-center">
-                                <Book className="w-5 h-5 text-[#FFD700]" />
-                            </div>
-                            <div>
-                                <h3 className="font-semibold text-[#FFD700]">Reference Dictionary</h3>
-                                <p className="text-xs text-white/50">Interactive psychometric criteria</p>
+                                <h3 className="font-semibold text-emerald-400">Architecture</h3>
+                                <p className="text-xs text-white/50">Data flow diagram</p>
                             </div>
                         </div>
                     </Link>
@@ -267,9 +332,14 @@ export default function WikiPage() {
                     </h3>
                     <div className="space-y-3">
                         <div className="flex items-center gap-4 text-sm">
+                            <span className="text-white/40 font-mono">2026-02-05</span>
+                            <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-xs">AI</span>
+                            <span>ACE-Step v1.5 Production: 27× RTF, 10-min audio, Apple MPS native support</span>
+                        </div>
+                        <div className="flex items-center gap-4 text-sm">
                             <span className="text-white/40 font-mono">2026-01-21</span>
                             <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 text-xs">ARCH</span>
-                            <span>Production Audio Architecture v2: Multi-container Docker + AudioLDM on MPS</span>
+                            <span>Production Audio Architecture v2: Multi-container Docker (legacy AudioLDM)</span>
                         </div>
                         <div className="flex items-center gap-4 text-sm">
                             <span className="text-white/40 font-mono">2026-01-10</span>

@@ -44,6 +44,15 @@ export class MPNSynthesizer {
     private delay: Tone.PingPongDelay | null = null;
     private masterLimit: Tone.Limiter | null = null;
 
+    // Synths for orchestra
+    private stringsSynth: Tone.PolySynth | null = null;
+    private brassSynth: Tone.PolySynth | null = null;
+    private woodwindSynth: Tone.PolySynth | null = null;
+    private keyboardSynth: Tone.PolySynth | null = null;
+    private bassSynth: Tone.MembraneSynth | null = null;
+    private padSynth: Tone.PolySynth | null = null;
+    private noiseSynth: Tone.NoiseSynth | null = null;
+
     constructor(private options: MPNSynthesizerOptions = {}) {
         this.options = {
             masterVolume: -6, // Decibels
@@ -99,56 +108,131 @@ export class MPNSynthesizer {
                 wet: 0.1
             }).connect(brassPan);
 
-            // --- LOAD SAMPLES ---
-            const instruments = [
-                'violin', 'cello', 'bass',
-                'trumpet', 'trombone', 'french_horn', 'tuba',
-                'flute', 'clarinet', 'oboe', 'bassoon',
-                'piano'
-            ];
+            // --- LOAD VSCO-2-CE ORCHESTRAL SAMPLES ---
+            // Real orchestral samples from VS Chamber Orchestra: Community Edition (CC0)
+            console.log('[MPNSynthesizer] Loading VSCO-2-CE orchestral samples...');
 
-            const noteMap = {
-                "C3": "C3.mp3", "E3": "E3.mp3", "G3": "G3.mp3", "A3": "A3.mp3",
-                "C4": "C4.mp3", "E4": "E4.mp3", "G4": "G4.mp3", "A4": "A4.mp3",
-                "C5": "C5.mp3", "E5": "E5.mp3", "G5": "G5.mp3"
+            // Define instruments and their available sample pitches
+            const vscoInstruments: Record<string, Record<string, string>> = {
+                violin: { A2: 'A2.mp3', A3: 'A3.mp3', B2: 'B2.mp3', B4: 'B4.mp3', C4: 'C4.mp3', D3: 'D3.mp3', D5: 'D5.mp3', E4: 'E4.mp3', G2: 'G2.mp3' },
+                viola: { A3: 'A3.mp3', B2: 'B2.mp3', B4: 'B4.mp3', C2: 'C2.mp3', C4: 'C4.mp3', D2: 'D2.mp3', D3: 'D3.mp3', E2: 'E2.mp3', E4: 'E4.mp3', F3: 'F3.mp3', G2: 'G2.mp3' },
+                cello: { B1: 'B1.mp3', B3: 'B3.mp3', C1: 'C1.mp3', C3: 'C3.mp3', D2: 'D2.mp3', E1: 'E1.mp3', F2: 'F2.mp3', G1: 'G1.mp3' },
+                contrabass: { A0: 'A0.mp3', A1: 'A1.mp3', C2: 'C2.mp3', E0: 'E0.mp3', E1: 'E1.mp3', G2: 'G2.mp3' },
+                trumpet: { C3: 'C3.mp3', C5: 'C5.mp3', D4: 'D4.mp3', F2: 'F2.mp3', F4: 'F4.mp3' },
+                trombone: { A1: 'A1.mp3', A2: 'A2.mp3', A3: 'A3.mp3', C3: 'C3.mp3', F1: 'F1.mp3', F2: 'F2.mp3', F3: 'F3.mp3' },
+                french_horn: { A2: 'A2.mp3', A3: 'A3.mp3', D2: 'D2.mp3', D3: 'D3.mp3', F3: 'F3.mp3' },
+                tuba: { A0: 'A0.mp3', A1: 'A1.mp3', D1: 'D1.mp3' },
+                flute: { A3: 'A3.mp3', A4: 'A4.mp3', A5: 'A5.mp3', C3: 'C3.mp3', C4: 'C4.mp3', C5: 'C5.mp3', E3: 'E3.mp3', E4: 'E4.mp3', E5: 'E5.mp3', G3: 'G3.mp3', G4: 'G4.mp3' },
+                bassoon: { A0: 'A0.mp3', A1: 'A1.mp3', A2: 'A2.mp3', A3: 'A3.mp3', C2: 'C2.mp3', C3: 'C3.mp3', D1: 'D1.mp3', D2: 'D2.mp3', E2: 'E2.mp3', F1: 'F1.mp3' },
+                harp: { A2: 'A2.mp3', A4: 'A4.mp3', A6: 'A6.mp3', B1: 'B1.mp3', B3: 'B3.mp3', B5: 'B5.mp3', C3: 'C3.mp3', C5: 'C5.mp3', D2: 'D2.mp3', D4: 'D4.mp3' },
+                timpani: { D2: 'D2.mp3', F2: 'F2.mp3', A2: 'A2.mp3', C3: 'C3.mp3', E3: 'E3.mp3' },
+                piano: { A2: 'A2.mp3', A3: 'A3.mp3', A4: 'A4.mp3', A5: 'A5.mp3', C3: 'C3.mp3', C4: 'C4.mp3', C5: 'C5.mp3', C6: 'C6.mp3' }
             };
 
-            const loadPromises = instruments.map(inst => {
+            // Load all instrument samples in parallel
+            const loadPromises = Object.entries(vscoInstruments).map(([instrument, urls]) => {
                 return new Promise<void>((resolve) => {
                     const sampler = new Tone.Sampler({
-                        urls: noteMap,
-                        baseUrl: `/audio/samples/${inst}/`,
+                        urls: urls,
+                        baseUrl: `/audio/samples/${instrument}/`,
                         onload: () => {
-                            console.log(`[MPNSynthesizer] Loaded ${inst}`);
+                            console.log(`[MPNSynthesizer] ✓ Loaded ${instrument} (${Object.keys(urls).length} samples)`);
                             resolve();
                         },
                         onerror: (e) => {
-                            console.warn(`[MPNSynthesizer] Failed to load ${inst}, using fallback`, e);
-                            resolve(); // Resolve anyway to continue
+                            console.warn(`[MPNSynthesizer] ✗ Failed to load ${instrument}:`, e);
+                            resolve();
                         }
                     });
 
-                    // Route to panner based on family (simple lookup)
-                    if (['violin', 'viola', 'cello', 'bass', 'contrabass'].includes(inst)) sampler.connect(stringsPan);
-                    else if (['trumpet', 'trombone', 'french_horn', 'tuba'].includes(inst)) sampler.connect(brassPan);
-                    else if (['flute', 'clarinet', 'oboe', 'bassoon'].includes(inst)) sampler.connect(woodwindPan);
-                    else if (inst === 'piano') sampler.connect(padPan); // Piano center-ish
-                    else sampler.connect(percPan);
+                    // Route to appropriate panner based on instrument family
+                    if (['violin', 'viola', 'cello', 'contrabass'].includes(instrument)) {
+                        sampler.connect(stringsPan);
+                    } else if (['trumpet', 'trombone', 'french_horn', 'tuba'].includes(instrument)) {
+                        sampler.connect(brassPan);
+                    } else if (['flute', 'bassoon'].includes(instrument)) {
+                        sampler.connect(woodwindPan);
+                    } else if (['timpani'].includes(instrument)) {
+                        sampler.connect(percPan);
+                    } else {
+                        sampler.connect(padPan);
+                    }
 
-                    this.samplers.set(inst, sampler);
+                    sampler.volume.value = -6; // Normalize volume
+                    this.samplers.set(instrument, sampler);
                 });
             });
 
-            // Initialize Fallback Synths
-            this.fallbackSynths.set('default', new Tone.PolySynth(Tone.Synth).connect(padPan));
+            // Also load Salamander Grand Piano from CDN as enhancement for piano
+            const salamanderPromise = new Promise<void>((resolve) => {
+                const salamanderPiano = new Tone.Sampler({
+                    urls: {
+                        A0: "A0.mp3", C1: "C1.mp3", "D#1": "Ds1.mp3", "F#1": "Fs1.mp3", A1: "A1.mp3",
+                        C2: "C2.mp3", "D#2": "Ds2.mp3", "F#2": "Fs2.mp3", A2: "A2.mp3",
+                        C3: "C3.mp3", "D#3": "Ds3.mp3", "F#3": "Fs3.mp3", A3: "A3.mp3",
+                        C4: "C4.mp3", "D#4": "Ds4.mp3", "F#4": "Fs4.mp3", A4: "A4.mp3",
+                        C5: "C5.mp3", "D#5": "Ds5.mp3", "F#5": "Fs5.mp3", A5: "A5.mp3",
+                        C6: "C6.mp3", "D#6": "Ds6.mp3", "F#6": "Fs6.mp3", A6: "A6.mp3",
+                        C7: "C7.mp3", "D#7": "Ds7.mp3", "F#7": "Fs7.mp3", A7: "A7.mp3", C8: "C8.mp3"
+                    },
+                    baseUrl: "https://tonejs.github.io/audio/salamander/",
+                    onload: () => {
+                        console.log('[MPNSynthesizer] ✓ Loaded Salamander Piano (CDN)');
+                        this.samplers.set('salamander_piano', salamanderPiano);
+                        resolve();
+                    },
+                    onerror: () => resolve()
+                }).connect(padPan);
+                salamanderPiano.volume.value = -6;
+            });
 
-            // Wait for samples but don't block forever
+            // Wait for all samples with timeout
             await Promise.race([
-                Promise.all(loadPromises),
-                new Promise(r => setTimeout(r, 5000)) // 5s timeout
+                Promise.all([...loadPromises, salamanderPromise]),
+                new Promise(r => setTimeout(r, 15000)) // 15s timeout
             ]);
 
+            // --- Create fallback synths for unloaded instruments ---
+            const stringsSynth = new Tone.PolySynth(Tone.FMSynth, {
+                harmonicity: 3.5,
+                modulationIndex: 10,
+                oscillator: { type: "sawtooth" },
+                envelope: { attack: 0.3, decay: 0.5, sustain: 0.7, release: 1.2 },
+                modulation: { type: "sine" },
+                modulationEnvelope: { attack: 0.2, decay: 0.5, sustain: 0.5, release: 1.0 }
+            }).connect(stringsPan);
+            stringsSynth.volume.value = -8;
+            this.fallbackSynths.set('strings', stringsSynth as unknown as Tone.PolySynth);
+
+            const brassSynth = new Tone.PolySynth(Tone.MonoSynth, {
+                oscillator: { type: "sawtooth" },
+                filter: { Q: 3, type: "lowpass", rolloff: -24 },
+                envelope: { attack: 0.08, decay: 0.3, sustain: 0.6, release: 0.8 },
+                filterEnvelope: { attack: 0.06, decay: 0.3, sustain: 0.5, release: 0.8, baseFrequency: 300, octaves: 3.5 }
+            }).connect(brassPan);
+            brassSynth.volume.value = -6;
+            this.fallbackSynths.set('brass', brassSynth as unknown as Tone.PolySynth);
+
+            const woodwindSynth = new Tone.PolySynth(Tone.AMSynth, {
+                harmonicity: 2.0,
+                oscillator: { type: "triangle" },
+                envelope: { attack: 0.15, decay: 0.3, sustain: 0.75, release: 0.5 },
+                modulation: { type: "sine" },
+                modulationEnvelope: { attack: 0.1, decay: 0.4, sustain: 0.3, release: 0.5 }
+            }).connect(woodwindPan);
+            woodwindSynth.volume.value = -10;
+            this.fallbackSynths.set('woodwind', woodwindSynth as unknown as Tone.PolySynth);
+
+            const defaultSynth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: "sine" },
+                envelope: { attack: 0.1, decay: 0.3, sustain: 0.5, release: 1.0 }
+            }).connect(padPan);
+            defaultSynth.volume.value = -10;
+            this.fallbackSynths.set('default', defaultSynth);
+
             this.isSamplesLoaded = true;
+            console.log(`[MPNSynthesizer] ✓ Initialization complete. Loaded ${this.samplers.size} instrument samplers.`);
+
 
             this.masterLimit = new Tone.Limiter(-2).toDestination();
 
@@ -304,44 +388,95 @@ export class MPNSynthesizer {
      * Play specific Staves from the Conductor Score
      */
     playStaves(staves: any[], tempo: number): void {
-        if (!this.isInitialized) return;
+        if (!this.isInitialized) {
+            console.warn('[MPNSynthesizer] Not initialized, cannot play staves');
+            return;
+        }
         const now = Tone.now();
         const beatDuration = 60 / tempo;
 
+        console.log(`[MPNSynthesizer] Playing ${staves.length} staves @ ${tempo} BPM`);
+
         staves.forEach(stave => {
             let instrumentName = stave.instrument || stave.instrumentFamily || 'piano';
+            const originalName = instrumentName;
             // Normalize
-            instrumentName = instrumentName.toLowerCase().replace(" ", "_");
+            instrumentName = instrumentName.toLowerCase().replace(/ /g, "_");
 
-            // Resolve Sampler
-            let sampler = this.samplers.get(instrumentName);
+            // Complete instrument mapping to VSCO sampler names
+            const INSTRUMENT_MAP: Record<string, string> = {
+                // Strings
+                'violin': 'violin', 'violins': 'violin', 'vln': 'violin',
+                'viola': 'viola', 'violas': 'viola', 'vla': 'viola',
+                'cello': 'cello', 'cellos': 'cello', 'violoncello': 'cello', 'vc': 'cello',
+                'contrabass': 'contrabass', 'bass': 'contrabass', 'double_bass': 'contrabass',
+                'basses': 'contrabass', 'db': 'contrabass', 'cb': 'contrabass',
+                'strings': 'violin', 'string': 'violin',
 
-            // Fallback mapping if exact instrument not found
-            if (!sampler) {
-                if (instrumentName.includes('violin') || instrumentName.includes('string')) sampler = this.samplers.get('violin');
-                else if (instrumentName.includes('cello') || instrumentName.includes('bass')) sampler = this.samplers.get('cello');
-                else if (instrumentName.includes('trumpet') || instrumentName.includes('brass')) sampler = this.samplers.get('trumpet');
-                else if (instrumentName.includes('flute') || instrumentName.includes('wood')) sampler = this.samplers.get('flute');
-                else if (instrumentName.includes('drum') || instrumentName.includes('percussion')) sampler = this.samplers.get('timpani'); // if available
-                else sampler = this.samplers.get('piano');
+                // Brass
+                'trumpet': 'trumpet', 'trumpets': 'trumpet', 'tpt': 'trumpet',
+                'trombone': 'trombone', 'trombones': 'trombone', 'tbn': 'trombone',
+                'french_horn': 'french_horn', 'horn': 'french_horn', 'horns': 'french_horn', 'hn': 'french_horn',
+                'tuba': 'tuba', 'tubas': 'tuba',
+                'brass': 'french_horn',
+
+                // Woodwinds
+                'flute': 'flute', 'flutes': 'flute', 'fl': 'flute',
+                'clarinet': 'bassoon', 'clarinets': 'bassoon', 'cl': 'bassoon', // Use bassoon as fallback (no clarinet samples)
+                'oboe': 'bassoon', 'oboes': 'bassoon', 'ob': 'bassoon', // Use bassoon as fallback
+                'bassoon': 'bassoon', 'bassoons': 'bassoon', 'bsn': 'bassoon',
+                'woodwind': 'flute', 'woodwinds': 'flute',
+
+                // Keys/Plucked
+                'piano': 'piano', 'pianoforte': 'piano', 'pno': 'piano',
+                'harp': 'harp', 'harps': 'harp',
+                'keyboard': 'piano', 'keys': 'piano',
+
+                // Percussion
+                'timpani': 'timpani', 'timp': 'timpani',
+                'percussion': 'timpani', 'perc': 'timpani'
+            };
+
+            // Resolve instrument to sampler
+            let resolvedInstrument = INSTRUMENT_MAP[instrumentName] || instrumentName;
+            let sampler = this.samplers.get(resolvedInstrument);
+
+            // Determine fallback family
+            let familyKey = 'default';
+            if (['violin', 'viola', 'cello', 'contrabass'].includes(resolvedInstrument)) {
+                familyKey = 'strings';
+            } else if (['trumpet', 'trombone', 'french_horn', 'tuba'].includes(resolvedInstrument)) {
+                familyKey = 'brass';
+            } else if (['flute', 'bassoon'].includes(resolvedInstrument)) {
+                familyKey = 'woodwind';
+            } else if (['piano', 'harp'].includes(resolvedInstrument)) {
+                familyKey = 'piano';
             }
 
-            // Ultimate fallback
-            const synth = sampler || this.fallbackSynths.get('default');
+            // Select synth: prefer sampler if loaded, else use family-specific fallback
+            let activeSynth: Tone.Sampler | Tone.PolySynth | null = null;
+            let synthType = 'SYNTH';
 
-            if (stave.notes && stave.notes.length > 0) {
+            if (sampler && sampler instanceof Tone.Sampler && sampler.loaded) {
+                activeSynth = sampler;
+                synthType = 'SAMPLER';
+            } else {
+                // Use family-specific fallback synth
+                activeSynth = this.fallbackSynths.get(familyKey) || this.fallbackSynths.get('default') || null;
+                synthType = `SYNTH_${familyKey.toUpperCase()}`;
+            }
+
+            console.log(`[MPNSynthesizer] ${stave.actorName || 'Actor'}: ${originalName} → ${resolvedInstrument} [${synthType}] (notes: ${stave.notes?.length || 0})`);
+
+
+            if (stave.notes && stave.notes.length > 0 && activeSynth) {
                 stave.notes.forEach((note: any) => {
-                    let activeSynth = synth;
-
-                    // If it's a sampler, check if it's loaded. If not, use fallback.
-                    if (activeSynth instanceof Tone.Sampler && !activeSynth.loaded) {
-                        activeSynth = this.fallbackSynths.get('default')!;
-                    }
-
                     if (activeSynth) {
                         const time = now + (note.startBeat * beatDuration);
+
                         const duration = note.duration * beatDuration;
                         const velocity = Math.min(1, Math.max(0.1, note.velocity / 127));
+
 
                         try {
                             activeSynth.triggerAttackRelease(
@@ -373,6 +508,67 @@ export class MPNSynthesizer {
         brass.triggerAttackRelease(["C5", "F#5"], 0.5, now + 0.3);
         brass.triggerAttackRelease(["C5", "F#5"], 0.5, now + 0.6);
     }
+
+    /**
+     * Trigger AI-generated ambient layer based on psychometric parameters
+     * Fetches from ElevenLabs /v1/sound-generation via API route
+     * 
+     * @param trauma - Trauma level (0-1)
+     * @param entropy - Entropy level (0-1)
+     * @param rsi - RSI (Real/Symbolic/Imaginary) dimensions
+     */
+    async triggerPsychometricAmbient(
+        trauma: number,
+        entropy: number,
+        rsi: { real: number; symbolic: number; imaginary: number }
+    ): Promise<void> {
+        if (!this.isInitialized) {
+            console.warn('[MPNSynthesizer] Not initialized, cannot trigger ambient');
+            return;
+        }
+
+        console.log(`[MPNSynthesizer] Generating psychometric ambient: trauma=${trauma.toFixed(2)}, entropy=${entropy.toFixed(2)}`);
+
+        try {
+            const response = await fetch('/api/sound-effects', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    psychometric: { trauma, entropy, rsi }
+                })
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                throw new Error(`SFX API error: ${response.status} - ${errorText}`);
+            }
+
+            const audioBuffer = await response.arrayBuffer();
+            console.log(`[MPNSynthesizer] Received ambient audio: ${audioBuffer.byteLength} bytes`);
+
+            // Play at lower volume as ambient layer
+            await this.playAudioBuffer(audioBuffer, -12);
+        } catch (error) {
+            console.warn('[MPNSynthesizer] Ambient generation failed, using synthesized fallback', error);
+            // Fall back to synthesized ambient pad
+            this.triggerSynthesizedAmbient(trauma, entropy);
+        }
+    }
+
+    /**
+     * Fallback synthesized ambient when ElevenLabs is unavailable
+     */
+    private triggerSynthesizedAmbient(trauma: number, entropy: number): void {
+        const pad = this.fallbackSynths.get('default');
+        if (!pad) return;
+
+        const now = Tone.now();
+        const baseFreq = 220 - (trauma * 100); // Lower frequency for higher trauma
+        const notes = [`${Math.round(baseFreq)}Hz`, `${Math.round(baseFreq * 1.5)}Hz`];
+
+        pad.triggerAttackRelease(notes, 4 + entropy * 4, now);
+    }
+
 
     /**
      * Play an external audio buffer (e.g., from AI generation)

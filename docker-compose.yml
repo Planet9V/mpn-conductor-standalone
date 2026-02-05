@@ -22,7 +22,7 @@ services:
     environment:
       - NODE_ENV=production
       - DATABASE_URL=postgresql://mpn_user:mpn_secure_2026!@mpn-postgres:5432/mpn_conductor
-      - PSYCHOSCORE_SERVER_URL=http://psychoscore-inference:8001
+      - PSYCHOSCORE_SERVER_URL=http://ace-step:8000
       - ELEVENLABS_API_KEY=sk_b7544b20997b99c14349e395cddb91cefe883e0a83bea463
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
     extra_hosts:
@@ -30,7 +30,7 @@ services:
     depends_on:
       mpn-postgres:
         condition: service_healthy
-      psychoscore-inference:
+      ace-step:
         condition: service_started
     networks:
       - mpn-internal
@@ -61,40 +61,45 @@ services:
     restart: unless-stopped
 
   # ===========================================
-  # PSYCHOSCORE Inference - Mac/CPU (Default)
-  # Uses Dockerfile.mps for Apple Silicon and x86 CPU
+  # ACE-STEP Music Generation - Mac/CPU (Default)
+  # Uses existing ACE-Step repo at ml/ace_step
+  # API runs on port 8000 (FastAPI) + Gradio on 7865
   # ===========================================
-  psychoscore-inference:
+  ace-step:
     build:
-      context: ./ml/psychoscore_v2
+      context: ./ml/ace_step
       dockerfile: Dockerfile.mps
-    container_name: psychoscore-inference
+    container_name: ace-step
     environment:
-      - MODEL_PATH=/app/checkpoints/psychoscore/final
+      - CHECKPOINT_PATH=/app/checkpoints
+      - OUTPUT_DIR=/app/outputs
       - DEVICE=${PSYCHOSCORE_DEVICE:-mps}
-      - HUGGINGFACE_API_KEY=${HUGGINGFACE_API_KEY:-}
+      - BF16=false
       - PYTHONUNBUFFERED=1
     volumes:
-      - ./ml/psychoscore_v2/checkpoints:/app/checkpoints
-      - ./ml/psychoscore_v2/logs:/app/logs
-      - ./ml/psychoscore_v2/data:/app/data
-      - ./ml/psychoscore_v2/output:/app/output
+      - ./ml/ace_step/checkpoints:/app/checkpoints
+      - ./ml/ace_step/outputs:/app/outputs
+      - ace-step-cache:/root/.cache/huggingface
     ports:
-      - "8000:8000"
-    command: [ "uvicorn", "scripts.serve:app", "--host", "0.0.0.0", "--port", "8000" ]
+      - "7865:7865" # Gradio UI
+      - "8000:8000" # FastAPI (infer-api.py)
+    # Allow 8GB shared memory for model tensors
+    shm_size: '8gb'
     networks:
       - mpn-internal
-    restart: unless-stopped
+    # No restart policy - manual control during development
+    restart: "no"
 
   # ===========================================
-  # PSYCHOSCORE Inference - GPU (NVIDIA CUDA)
+  # ACE-STEP Music Generation - GPU (NVIDIA CUDA)
+  # Uses existing ACE-Step Dockerfile from repo
   # Activated with: docker compose --profile gpu up -d
   # ===========================================
-  psychoscore-inference-gpu:
+  ace-step-gpu:
     build:
-      context: ./ml/psychoscore_v2
-      dockerfile: Dockerfile.gpu
-    container_name: psychoscore-inference-gpu
+      context: ./ml/ace_step
+      dockerfile: Dockerfile
+    container_name: ace-step-gpu
     profiles:
       - gpu
     deploy:
@@ -105,20 +110,19 @@ services:
               count: 1
               capabilities: [ gpu ]
     environment:
-      - MODEL_PATH=/app/checkpoints/psychoscore/final
+      - CHECKPOINT_PATH=/app/checkpoints
+      - OUTPUT_DIR=/app/outputs
       - DEVICE=cuda
+      - BF16=true
       - NVIDIA_VISIBLE_DEVICES=all
-      - HUGGINGFACE_API_KEY=${HUGGINGFACE_API_KEY:-}
       - PYTHONUNBUFFERED=1
     volumes:
-      - ./ml/psychoscore_v2/checkpoints:/app/checkpoints
-      - ./ml/psychoscore_v2/logs:/app/logs
-      - ./ml/psychoscore_v2/data:/app/data
-      - ./ml/psychoscore_v2/output:/app/output
-      - psychoscore-cache:/app/.cache
+      - ./ml/ace_step/checkpoints:/app/checkpoints
+      - ./ml/ace_step/outputs:/app/outputs
+      - ace-step-cache:/root/.cache/huggingface
     ports:
+      - "7865:7865"
       - "8000:8000"
-    command: [ "uvicorn", "scripts.serve:app", "--host", "0.0.0.0", "--port", "8000" ]
     networks:
       - mpn-internal
     restart: unless-stopped
@@ -138,3 +142,5 @@ volumes:
     name: mpn_conductor_postgres_data
   psychoscore-cache:
     name: psychoscore_model_cache
+  ace-step-cache:
+    name: ace_step_model_cache

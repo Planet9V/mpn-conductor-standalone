@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, Cpu, Layers, Database, Zap, Server, Code } from 'lucide-react';
+import { ArrowLeft, Cpu, Layers, Database, Zap, Server, Code, CheckCircle, XCircle, AlertTriangle } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 /**
@@ -76,6 +76,26 @@ export default function ArchitecturePage() {
                         and inference pipeline.
                     </p>
                 </div>
+
+                {/* Theoretical Foundations */}
+                <section className="mb-12 p-6 rounded-xl border border-pink-500/20 bg-pink-500/5">
+                    <h3 className="text-lg font-semibold mb-3 text-pink-400">Theoretical Foundations</h3>
+                    <p className="text-sm text-white/60 mb-4">
+                        The PSYCHOSCORE architecture implements the McKenney-Lacan Calculus for converting psychological profiles into musical parameters.
+                        This system is grounded in mathematical frameworks combining Lacanian psychoanalysis with cybernetic systems theory.
+                    </p>
+                    <div className="flex gap-3 flex-wrap">
+                        <Link href="/wiki/theory/calculus-of-subject" className="text-xs px-3 py-2 bg-pink-600 text-white rounded hover:bg-pink-700 transition">
+                            McKenney-Lacan Framework
+                        </Link>
+                        <Link href="/wiki/ai/psychoscore/ggnn-simulation" className="text-xs px-3 py-2 bg-purple-600 text-white rounded hover:bg-purple-700 transition">
+                            Graph Neural Simulation
+                        </Link>
+                        <Link href="/wiki/theory/implementation-mapping" className="text-xs px-3 py-2 bg-amber-600 text-white rounded hover:bg-amber-700 transition">
+                            Implementation Mapping
+                        </Link>
+                    </div>
+                </section>
 
                 {/* High-Level Architecture */}
                 <section className="mb-12">
@@ -401,17 +421,275 @@ services:
                     </div>
                 </section>
 
+                {/* Enhanced Client Architecture (v3.7) */}
+                <section className="mb-12">
+                    <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                        <span className="w-8 h-8 rounded-lg bg-[#FFD700]/20 flex items-center justify-center text-sm">7</span>
+                        Enhanced Client Architecture (v3.7)
+                    </h3>
+                    <div className="p-6 rounded-xl border border-white/10 bg-white/5 mb-4">
+                        <div className="mermaid">
+                            {`flowchart TB
+    subgraph Wizard["🧙 WIZARD UI"]
+        GenreSelect[Genre Selection]
+        ProfileConfig[Psychometric Config]
+        GenerateBtn[Generate Button]
+    end
+
+    subgraph Client["📱 PSYCHOSCORE CLIENT (Enhanced)"]
+        HealthCheck{Health Check}
+        Cache[(LRU Cache<br/>100 entries)]
+        RetryLogic[Retry Logic<br/>Exponential Backoff]
+        Queue[Generation Queue]
+    end
+
+    subgraph Server["🖥️ FASTAPI SERVER"]
+        Validate[Validate Request]
+        Generate[Generate MIDI/WAV]
+        CacheWrite[Cache Write]
+    end
+
+    Wizard --> HealthCheck
+    HealthCheck -->|Available| Cache
+    HealthCheck -->|Unavailable| Fallback[Algorithmic Fallback]
+
+    Cache -->|Hit| FastReturn[Return Cached<br/><100ms]
+    Cache -->|Miss| Queue
+
+    Queue --> RetryLogic
+    RetryLogic --> Validate
+    Validate --> Generate
+    Generate --> CacheWrite
+    CacheWrite --> Queue
+    Queue --> Wizard`}
+                        </div>
+                    </div>
+                    <p className="text-white/60 text-sm">
+                        The enhanced client architecture adds production-grade features including intelligent caching,
+                        retry logic with exponential backoff, and queue management for concurrent requests.
+                    </p>
+                </section>
+
+                {/* Queue System Architecture */}
+                <section className="mb-12">
+                    <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                        <span className="w-8 h-8 rounded-lg bg-[#FFD700]/20 flex items-center justify-center text-sm">8</span>
+                        Generation Queue System
+                    </h3>
+                    <div className="space-y-4">
+                        <p className="text-white/70">
+                            To prevent GPU memory exhaustion from concurrent generation requests, PSYCHOSCORE implements
+                            a server-side queue with status polling for real-time user feedback.
+                        </p>
+
+                        <div className="grid md:grid-cols-2 gap-6">
+                            <div>
+                                <h4 className="font-semibold text-white/80 mb-3">Queue States</h4>
+                                <div className="space-y-2">
+                                    <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded">
+                                        <div className="flex items-center gap-2 mb-1">
+                                            <div className="w-2 h-2 rounded-full bg-amber-400" />
+                                            <span className="font-mono text-amber-300 text-sm">queued</span>
+                                        </div>
+                                        <p className="text-xs text-white/60">Request waiting in queue</p>
+                                    </div>
+                                    <div className="p-3 bg-blue-500/10 border border-blue-500/30 rounded">
+                                        <div className="flex items-center gap-2 mb-1">
+                                            <div className="w-2 h-2 rounded-full bg-blue-400" />
+                                            <span className="font-mono text-blue-300 text-sm">processing</span>
+                                        </div>
+                                        <p className="text-xs text-white/60">Model actively generating</p>
+                                    </div>
+                                    <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded">
+                                        <div className="flex items-center gap-2 mb-1">
+                                            <div className="w-2 h-2 rounded-full bg-emerald-400" />
+                                            <span className="font-mono text-emerald-300 text-sm">completed</span>
+                                        </div>
+                                        <p className="text-xs text-white/60">Generation finished successfully</p>
+                                    </div>
+                                    <div className="p-3 bg-red-500/10 border border-red-500/30 rounded">
+                                        <div className="flex items-center gap-2 mb-1">
+                                            <div className="w-2 h-2 rounded-full bg-red-400" />
+                                            <span className="font-mono text-red-300 text-sm">failed</span>
+                                        </div>
+                                        <p className="text-xs text-white/60">Error during generation</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h4 className="font-semibold text-white/80 mb-3">Polling Strategy</h4>
+                                <CodeBlock code={`// Client-side polling
+async function pollQueueStatus(requestId: string) {
+  let attempts = 0;
+  const maxAttempts = 120; // 2 minutes
+
+  while (attempts < maxAttempts) {
+    const status = await fetch(
+      \`/api/queue/status/\${requestId}\`
+    ).then(r => r.json());
+
+    if (status.state === 'completed') {
+      return status.result;
+    }
+
+    if (status.state === 'failed') {
+      throw new Error(status.error);
+    }
+
+    // Progressive backoff
+    const delay = Math.min(
+      1000 + attempts * 100,
+      5000
+    );
+    await sleep(delay);
+    attempts++;
+  }
+
+  throw new Error('Queue timeout');
+}`} language="typescript" />
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Fallback Mechanisms */}
+                <section className="mb-12">
+                    <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                        <span className="w-8 h-8 rounded-lg bg-[#FFD700]/20 flex items-center justify-center text-sm">9</span>
+                        Fallback Mechanisms
+                    </h3>
+                    <div className="p-6 rounded-xl border border-white/10 bg-white/5 mb-4">
+                        <div className="mermaid">
+                            {`flowchart LR
+    Request[Generation Request] --> HealthCheck{PSYCHOSCORE<br/>Available?}
+
+    HealthCheck -->|Yes| PSYCHOSCORE[Neural Generation<br/>PSYCHOSCORE v2]
+    HealthCheck -->|No| Algorithmic[Algorithmic Fallback<br/>Rule-based MIDI]
+
+    PSYCHOSCORE -->|Success| Result[Return Audio/MIDI]
+    PSYCHOSCORE -->|Failure| Retry{Retry Count<br/><3?}
+
+    Retry -->|Yes| PSYCHOSCORE
+    Retry -->|No| Algorithmic
+
+    Algorithmic --> Result
+
+    style PSYCHOSCORE fill:#10b981,stroke:#059669
+    style Algorithmic fill:#f59e0b,stroke:#d97706
+    style Result fill:#3b82f6,stroke:#2563eb`}
+                        </div>
+                    </div>
+                    <div className="grid md:grid-cols-2 gap-4">
+                        <div className="p-4 bg-gradient-to-br from-emerald-900/20 to-cyan-900/20 rounded-lg border border-emerald-500/30">
+                            <h4 className="font-semibold text-emerald-300 mb-2">Primary: PSYCHOSCORE v2</h4>
+                            <ul className="text-sm text-white/70 space-y-1">
+                                <li>• Neural audio generation</li>
+                                <li>• Full 57D psychometric support</li>
+                                <li>• ~15s generation time (MPS)</li>
+                                <li>• High-quality orchestral output</li>
+                            </ul>
+                        </div>
+                        <div className="p-4 bg-gradient-to-br from-amber-900/20 to-orange-900/20 rounded-lg border border-amber-500/30">
+                            <h4 className="font-semibold text-amber-300 mb-2">Fallback: Algorithmic</h4>
+                            <ul className="text-sm text-white/70 space-y-1">
+                                <li>• Rule-based MIDI generation</li>
+                                <li>• Trauma/Entropy only</li>
+                                <li>• &lt;100ms generation time</li>
+                                <li>• Guaranteed availability</li>
+                            </ul>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Health Check Polling */}
+                <section className="mb-12">
+                    <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                        <Zap className="w-5 h-5 text-cyan-400" />
+                        Health Check Polling System
+                    </h3>
+                    <div className="space-y-4">
+                        <p className="text-white/70">
+                            The client periodically polls the PSYCHOSCORE health endpoint to detect service availability
+                            and automatically switch to fallback generation when needed.
+                        </p>
+
+                        <div className="grid md:grid-cols-2 gap-6">
+                            <div>
+                                <h4 className="font-semibold text-white/80 mb-3">Polling Configuration</h4>
+                                <CodeBlock code={`const HEALTH_CHECK_CONFIG = {
+  interval: 30000,        // 30s
+  timeout: 5000,          // 5s
+  retryOnFailure: true,
+  consecutiveFailures: 3  // Switch to fallback
+};
+
+// Health check response
+interface HealthResponse {
+  status: 'healthy' | 'degraded' | 'unavailable';
+  model_loaded: boolean;
+  device: 'mps' | 'cuda' | 'cpu';
+  queue_length: number;
+  avg_generation_time_ms: number;
+}`} language="typescript" />
+                            </div>
+                            <div>
+                                <h4 className="font-semibold text-white/80 mb-3">Status Indicators</h4>
+                                <div className="space-y-2">
+                                    <div className="flex items-center gap-3 p-2 bg-emerald-500/10 border border-emerald-500/30 rounded">
+                                        <CheckCircle className="w-4 h-4 text-emerald-400" />
+                                        <div>
+                                            <div className="font-mono text-emerald-300 text-sm">healthy</div>
+                                            <div className="text-xs text-white/60">Model ready, queue clear</div>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-3 p-2 bg-amber-500/10 border border-amber-500/30 rounded">
+                                        <AlertTriangle className="w-4 h-4 text-amber-400" />
+                                        <div>
+                                            <div className="font-mono text-amber-300 text-sm">degraded</div>
+                                            <div className="text-xs text-white/60">High queue length (&gt;5)</div>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-3 p-2 bg-red-500/10 border border-red-500/30 rounded">
+                                        <XCircle className="w-4 h-4 text-red-400" />
+                                        <div>
+                                            <div className="font-mono text-red-300 text-sm">unavailable</div>
+                                            <div className="text-xs text-white/60">Service offline or crashed</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
                 {/* Related */}
                 <section className="p-6 rounded-xl border border-white/10 bg-white/5">
                     <h3 className="text-lg font-semibold mb-4">Related Documentation</h3>
-                    <div className="grid md:grid-cols-2 gap-4">
-                        <Link href="/wiki/ai/psychoscore/training" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
-                            <h4 className="font-medium text-[#FFD700]">Training Pipeline</h4>
-                            <p className="text-xs text-white/50 mt-1">QLoRA configuration and hyperparameters</p>
-                        </Link>
+                    <div className="grid md:grid-cols-3 gap-4">
                         <Link href="/wiki/ai/psychoscore/api" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
-                            <h4 className="font-medium text-[#FFD700]">Inference API</h4>
-                            <p className="text-xs text-white/50 mt-1">FastAPI endpoints and TypeScript client</p>
+                            <h4 className="font-medium text-[#FFD700]">Enhanced API</h4>
+                            <p className="text-xs text-white/50 mt-1">New parameters and caching</p>
+                        </Link>
+                        <Link href="/wiki/features/wizard/playback-controls" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                            <h4 className="font-medium text-[#FFD700]">Playback Controls</h4>
+                            <p className="text-xs text-white/50 mt-1">Audio integration details</p>
+                        </Link>
+                        <Link href="/wiki/architecture/components" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                            <h4 className="font-medium text-[#FFD700]">Component Architecture</h4>
+                            <p className="text-xs text-white/50 mt-1">System-wide design patterns</p>
+                        </Link>
+                        <Link href="/wiki/theory/calculus-of-subject" className="p-4 rounded-lg hover:bg-white/5 border border-pink-500/20 transition">
+                            <h4 className="font-medium text-pink-400">McKenney-Lacan Calculus</h4>
+                            <p className="text-xs text-white/50 mt-1">Theoretical mathematics foundation</p>
+                        </Link>
+                        <Link href="/wiki/theory/implementation-mapping" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                            <h4 className="font-medium text-[#FFD700]">Theory → Implementation</h4>
+                            <p className="text-xs text-white/50 mt-1">How equations map to code</p>
+                        </Link>
+                        <Link href="/wiki/features/psychometric" className="p-4 rounded-lg hover:bg-white/5 border border-white/10 transition">
+                            <h4 className="font-medium text-[#FFD700]">Psychometric Calculus</h4>
+                            <p className="text-xs text-white/50 mt-1">57D vector specification</p>
                         </Link>
                     </div>
                 </section>
@@ -420,7 +698,7 @@ services:
             <footer className="border-t border-white/10 px-6 py-6 mt-16">
                 <div className="max-w-7xl mx-auto flex items-center justify-between text-xs text-white/40">
                     <span>MPN Wiki • PSYCHOSCORE Architecture</span>
-                    <span>Last updated: 2026-01-05 07:10 CST</span>
+                    <span>Last updated: 2026-02-04</span>
                 </div>
             </footer>
         </div>

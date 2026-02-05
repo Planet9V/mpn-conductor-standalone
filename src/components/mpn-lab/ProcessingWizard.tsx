@@ -4,8 +4,9 @@ import React, { useState, useMemo } from 'react';
 import {
     CheckCircle, Users, Palette, Settings, Eye,
     ArrowLeft, ArrowRight, Sparkles, Volume2, X,
-    Music, Brain, Loader2
+    Music, Brain, Loader2, Mic, Piano
 } from 'lucide-react';
+import { AVAILABLE_INSTRUMENTS, selectInstrumentForActor, getInstrumentFamily } from '@/lib/psychometric_instrument_mapper';
 
 // Types from parent
 interface DetectedStructure {
@@ -47,20 +48,76 @@ interface Character {
     estimatedLines: number;
 }
 
-// Extended character config with voice and psychometrics
+// Extended character config with voice OR instrument assignment
+// Full McKenney-Lacan Psychometric Framework (17 dimensions)
+interface DISCProfile {
+    dominance: number;    // 0-1: assertive, results-oriented, direct
+    influence: number;    // 0-1: enthusiastic, collaborative, optimistic
+    steadiness: number;   // 0-1: patient, reliable, team-oriented
+    compliance: number;   // 0-1: analytical, precise, quality-focused
+}
+
+interface OCEANProfile {
+    openness: number;           // 0-1: imaginative, curious, artistic
+    conscientiousness: number;  // 0-1: organized, dependable, self-disciplined
+    extraversion: number;       // 0-1: social, energetic, talkative
+    agreeableness: number;      // 0-1: compassionate, cooperative, trusting
+    neuroticism: number;        // 0-1: anxious, moody, emotionally volatile
+}
+
+interface DarkTriadProfile {
+    machiavellianism: number;  // 0-1: manipulative, strategic, cynical
+    narcissism: number;        // 0-1: grandiose, attention-seeking, entitled
+    psychopathy: number;       // 0-1: impulsive, callous, low empathy
+}
+
+interface RSIProfile {
+    real: number;       // 0-1: traumatic, raw, unmediated experience
+    symbolic: number;   // 0-1: structured, rule-governed, language-based
+    imaginary: number;  // 0-1: ideal self, fantasy, ego-identity
+}
+
+// Full psychometric profile for character
+interface FullPsychometrics {
+    disc: DISCProfile;
+    ocean: OCEANProfile;
+    darkTriad: DarkTriadProfile;
+    rsi: RSIProfile;
+    trauma: number;   // 0-1: τ(t) trauma coefficient from script analysis
+    entropy: number;  // 0-1: H(t) narrative entropy/chaos
+}
+
 interface CharacterConfig {
     name: string;
-    voiceId: string;
-    voiceName: string;
+    // Assignment mode: 'voice' for TTS, 'instrument' for pure music
+    assignmentMode: 'voice' | 'instrument';
+    // Voice (optional - for TTS mode)
+    voiceId?: string;
+    voiceName?: string;
     previewUrl?: string;
     description?: string;
     genderPreferred?: 'male' | 'female' | 'non-binary';
-    psychometrics: {
-        aggression: number;
-        vulnerability: number;
-        intelligence: number;
-        dominance: number;
+    // Instrument (for instrument mode - McKenney-Lacan mapped)
+    instrumentFamily?: 'strings' | 'brass' | 'woodwinds' | 'percussion' | 'keyboard' | 'synth';
+    primaryInstrument?: string;
+    timbreProfile?: {
+        attack: number;      // 0-1 (slow to fast)
+        brightness: number;  // 0-1 (warm to bright)
+        vibrato: number;     // 0-1 (none to heavy)
     };
+    // Full McKenney-Lacan psychometric framework (17 dimensions)
+    psychometrics: FullPsychometrics;
+    // AI-generated recommendation (optional)
+    aiRecommended?: {
+        psychometrics: FullPsychometrics;
+        confidence: number;
+        reasoning: string;
+    };
+    // Profile evolution across acts (temporal malleability)
+    arcEvolution?: {
+        actIndex: number;
+        psychometrics: FullPsychometrics;
+    }[];
 }
 
 interface ElevenLabsVoice {
@@ -112,6 +169,24 @@ interface Props {
     onCancel: () => void;
     initialConfig?: Partial<ProcessingConfig>;
 }
+
+// Instrument families for character assignment (McKenney-Lacan mapped)
+const INSTRUMENT_FAMILIES: Record<string, string[]> = {
+    strings: ['violin', 'viola', 'cello', 'contrabass', 'harp', 'tremolo_strings', 'pizzicato_strings'],
+    brass: ['french_horn', 'trumpet', 'trombone', 'tuba', 'muted_trumpet'],
+    woodwinds: ['flute', 'oboe', 'clarinet', 'bassoon', 'english_horn', 'piccolo', 'bass_clarinet'],
+    percussion: ['timpani', 'xylophone', 'vibraphone', 'marimba', 'celesta', 'glockenspiel'],
+    keyboard: ['piano', 'harpsichord', 'organ', 'electric_piano'],
+    synth: ['pad', 'lead', 'pluck', 'bass_synth', 'ambient']
+};
+
+// DISC → Instrument Family mapping (from McKenney-Lacan Calculus)
+const DISC_TO_INSTRUMENT: Record<string, { family: string; instruments: string[] }> = {
+    high_d: { family: 'brass', instruments: ['french_horn', 'trumpet', 'trombone'] },
+    high_i: { family: 'strings', instruments: ['violin', 'flute', 'piccolo'] },
+    high_s: { family: 'strings', instruments: ['cello', 'english_horn', 'harp'] },
+    high_c: { family: 'keyboard', instruments: ['piano', 'clarinet', 'strings'] }
+};
 
 // Default fallback voices if API fails (with official ElevenLabs preview URLs)
 const FALLBACK_VOICES: ElevenLabsVoice[] = [
@@ -325,7 +400,15 @@ export default function ProcessingWizard({ validatedStructure, onComplete, onCan
                     const data = await voiceRes.json();
                     if (data.voices && data.voices.length > 0) {
                         setVoices(data.voices);
+                    } else {
+                        // Fallback to premade voices if API returns empty
+                        console.log('[Wizard] Using fallback voices (API returned empty)');
+                        setVoices(FALLBACK_VOICES);
                     }
+                } else {
+                    // Fallback on API error
+                    console.warn('[Wizard] Voice API failed, using fallback voices');
+                    setVoices(FALLBACK_VOICES);
                 }
 
                 if (styleRes.ok) {
@@ -345,18 +428,27 @@ export default function ProcessingWizard({ validatedStructure, onComplete, onCan
     }, []);
 
     // Initialize character configs from validated structure or initial config
+    // Default psychometrics factory (full 17D McKenney-Lacan framework)
+    const createDefaultPsychometrics = (): FullPsychometrics => ({
+        disc: { dominance: 0.5, influence: 0.5, steadiness: 0.5, compliance: 0.5 },
+        ocean: { openness: 0.5, conscientiousness: 0.5, extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5 },
+        darkTriad: { machiavellianism: 0.3, narcissism: 0.3, psychopathy: 0.3 },
+        rsi: { real: 0.33, symbolic: 0.33, imaginary: 0.34 },
+        trauma: 0.3,
+        entropy: 0.3,
+    });
+
     const [characters, setCharacters] = useState<CharacterConfig[]>(() => {
         if (initialConfig?.characters) return initialConfig.characters;
         return validatedStructure.characters.map((char) => ({
             name: char.name,
-            voiceId: '',
-            voiceName: '',
-            psychometrics: {
-                aggression: 50,
-                vulnerability: 50,
-                intelligence: 50,
-                dominance: 50,
-            },
+            assignmentMode: 'instrument' as const, // Default to instrument mode (no API required)
+            voiceId: undefined,
+            voiceName: undefined,
+            instrumentFamily: 'strings' as const,
+            primaryInstrument: 'cello',
+            timbreProfile: { attack: 0.5, brightness: 0.5, vibrato: 0.3 },
+            psychometrics: createDefaultPsychometrics(),
         }));
     });
 
@@ -417,18 +509,18 @@ export default function ProcessingWizard({ validatedStructure, onComplete, onCan
 
         if (filtered.length === 0) filtered = availableVoices;
 
-        // Psychometric matching
+        // Psychometric matching (using DISC dimensions)
         const psych = char.psychometrics;
         if (psych) {
-            if (psych.dominance > 70) {
+            if (psych.disc.dominance > 0.7) {
                 const match = filtered.find(v => v.labels.description?.includes('authoritative') || v.labels.description?.includes('deep'));
                 if (match) return match;
             }
-            if (psych.vulnerability > 70) {
+            if (psych.ocean.neuroticism > 0.7) {
                 const match = filtered.find(v => v.labels.description?.includes('soft') || v.labels.description?.includes('warm'));
                 if (match) return match;
             }
-            if (psych.aggression > 70) {
+            if (psych.darkTriad.narcissism > 0.5) {
                 const match = filtered.find(v => v.labels.description?.includes('strong') || v.labels.description?.includes('dynamic'));
                 if (match) return match;
             }
@@ -442,20 +534,22 @@ export default function ProcessingWizard({ validatedStructure, onComplete, onCan
     function getRecommendedStyle(charConfigs: CharacterConfig[]): string {
         if (!styles || styles.length === 0) return 'orchestral';
 
-        // Average psychometrics
+        // Average psychometrics (using DISC and OCEAN dimensions)
         const avg = {
-            aggression: charConfigs.reduce((s, c) => s + c.psychometrics.aggression, 0) / charConfigs.length,
-            vulnerability: charConfigs.reduce((s, c) => s + c.psychometrics.vulnerability, 0) / charConfigs.length,
-            intelligence: charConfigs.reduce((s, c) => s + c.psychometrics.intelligence, 0) / charConfigs.length,
-            dominance: charConfigs.reduce((s, c) => s + c.psychometrics.dominance, 0) / charConfigs.length,
+            dominance: charConfigs.reduce((s, c) => s + c.psychometrics.disc.dominance, 0) / charConfigs.length,
+            influence: charConfigs.reduce((s, c) => s + c.psychometrics.disc.influence, 0) / charConfigs.length,
+            steadiness: charConfigs.reduce((s, c) => s + c.psychometrics.disc.steadiness, 0) / charConfigs.length,
+            openness: charConfigs.reduce((s, c) => s + c.psychometrics.ocean.openness, 0) / charConfigs.length,
+            neuroticism: charConfigs.reduce((s, c) => s + c.psychometrics.ocean.neuroticism, 0) / charConfigs.length,
+            trauma: charConfigs.reduce((s, c) => s + c.psychometrics.trauma, 0) / charConfigs.length,
         };
 
-        // Heuristics based on SQL get_recommended_style
-        if (avg.vulnerability > 75) return 'chamber_death';
-        if (avg.aggression > 85) return 'cyber_glitch';
-        if (avg.aggression > 75) return 'avant_garde';
-        if (avg.intelligence > 70) return 'baroque';
-        if (avg.dominance > 70) return 'wagnerian';
+        // McKenney-Lacan style recommendations
+        if (avg.trauma > 0.75) return 'chamber_death';
+        if (avg.neuroticism > 0.85) return 'cyber_glitch';
+        if (avg.neuroticism > 0.75) return 'avant_garde';
+        if (avg.openness > 0.7) return 'baroque';
+        if (avg.dominance > 0.7) return 'wagnerian';
 
         return 'orchestral';
     }
@@ -467,7 +561,9 @@ export default function ProcessingWizard({ validatedStructure, onComplete, onCan
     const canProceed = () => {
         switch (currentStep) {
             case 0: return true;
-            case 1: return characters.every(c => c.voiceId);
+            case 1: return characters.every(c =>
+                c.assignmentMode === 'voice' ? !!c.voiceId : !!c.primaryInstrument
+            );
             case 2: return true;
             case 3: return !!selectedPreset;
             case 4: return true;
@@ -519,12 +615,74 @@ export default function ProcessingWizard({ validatedStructure, onComplete, onCan
         });
     };
 
-    const updateCharacterPsychometric = (idx: number, key: keyof CharacterConfig['psychometrics'], value: number) => {
+    // Helper for updating nested psychometric values
+    const updateCharacterPsychometric = (
+        idx: number,
+        category: 'disc' | 'ocean' | 'darkTriad' | 'rsi' | 'base',
+        key: string,
+        value: number
+    ) => {
+        setCharacters(prev => {
+            const updated = [...prev];
+            const psych = { ...updated[idx].psychometrics };
+
+            if (category === 'base') {
+                // Update top-level psychometrics (trauma, entropy)
+                (psych as Record<string, number | object>)[key] = value;
+            } else {
+                // Update nested category (disc, ocean, darkTriad, rsi)
+                ((psych[category] as unknown) as Record<string, number>)[key] = value;
+            }
+
+            updated[idx] = { ...updated[idx], psychometrics: psych as FullPsychometrics };
+            return updated;
+        });
+    };
+
+    const updateCharacterMode = (idx: number, mode: 'voice' | 'instrument') => {
         setCharacters(prev => {
             const updated = [...prev];
             updated[idx] = {
                 ...updated[idx],
-                psychometrics: { ...updated[idx].psychometrics, [key]: value }
+                assignmentMode: mode
+            };
+            return updated;
+        });
+    };
+
+    const updateCharacterInstrumentFamily = (idx: number, family: CharacterConfig['instrumentFamily']) => {
+        setCharacters(prev => {
+            const updated = [...prev];
+            const instruments = INSTRUMENT_FAMILIES[family || 'strings'] || [];
+            updated[idx] = {
+                ...updated[idx],
+                instrumentFamily: family,
+                primaryInstrument: instruments[0] || 'cello'
+            };
+            return updated;
+        });
+    };
+
+    const updateCharacterInstrument = (idx: number, instrument: string) => {
+        setCharacters(prev => {
+            const updated = [...prev];
+            updated[idx] = {
+                ...updated[idx],
+                primaryInstrument: instrument
+            };
+            return updated;
+        });
+    };
+
+    const updateCharacterTimbre = (idx: number, key: 'attack' | 'brightness' | 'vibrato', value: number) => {
+        setCharacters(prev => {
+            const updated = [...prev];
+            updated[idx] = {
+                ...updated[idx],
+                timbreProfile: {
+                    ...(updated[idx].timbreProfile || { attack: 0.5, brightness: 0.5, vibrato: 0.3 }),
+                    [key]: value
+                }
             };
             return updated;
         });
@@ -573,7 +731,7 @@ export default function ProcessingWizard({ validatedStructure, onComplete, onCan
                     <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
                         <div className="sticky top-0 bg-zinc-900/95 backdrop-blur-sm pb-2 z-10 border-b border-white/5 mb-4">
                             <h3 className="text-lg font-bold text-white">Configure Characters</h3>
-                            <p className="text-xs text-gray-400">Assign voices and psychometric baselines.</p>
+                            <p className="text-xs text-gray-400">Assign voices or instruments and psychometric baselines.</p>
                         </div>
                         <div className="space-y-4">
                             {characters.map((char, index) => (
@@ -584,70 +742,258 @@ export default function ProcessingWizard({ validatedStructure, onComplete, onCan
                                             ACTIVE ACTOR
                                         </span>
                                     </div>
+
+                                    {/* Mode Toggle */}
+                                    <div className="flex gap-2 p-1 bg-black/30 rounded-lg">
+                                        <button
+                                            onClick={() => updateCharacterMode(index, 'voice')}
+                                            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-md text-xs font-medium transition ${char.assignmentMode === 'voice'
+                                                ? 'bg-violet-500/20 text-violet-400 border border-violet-500/30'
+                                                : 'text-gray-500 hover:text-gray-300'
+                                                }`}
+                                        >
+                                            <Mic className="w-3.5 h-3.5" />
+                                            Voice (TTS)
+                                        </button>
+                                        <button
+                                            onClick={() => updateCharacterMode(index, 'instrument')}
+                                            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-md text-xs font-medium transition ${char.assignmentMode === 'instrument'
+                                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                                : 'text-gray-500 hover:text-gray-300'
+                                                }`}
+                                        >
+                                            <Piano className="w-3.5 h-3.5" />
+                                            Instrument
+                                        </button>
+                                    </div>
+
                                     <div className="grid grid-cols-2 gap-4">
+                                        {/* Voice or Instrument Assignment */}
                                         <div className="space-y-1.5">
-                                            <label className="text-[10px] text-gray-500 uppercase font-bold">Voice Profile</label>
-                                            <div className="flex gap-2">
-                                                <select
-                                                    value={char.voiceId}
-                                                    onChange={(e) => updateCharacterVoice(index, e.target.value)}
-                                                    className="flex-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-emerald-500/50 transition cursor-pointer"
-                                                >
-                                                    {isLoadingVoices ? (
-                                                        <option>Loading voices...</option>
-                                                    ) : (
-                                                        voices.map(v => {
-                                                            const isRecommended = getRecommendedVoice(char, voices).id === v.id;
-                                                            return (
-                                                                <option key={v.id} value={v.id}>
-                                                                    {v.name} {v.labels.gender ? `(${v.labels.gender})` : ''} {isRecommended ? '★ Recommended' : ''}
-                                                                </option>
-                                                            );
-                                                        })
-                                                    )}
-                                                </select>
-                                                {char.voiceId && voices.find(v => v.id === char.voiceId)?.previewUrl && (
-                                                    <button
-                                                        onClick={() => {
-                                                            const audio = new Audio(voices.find(v => v.id === char.voiceId)?.previewUrl);
-                                                            audio.play();
-                                                        }}
-                                                        className="p-2 bg-white/5 hover:bg-white/10 rounded-lg text-emerald-400 transition"
-                                                        title="Preview Voice"
+                                            <label className="text-[10px] text-gray-500 uppercase font-bold">
+                                                {char.assignmentMode === 'voice' ? 'Voice Profile' : 'Instrument'}
+                                            </label>
+
+                                            {char.assignmentMode === 'voice' ? (
+                                                /* Voice Selection */
+                                                <div className="flex gap-2">
+                                                    <select
+                                                        value={char.voiceId || ''}
+                                                        onChange={(e) => updateCharacterVoice(index, e.target.value)}
+                                                        className="flex-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-violet-500/50 transition cursor-pointer"
                                                     >
-                                                        <Volume2 className="w-4 h-4" />
-                                                    </button>
-                                                )}
-                                            </div>
-                                            {char.voiceId && (
-                                                <div className="flex flex-wrap gap-1 mt-1">
-                                                    {Object.entries(voices.find(v => v.id === char.voiceId)?.labels || {}).map(([k, v]) => (
-                                                        <span key={k} className="text-[9px] px-1.5 py-0.5 bg-white/5 text-gray-500 rounded-full">
-                                                            {v}
-                                                        </span>
-                                                    ))}
+                                                        {isLoadingVoices ? (
+                                                            <option>Loading voices...</option>
+                                                        ) : voices.length === 0 ? (
+                                                            <option>No voices available</option>
+                                                        ) : (
+                                                            voices.map(v => {
+                                                                const isRecommended = getRecommendedVoice(char, voices).id === v.id;
+                                                                return (
+                                                                    <option key={v.id} value={v.id}>
+                                                                        {v.name} {v.labels.gender ? `(${v.labels.gender})` : ''} {isRecommended ? '★' : ''}
+                                                                    </option>
+                                                                );
+                                                            })
+                                                        )}
+                                                    </select>
+                                                    {char.voiceId && voices.find(v => v.id === char.voiceId)?.previewUrl && (
+                                                        <button
+                                                            onClick={() => {
+                                                                const audio = new Audio(voices.find(v => v.id === char.voiceId)?.previewUrl);
+                                                                audio.play();
+                                                            }}
+                                                            className="p-2 bg-white/5 hover:bg-white/10 rounded-lg text-violet-400 transition"
+                                                            title="Preview Voice"
+                                                        >
+                                                            <Volume2 className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                /* Instrument Selection */
+                                                <div className="space-y-2">
+                                                    <select
+                                                        value={char.instrumentFamily || 'strings'}
+                                                        onChange={(e) => updateCharacterInstrumentFamily(index, e.target.value as any)}
+                                                        className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-emerald-500/50 transition cursor-pointer"
+                                                    >
+                                                        {Object.keys(INSTRUMENT_FAMILIES).map(family => (
+                                                            <option key={family} value={family}>
+                                                                {family.charAt(0).toUpperCase() + family.slice(1)}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    <select
+                                                        value={char.primaryInstrument || ''}
+                                                        onChange={(e) => updateCharacterInstrument(index, e.target.value)}
+                                                        className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-emerald-500/50 transition cursor-pointer"
+                                                    >
+                                                        {(INSTRUMENT_FAMILIES[char.instrumentFamily || 'strings'] || []).map(inst => (
+                                                            <option key={inst} value={inst}>
+                                                                {inst.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    {/* Timbre Profile */}
+                                                    {char.timbreProfile && (
+                                                        <div className="grid grid-cols-3 gap-2 mt-2">
+                                                            {(['attack', 'brightness', 'vibrato'] as const).map(key => (
+                                                                <div key={key} className="space-y-1">
+                                                                    <div className="flex justify-between text-[9px]">
+                                                                        <span className="text-gray-400 capitalize">{key}</span>
+                                                                        <span className="text-emerald-400">{(char.timbreProfile?.[key] ?? 0.5).toFixed(1)}</span>
+                                                                    </div>
+                                                                    <input
+                                                                        type="range"
+                                                                        min="0"
+                                                                        max="1"
+                                                                        step="0.1"
+                                                                        value={char.timbreProfile?.[key] ?? 0.5}
+                                                                        onChange={(e) => updateCharacterTimbre(index, key, parseFloat(e.target.value))}
+                                                                        className="w-full h-1 accent-emerald-500 bg-white/10 rounded-full appearance-none"
+                                                                    />
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
                                         </div>
                                         <div className="space-y-3">
-                                            <label className="text-[10px] text-gray-500 uppercase font-bold">Psychometrics</label>
-                                            <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                                                {Object.entries(char.psychometrics).map(([key, val]) => (
-                                                    <div key={key} className="space-y-1">
+                                            <label className="text-[10px] text-gray-500 uppercase font-bold">McKenney-Lacan Psychometrics (17D)</label>
+
+                                            {/* DISC Section */}
+                                            <details className="bg-red-500/5 rounded-lg p-2 border border-red-500/20">
+                                                <summary className="text-[10px] text-red-400 font-bold cursor-pointer hover:text-red-300">DISC Profile (4D)</summary>
+                                                <div className="grid grid-cols-2 gap-x-4 gap-y-2 mt-2">
+                                                    {Object.entries(char.psychometrics.disc).map(([key, val]) => (
+                                                        <div key={key} className="space-y-1">
+                                                            <div className="flex justify-between text-[10px]">
+                                                                <span className="text-gray-400 capitalize">{key}</span>
+                                                                <span className="text-red-400">{(val as number).toFixed(2)}</span>
+                                                            </div>
+                                                            <input
+                                                                type="range"
+                                                                min="0"
+                                                                max="1"
+                                                                step="0.05"
+                                                                value={val as number}
+                                                                onChange={(e) => updateCharacterPsychometric(index, 'disc', key, parseFloat(e.target.value))}
+                                                                className="w-full h-1 accent-red-500 bg-white/10 rounded-full appearance-none"
+                                                            />
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </details>
+
+                                            {/* OCEAN Section */}
+                                            <details className="bg-blue-500/5 rounded-lg p-2 border border-blue-500/20">
+                                                <summary className="text-[10px] text-blue-400 font-bold cursor-pointer hover:text-blue-300">OCEAN / Big Five (5D)</summary>
+                                                <div className="grid grid-cols-2 gap-x-4 gap-y-2 mt-2">
+                                                    {Object.entries(char.psychometrics.ocean).map(([key, val]) => (
+                                                        <div key={key} className="space-y-1">
+                                                            <div className="flex justify-between text-[10px]">
+                                                                <span className="text-gray-400 capitalize">{key}</span>
+                                                                <span className="text-blue-400">{(val as number).toFixed(2)}</span>
+                                                            </div>
+                                                            <input
+                                                                type="range"
+                                                                min="0"
+                                                                max="1"
+                                                                step="0.05"
+                                                                value={val as number}
+                                                                onChange={(e) => updateCharacterPsychometric(index, 'ocean', key, parseFloat(e.target.value))}
+                                                                className="w-full h-1 accent-blue-500 bg-white/10 rounded-full appearance-none"
+                                                            />
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </details>
+
+                                            {/* Dark Triad Section */}
+                                            <details className="bg-purple-500/5 rounded-lg p-2 border border-purple-500/20">
+                                                <summary className="text-[10px] text-purple-400 font-bold cursor-pointer hover:text-purple-300">Dark Triad (3D)</summary>
+                                                <div className="grid grid-cols-3 gap-x-4 gap-y-2 mt-2">
+                                                    {Object.entries(char.psychometrics.darkTriad).map(([key, val]) => (
+                                                        <div key={key} className="space-y-1">
+                                                            <div className="flex justify-between text-[10px]">
+                                                                <span className="text-gray-400 capitalize">{key.replace(/([A-Z])/g, ' $1').trim()}</span>
+                                                                <span className="text-purple-400">{(val as number).toFixed(2)}</span>
+                                                            </div>
+                                                            <input
+                                                                type="range"
+                                                                min="0"
+                                                                max="1"
+                                                                step="0.05"
+                                                                value={val as number}
+                                                                onChange={(e) => updateCharacterPsychometric(index, 'darkTriad', key, parseFloat(e.target.value))}
+                                                                className="w-full h-1 accent-purple-500 bg-white/10 rounded-full appearance-none"
+                                                            />
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </details>
+
+                                            {/* RSI Section */}
+                                            <details className="bg-amber-500/5 rounded-lg p-2 border border-amber-500/20">
+                                                <summary className="text-[10px] text-amber-400 font-bold cursor-pointer hover:text-amber-300">Lacanian RSI (3D)</summary>
+                                                <div className="grid grid-cols-3 gap-x-4 gap-y-2 mt-2">
+                                                    {Object.entries(char.psychometrics.rsi).map(([key, val]) => (
+                                                        <div key={key} className="space-y-1">
+                                                            <div className="flex justify-between text-[10px]">
+                                                                <span className="text-gray-400 capitalize">{key}</span>
+                                                                <span className="text-amber-400">{(val as number).toFixed(2)}</span>
+                                                            </div>
+                                                            <input
+                                                                type="range"
+                                                                min="0"
+                                                                max="1"
+                                                                step="0.05"
+                                                                value={val as number}
+                                                                onChange={(e) => updateCharacterPsychometric(index, 'rsi', key, parseFloat(e.target.value))}
+                                                                className="w-full h-1 accent-amber-500 bg-white/10 rounded-full appearance-none"
+                                                            />
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </details>
+
+                                            {/* Trauma & Entropy */}
+                                            <div className="bg-emerald-500/5 rounded-lg p-2 border border-emerald-500/20">
+                                                <div className="text-[10px] text-emerald-400 font-bold mb-2">Dynamic Parameters</div>
+                                                <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+                                                    <div className="space-y-1">
                                                         <div className="flex justify-between text-[10px]">
-                                                            <span className="text-gray-400 capitalize">{key}</span>
-                                                            <span className="text-emerald-400">{val}</span>
+                                                            <span className="text-gray-400">Trauma (τ)</span>
+                                                            <span className="text-emerald-400">{char.psychometrics.trauma.toFixed(2)}</span>
                                                         </div>
                                                         <input
                                                             type="range"
                                                             min="0"
-                                                            max="100"
-                                                            value={val}
-                                                            onChange={(e) => updateCharacterPsychometric(index, key as any, parseInt(e.target.value))}
+                                                            max="1"
+                                                            step="0.05"
+                                                            value={char.psychometrics.trauma}
+                                                            onChange={(e) => updateCharacterPsychometric(index, 'base', 'trauma', parseFloat(e.target.value))}
                                                             className="w-full h-1 accent-emerald-500 bg-white/10 rounded-full appearance-none"
                                                         />
                                                     </div>
-                                                ))}
+                                                    <div className="space-y-1">
+                                                        <div className="flex justify-between text-[10px]">
+                                                            <span className="text-gray-400">Entropy (H)</span>
+                                                            <span className="text-emerald-400">{char.psychometrics.entropy.toFixed(2)}</span>
+                                                        </div>
+                                                        <input
+                                                            type="range"
+                                                            min="0"
+                                                            max="1"
+                                                            step="0.05"
+                                                            value={char.psychometrics.entropy}
+                                                            onChange={(e) => updateCharacterPsychometric(index, 'base', 'entropy', parseFloat(e.target.value))}
+                                                            className="w-full h-1 accent-emerald-500 bg-white/10 rounded-full appearance-none"
+                                                        />
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -820,7 +1166,7 @@ export default function ProcessingWizard({ validatedStructure, onComplete, onCan
                                     <button onClick={() => setCurrentStep(3)} className="text-[9px] text-emerald-400 border border-emerald-400/30 px-1.5 py-0.5 rounded hover:bg-emerald-400/10 transition uppercase font-bold">Edit</button>
                                 </div>
                                 <div className="text-sm text-white font-bold">{selectedPresetData?.name}</div>
-                                <div className="text-[10px] text-gray-500">{selectedPresetData?.emotionalRange} range</div>
+                                <div className="text-[10px] text-gray-500">{selectedPresetData?.orchestrationMode || 'Orchestral'} mode</div>
                             </div>
                             <div className="p-4 bg-white/5 rounded-xl border border-white/10">
                                 <div className="flex justify-between items-start mb-2">

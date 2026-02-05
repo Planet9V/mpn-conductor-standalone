@@ -140,6 +140,90 @@ export default function DatabaseSchemaPage() {
                         </table>
                     </div>
                 </div>
+
+                {/* Wizard Configurations Table */}
+                <div className="mb-6">
+                    <h3 className="text-xl font-medium mb-2">wizard_configurations</h3>
+                    <p className="text-gray-600 mb-2">Musical wizard setup configurations and user selections.</p>
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full bg-white border border-gray-200 rounded-lg">
+                            <thead className="bg-gray-100">
+                                <tr>
+                                    <th className="px-4 py-2 text-left">Column</th>
+                                    <th className="px-4 py-2 text-left">Type</th>
+                                    <th className="px-4 py-2 text-left">Constraints</th>
+                                    <th className="px-4 py-2 text-left">Description</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y">
+                                <tr><td className="px-4 py-2 font-mono">id</td><td className="px-4 py-2">UUID</td><td className="px-4 py-2">PRIMARY KEY</td><td className="px-4 py-2">Unique identifier</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">profile_id</td><td className="px-4 py-2">UUID</td><td className="px-4 py-2">FOREIGN KEY</td><td className="px-4 py-2">References profiles.id</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">name</td><td className="px-4 py-2">VARCHAR(255)</td><td className="px-4 py-2">NOT NULL</td><td className="px-4 py-2">Configuration name</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">musical_style_id</td><td className="px-4 py-2">UUID</td><td className="px-4 py-2">FOREIGN KEY</td><td className="px-4 py-2">References musical_styles.id</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">musical_params</td><td className="px-4 py-2">JSONB</td><td className="px-4 py-2">NOT NULL</td><td className="px-4 py-2">Tempo, key, instruments, orchestration</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">instrument_assignments</td><td className="px-4 py-2">JSONB</td><td className="px-4 py-2">NOT NULL</td><td className="px-4 py-2">Instrument selections and voices</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">step_progress</td><td className="px-4 py-2">INTEGER</td><td className="px-4 py-2">DEFAULT 0</td><td className="px-4 py-2">Wizard step completed (0-5)</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">is_completed</td><td className="px-4 py-2">BOOLEAN</td><td className="px-4 py-2">DEFAULT FALSE</td><td className="px-4 py-2">Wizard setup finished</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">created_at</td><td className="px-4 py-2">TIMESTAMP</td><td className="px-4 py-2">DEFAULT NOW()</td><td className="px-4 py-2">Creation time</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">updated_at</td><td className="px-4 py-2">TIMESTAMP</td><td className="px-4 py-2">DEFAULT NOW()</td><td className="px-4 py-2">Last update time</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {/* Musical Styles Table */}
+                <div className="mb-6">
+                    <h3 className="text-xl font-medium mb-2">musical_styles</h3>
+                    <p className="text-gray-600 mb-2">Predefined musical style presets for wizard selection.</p>
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full bg-white border border-gray-200 rounded-lg">
+                            <thead className="bg-gray-100">
+                                <tr>
+                                    <th className="px-4 py-2 text-left">Column</th>
+                                    <th className="px-4 py-2 text-left">Type</th>
+                                    <th className="px-4 py-2 text-left">Constraints</th>
+                                    <th className="px-4 py-2 text-left">Description</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y">
+                                <tr><td className="px-4 py-2 font-mono">id</td><td className="px-4 py-2">UUID</td><td className="px-4 py-2">PRIMARY KEY</td><td className="px-4 py-2">Unique identifier</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">name</td><td className="px-4 py-2">VARCHAR(100)</td><td className="px-4 py-2">UNIQUE, NOT NULL</td><td className="px-4 py-2">Style name (Classical, Jazz, etc)</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">description</td><td className="px-4 py-2">TEXT</td><td className="px-4 py-2">NULLABLE</td><td className="px-4 py-2">Style description</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">default_tempo</td><td className="px-4 py-2">INTEGER</td><td className="px-4 py-2">NOT NULL</td><td className="px-4 py-2">Default BPM</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">default_key</td><td className="px-4 py-2">VARCHAR(10)</td><td className="px-4 py-2">NOT NULL</td><td className="px-4 py-2">Default key signature</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">default_instruments</td><td className="px-4 py-2">JSONB</td><td className="px-4 py-2">NOT NULL</td><td className="px-4 py-2">Recommended instrument list</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">metadata</td><td className="px-4 py-2">JSONB</td><td className="px-4 py-2">DEFAULT '{}'</td><td className="px-4 py-2">Extended style attributes</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {/* Instrument Profiles Table */}
+                <div className="mb-6">
+                    <h3 className="text-xl font-medium mb-2">instrument_profiles</h3>
+                    <p className="text-gray-600 mb-2">Instrument definitions and voice configurations.</p>
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full bg-white border border-gray-200 rounded-lg">
+                            <thead className="bg-gray-100">
+                                <tr>
+                                    <th className="px-4 py-2 text-left">Column</th>
+                                    <th className="px-4 py-2 text-left">Type</th>
+                                    <th className="px-4 py-2 text-left">Constraints</th>
+                                    <th className="px-4 py-2 text-left">Description</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y">
+                                <tr><td className="px-4 py-2 font-mono">id</td><td className="px-4 py-2">UUID</td><td className="px-4 py-2">PRIMARY KEY</td><td className="px-4 py-2">Unique identifier</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">name</td><td className="px-4 py-2">VARCHAR(100)</td><td className="px-4 py-2">NOT NULL</td><td className="px-4 py-2">Instrument name</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">category</td><td className="px-4 py-2">VARCHAR(50)</td><td className="px-4 py-2">NOT NULL</td><td className="px-4 py-2">Strings, Brass, Woodwind, Percussion, etc</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">midi_program</td><td className="px-4 py-2">INTEGER</td><td className="px-4 py-2">NOT NULL</td><td className="px-4 py-2">MIDI program number (0-127)</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">voice_range</td><td className="px-4 py-2">JSONB</td><td className="px-4 py-2">NOT NULL</td><td className="px-4 py-2">Min/max MIDI note numbers</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">is_recommended</td><td className="px-4 py-2">BOOLEAN</td><td className="px-4 py-2">DEFAULT FALSE</td><td className="px-4 py-2">Commonly recommended instrument</td></tr>
+                                <tr><td className="px-4 py-2 font-mono">metadata</td><td className="px-4 py-2">JSONB</td><td className="px-4 py-2">DEFAULT '{}'</td><td className="px-4 py-2">Timbre, characteristics, tags</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </section>
 
             {/* Relationships */}
@@ -150,6 +234,9 @@ export default function DatabaseSchemaPage() {
                     <li><strong>profiles → scores:</strong> One-to-Many (profile can generate many scores)</li>
                     <li><strong>profiles → leitmotifs:</strong> One-to-Many (profile can have character themes)</li>
                     <li><strong>scores → exports:</strong> One-to-Many (score can be exported multiple times)</li>
+                    <li><strong>profiles → wizard_configurations:</strong> One-to-Many (profile can have multiple wizard setups)</li>
+                    <li><strong>musical_styles → wizard_configurations:</strong> One-to-Many (style can be used in many wizards)</li>
+                    <li><strong>instrument_profiles (referenced):</strong> One-to-Many (instruments used in wizard configurations)</li>
                 </ul>
             </section>
 
@@ -162,21 +249,32 @@ export default function DatabaseSchemaPage() {
 CREATE UNIQUE INDEX users_pkey ON users(id);
 CREATE UNIQUE INDEX profiles_pkey ON profiles(id);
 CREATE UNIQUE INDEX scores_pkey ON scores(id);
+CREATE UNIQUE INDEX wizard_configurations_pkey ON wizard_configurations(id);
+CREATE UNIQUE INDEX musical_styles_pkey ON musical_styles(id);
+CREATE UNIQUE INDEX instrument_profiles_pkey ON instrument_profiles(id);
 
 -- Foreign key indexes (performance)
 CREATE INDEX profiles_user_id_idx ON profiles(user_id);
 CREATE INDEX scores_profile_id_idx ON scores(profile_id);
+CREATE INDEX wizard_configurations_profile_id_idx ON wizard_configurations(profile_id);
+CREATE INDEX wizard_configurations_musical_style_id_idx ON wizard_configurations(musical_style_id);
 
 -- JSONB GIN indexes (metadata queries)
 CREATE INDEX profiles_metadata_gin ON profiles USING GIN(metadata);
 CREATE INDEX scores_metadata_gin ON scores USING GIN(metadata);
+CREATE INDEX wizard_configurations_musical_params_gin ON wizard_configurations USING GIN(musical_params);
+CREATE INDEX wizard_configurations_instrument_assignments_gin ON wizard_configurations USING GIN(instrument_assignments);
+CREATE INDEX musical_styles_default_instruments_gin ON musical_styles USING GIN(default_instruments);
+CREATE INDEX instrument_profiles_voice_range_gin ON instrument_profiles USING GIN(voice_range);
 
 -- Vector similarity index (pgvector)
-CREATE INDEX scores_embedding_idx ON scores 
+CREATE INDEX scores_embedding_idx ON scores
   USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
 
 -- Composite indexes (common queries)
-CREATE INDEX profiles_trauma_entropy_idx ON profiles(trauma, entropy);`}
+CREATE INDEX profiles_trauma_entropy_idx ON profiles(trauma, entropy);
+CREATE INDEX wizard_configurations_profile_status_idx ON wizard_configurations(profile_id, is_completed, step_progress);
+CREATE INDEX wizard_configurations_updated_at_idx ON wizard_configurations(updated_at DESC);`}
                     </pre>
                 </div>
             </section>
@@ -199,6 +297,7 @@ CREATE INDEX profiles_trauma_entropy_idx ON profiles(trauma, entropy);`}
                             <tr><td className="px-4 py-2 font-mono">003</td><td className="px-4 py-2">2026-01-10</td><td className="px-4 py-2">Add pgvector extension and embeddings</td></tr>
                             <tr><td className="px-4 py-2 font-mono">004</td><td className="px-4 py-2">2026-01-15</td><td className="px-4 py-2">Add leitmotifs and exports tables</td></tr>
                             <tr><td className="px-4 py-2 font-mono">005</td><td className="px-4 py-2">2026-01-20</td><td className="px-4 py-2">Add GIN indexes for JSONB</td></tr>
+                            <tr><td className="px-4 py-2 font-mono">006</td><td className="px-4 py-2">2026-02-04</td><td className="px-4 py-2">Add wizard system tables (wizard_configurations, musical_styles, instrument_profiles)</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -228,7 +327,7 @@ CREATE INDEX profiles_trauma_entropy_idx ON profiles(trauma, entropy);`}
 
             {/* Footer */}
             <div className="border-t pt-6 text-gray-500 text-sm">
-                <p>Last Updated: 2026-01-22</p>
+                <p>Last Updated: 2026-02-04</p>
             </div>
         </div>
     );

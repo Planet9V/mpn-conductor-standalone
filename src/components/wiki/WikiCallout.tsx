@@ -3,7 +3,7 @@
 import { AlertTriangle, Book, CheckCircle, Info, Lightbulb, Calculator, Quote } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-type CalloutType = 'note' | 'tip' | 'warning' | 'critical' | 'math' | 'citation';
+type CalloutType = 'note' | 'info' | 'tip' | 'success' | 'warning' | 'critical' | 'math' | 'citation';
 
 interface WikiCalloutProps {
     type?: CalloutType;
@@ -19,8 +19,20 @@ const VARIANTS = {
         iconColor: 'text-blue-400',
         titleColor: 'text-blue-300'
     },
+    info: {
+        icon: Info,
+        style: 'border-blue-500/20 bg-blue-500/5',
+        iconColor: 'text-blue-400',
+        titleColor: 'text-blue-300'
+    },
     tip: {
         icon: Lightbulb,
+        style: 'border-emerald-500/20 bg-emerald-500/5',
+        iconColor: 'text-emerald-400',
+        titleColor: 'text-emerald-300'
+    },
+    success: {
+        icon: CheckCircle,
         style: 'border-emerald-500/20 bg-emerald-500/5',
         iconColor: 'text-emerald-400',
         titleColor: 'text-emerald-300'

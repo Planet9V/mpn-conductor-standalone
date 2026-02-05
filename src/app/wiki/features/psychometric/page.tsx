@@ -233,10 +233,92 @@ def dominant_rsi(rsi_vector):
                 </div>
             </section>
 
+            {/* Wizard Psychometric Mapping */}
+            <section className="mb-12 bg-teal-50 border border-teal-200 rounded-lg p-6">
+                <h2 className="text-2xl font-semibold mb-4 text-teal-900">Wizard Psychometric Mapping</h2>
+                <p className="text-gray-700 mb-4">
+                    The Music Conductor Wizard maps psychometric profiles to instrument families and orchestration modes
+                    using the DISC personality framework and RSI (Real/Symbolic/Imaginary) Lacanian registers.
+                    This creates personalized instrument recommendations based on the user's psychological profile.
+                </p>
+
+                <div className="bg-white p-4 rounded-lg border border-teal-100 mb-4">
+                    <h3 className="font-semibold mb-3 text-teal-800">DISC → Instrument Family Recommendation Algorithm</h3>
+                    <p className="text-sm text-gray-700 mb-3">
+                        The wizard's instrument assignment uses DISC scores to recommend primary and secondary instrument families:
+                    </p>
+                    <div className="space-y-2 text-sm">
+                        <p><strong>Dominance (D) High:</strong> Recommends Brass + Percussion (ff dynamics, staccato)</p>
+                        <p><strong>Influence (I) High:</strong> Recommends Woodwinds + Harp (lyrical, ornamentation)</p>
+                        <p><strong>Steadiness (S) High:</strong> Recommends Strings (sustained, legato, consonant)</p>
+                        <p><strong>Compliance (C) High:</strong> Recommends Piano + Choir (structured patterns, counterpoint)</p>
+                        <p><strong>Blended Profile:</strong> Recommends Full Orchestra for balanced expression</p>
+                    </div>
+                </div>
+
+                <div className="bg-white p-4 rounded-lg border border-teal-100 mb-4">
+                    <h3 className="font-semibold mb-3 text-teal-800">RSI Register → Modal Selection</h3>
+                    <p className="text-sm text-gray-700 mb-3">
+                        RSI dominance influences the modal character of recommended instruments:
+                    </p>
+                    <div className="space-y-2 text-sm">
+                        <p><strong>Real Dominant:</strong> Phrygian mode (primal, raw b2 characteristic)</p>
+                        <p><strong>Symbolic Dominant:</strong> Ionian mode (structured, conventional)</p>
+                        <p><strong>Imaginary Dominant:</strong> Lydian mode (dreamlike, #4 aspirational)</p>
+                    </div>
+                </div>
+
+                <div className="bg-white p-4 rounded-lg border border-teal-100 mb-4">
+                    <h3 className="font-semibold mb-3 text-teal-800">Trauma + Entropy → Dynamic Configuration</h3>
+                    <p className="text-sm text-gray-700 mb-3">
+                        Psychometric dimensions control the dynamic and rhythmic intensity:
+                    </p>
+                    <div className="space-y-2 text-sm">
+                        <p><strong>Low Trauma (τ &lt; 0.3):</strong> Soft dynamics (pp-mp), consonant harmonies</p>
+                        <p><strong>High Trauma (τ &gt; 0.7):</strong> Loud dynamics (ff-fff), dissonant tensions</p>
+                        <p><strong>Low Entropy (H &lt; 0.3):</strong> Simple, predictable rhythms</p>
+                        <p><strong>High Entropy (H &gt; 0.7):</strong> Complex polyrhythms, metric modulation</p>
+                    </div>
+                </div>
+
+                <div className="bg-white p-4 rounded-lg border border-teal-100 mb-4">
+                    <h3 className="font-semibold mb-3 text-teal-800">Wizard Psychometric Input Flow</h3>
+                    <div className="bg-gray-50 p-3 rounded border border-gray-200 text-sm font-mono">
+                        <p>1. User answers DISC assessment in wizard</p>
+                        <p>2. System calculates 57D psychometric vector</p>
+                        <p>3. Wizard extracts DISC, RSI, Trauma, Entropy</p>
+                        <p>4. Algorithm recommends instrument families</p>
+                        <p>5. User accepts/modifies recommendations</p>
+                        <p>6. Recommendations feed into score generation</p>
+                    </div>
+                </div>
+
+                <p className="text-gray-700 text-sm">
+                    This creates a seamless bridge between psychological assessment and musical expression. Users don't need
+                    to understand psychometric theory—the wizard translates their DISC profile into musicologically sound
+                    instrument and orchestration recommendations.
+                </p>
+
+                <div className="mt-4 p-3 bg-teal-100 rounded-lg">
+                    <p className="text-sm text-teal-900">
+                        <strong>Wizard Link:</strong> Start the assessment at
+                        <Link href="/wizard/instrument-assignment" className="text-teal-700 hover:underline ml-1">
+                            /wizard/instrument-assignment
+                        </Link>
+                        to see psychometric mapping in action.
+                    </p>
+                </div>
+            </section>
+
             {/* Related Links */}
             <section className="mb-12">
                 <h2 className="text-2xl font-semibold mb-4">Related Documentation</h2>
                 <ul className="space-y-2">
+                    <li>
+                        <Link href="/wizard/instrument-assignment" className="text-blue-600 hover:underline">
+                            Wizard Instrument Assignment (DISC Assessment) →
+                        </Link>
+                    </li>
                     <li>
                         <Link href="/wiki/ai/psychoscore/dimensions" className="text-blue-600 hover:underline">
                             57D Vector Technical Details →
@@ -250,6 +332,16 @@ def dominant_rsi(rsi_vector):
                     <li>
                         <Link href="/wiki/features/orchestration" className="text-blue-600 hover:underline">
                             Orchestration Modes →
+                        </Link>
+                    </li>
+                    <li>
+                        <Link href="/wiki/theory/calculus-of-subject" className="text-pink-600 hover:underline">
+                            McKenney Calculus of the Subject (Theoretical Foundations) →
+                        </Link>
+                    </li>
+                    <li>
+                        <Link href="/wiki/theory/cybernetic-big-five" className="text-purple-600 hover:underline">
+                            Cybernetic Big Five Theory →
                         </Link>
                     </li>
                 </ul>

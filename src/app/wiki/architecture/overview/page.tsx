@@ -139,6 +139,88 @@ export default function ArchitectureOverviewPage() {
                 </div>
             </section>
 
+            {/* Wizard System Architecture */}
+            <section className="mb-12">
+                <h2 className="text-2xl font-semibold mb-4">Wizard System Architecture</h2>
+
+                <div className="bg-gray-900 p-4 rounded-lg overflow-x-auto mb-6">
+                    <pre className="text-green-400 text-sm">
+                        {`┌─────────────────────────────────────────────────────────────────────────────┐
+│                      WIZARD SYSTEM DATA FLOW                                │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  User Input       Wizard Steps           State Mgmt        Audio Engine     │
+│  ──────────      ─────────────          ───────────       ────────────      │
+│      │                                                                       │
+│      ▼                                                                       │
+│  ┌─────────┐                                                                │
+│  │ Welcome │──────┐                                                         │
+│  │  Step   │      │                                                         │
+│  └─────────┘      ▼                                                         │
+│               ┌─────────────┐      ┌──────────────┐                         │
+│               │ Genre/Style │─────▶│   Zustand    │                         │
+│               │  Selector   │      │ + Zundo      │                         │
+│               └─────────────┘      │ (Time Travel)│                         │
+│                     │              └──────┬───────┘                         │
+│                     ▼                     │                                 │
+│               ┌─────────────┐            │                                  │
+│               │  Timbre &   │────────────┤                                  │
+│               │ Instrument  │            │                                  │
+│               └─────────────┘            ▼                                  │
+│                     │              ┌──────────────┐      ┌──────────────┐   │
+│                     ▼              │ Orchestrator │─────▶│   Tone.js    │   │
+│               ┌─────────────┐     │   (Score)    │      │  Playback    │   │
+│               │   Tempo &   │     └──────────────┘      └──────────────┘   │
+│               │  Duration   │                                               │
+│               └─────────────┘                                               │
+│                     │                                                       │
+│                     ▼                                                       │
+│               ┌─────────────┐                                               │
+│               │Customization│                                               │
+│               │  Options    │                                               │
+│               └─────────────┘                                               │
+│                     │                                                       │
+│                     ▼                                                       │
+│               ┌─────────────┐                                               │
+│               │   Review &  │                                               │
+│               │   Generate  │                                               │
+│               └─────────────┘                                               │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘`}
+                    </pre>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-200">
+                        <h3 className="font-semibold text-indigo-800 mb-2">🎨 Component Architecture</h3>
+                        <ul className="text-sm text-indigo-700 space-y-1">
+                            <li>WizardContainer (Main orchestrator)</li>
+                            <li>14 Step Components</li>
+                            <li>Zustand + Zundo (State + History)</li>
+                            <li>Real-time Preview System</li>
+                        </ul>
+                    </div>
+
+                    <div className="bg-violet-50 p-4 rounded-lg border border-violet-200">
+                        <h3 className="font-semibold text-violet-800 mb-2">🔄 State Management</h3>
+                        <ul className="text-sm text-violet-700 space-y-1">
+                            <li>Temporal state (undo/redo)</li>
+                            <li>Step validation & navigation</li>
+                            <li>Live audio preview</li>
+                            <li>Persistent user preferences</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div className="mt-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                    <p className="text-sm text-blue-700">
+                        <strong>Integration:</strong> The wizard system feeds directly into the existing orchestrator pipeline,
+                        generating psychometric profiles and musical parameters that are then processed by ScoreOrchestrator →
+                        GeniusComposer → MPNSynthesizer → Tone.js for real-time audio playback.
+                    </p>
+                </div>
+            </section>
+
             {/* Data Flow Overview */}
             <section className="mb-12">
                 <h2 className="text-2xl font-semibold mb-4">Data Flow Overview</h2>
@@ -148,7 +230,7 @@ export default function ArchitectureOverviewPage() {
                         <li className="flex items-start gap-3">
                             <span className="flex-shrink-0 w-6 h-6 bg-blue-500 text-white rounded-full flex items-center justify-center text-sm font-bold">1</span>
                             <div>
-                                <strong>Input:</strong> User provides psychometric profile (DISC, OCEAN, RSI, Trauma, Entropy)
+                                <strong>Input:</strong> User provides psychometric profile via Wizard (DISC, OCEAN, RSI, Trauma, Entropy) or direct entry
                             </div>
                         </li>
                         <li className="flex items-start gap-3">
@@ -227,12 +309,22 @@ export default function ArchitectureOverviewPage() {
                             PSYCHOSCORE Documentation →
                         </Link>
                     </li>
+                    <li>
+                        <Link href="/wiki/features/wizard" className="text-blue-600 hover:underline">
+                            Wizard System Overview →
+                        </Link>
+                    </li>
+                    <li>
+                        <Link href="/wiki/features/wizard/playback-controls" className="text-blue-600 hover:underline">
+                            Wizard Playback Controls →
+                        </Link>
+                    </li>
                 </ul>
             </section>
 
             {/* Footer */}
             <div className="border-t pt-6 text-gray-500 text-sm">
-                <p>Last Updated: 2026-01-22</p>
+                <p>Last Updated: 2026-02-04</p>
             </div>
         </div>
     );

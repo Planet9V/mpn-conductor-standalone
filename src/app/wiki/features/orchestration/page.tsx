@@ -252,10 +252,62 @@ def get_mode_from_psychometrics(rsi, trauma, entropy):
                 </div>
             </section>
 
+            {/* Wizard Orchestration Mode */}
+            <section className="mb-12 bg-blue-50 border border-blue-200 rounded-lg p-6">
+                <h2 className="text-2xl font-semibold mb-4 text-blue-900">Wizard Orchestration Mode</h2>
+                <p className="text-gray-700 mb-4">
+                    The Music Conductor Wizard integrates orchestration modes directly into the genre selection workflow.
+                    Users select a genre style preset, which automatically maps to an orchestration mode and style parameters.
+                </p>
+
+                <div className="bg-white p-4 rounded-lg border border-blue-100 mb-4">
+                    <h3 className="font-semibold mb-3 text-blue-800">Wizard-Driven Orchestration Mapping</h3>
+                    <div className="space-y-2 text-sm">
+                        <p><strong>Genre Selection (Wizard):</strong> User selects genre from style presets</p>
+                        <p><strong>↓ Orchestration Mode Set:</strong> Genre automatically maps to 15 orchestration modes</p>
+                        <p><strong>↓ Instrument Assignment:</strong> Mode determines primary instrument families</p>
+                        <p><strong>↓ Playback Execution:</strong> Mode applies during score synthesis and playback</p>
+                    </div>
+                </div>
+
+                <div className="bg-white p-4 rounded-lg border border-blue-100 mb-4">
+                    <h3 className="font-semibold mb-3 text-blue-800">Wizard Preset to Mode Mapping</h3>
+                    <div className="space-y-2 text-sm">
+                        <p>🎬 <strong>Film Score</strong> → FULL_ORCHESTRA (John Williams / Hans Zimmer techniques)</p>
+                        <p>🎻 <strong>Classical</strong> → CHAMBER or ROMANTIC (period-appropriate ensemble)</p>
+                        <p>🎹 <strong>Contemporary</strong> → ELECTRONIC or MINIMALIST (extended techniques)</p>
+                        <p>🎮 <strong>Game Audio</strong> → BATTLE or ACTION (adaptive loopable sections)</p>
+                        <p>🎭 <strong>Theatrical</strong> → HEROIC or ROMANTIC (character themes)</p>
+                        <p>🌌 <strong>Ambient</strong> → AMBIENT or ETHEREAL (slow evolution, drones)</p>
+                    </div>
+                </div>
+
+                <p className="text-gray-700 text-sm">
+                    When users step through the wizard's genre selection screen, they implicitly select an orchestration mode.
+                    This eliminates the need for separate orchestration configuration, making the wizard experience streamlined
+                    while maintaining the full power of 15 orchestration modes.
+                </p>
+
+                <div className="mt-4 p-3 bg-blue-100 rounded-lg">
+                    <p className="text-sm text-blue-900">
+                        <strong>Wizard Link:</strong> Navigate to
+                        <Link href="/wizard/genre-selection" className="text-blue-700 hover:underline ml-1">
+                            /wizard/genre-selection
+                        </Link>
+                        to see how orchestration modes are selected.
+                    </p>
+                </div>
+            </section>
+
             {/* Related Links */}
             <section className="mb-12">
                 <h2 className="text-2xl font-semibold mb-4">Related Documentation</h2>
                 <ul className="space-y-2">
+                    <li>
+                        <Link href="/wizard/genre-selection" className="text-blue-600 hover:underline">
+                            Wizard Genre Selection →
+                        </Link>
+                    </li>
                     <li>
                         <Link href="/wiki/features/psychometric" className="text-blue-600 hover:underline">
                             Psychometric Calculus →
