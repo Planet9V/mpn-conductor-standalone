@@ -188,17 +188,18 @@ const DISC_TO_INSTRUMENT: Record<string, { family: string; instruments: string[]
     high_c: { family: 'keyboard', instruments: ['piano', 'clarinet', 'strings'] }
 };
 
-// Default fallback voices if API fails (with official ElevenLabs preview URLs)
+// Default fallback voices if API fails (preview URLs intentionally null - not available without API)
 const FALLBACK_VOICES: ElevenLabsVoice[] = [
-    { id: '21m00Tcm4TlvDq8ikWAM', name: 'Rachel', category: 'premade', labels: { gender: 'female', age: 'young', accent: 'american', description: 'warm' }, previewUrl: 'https://storage.googleapis.com/eleven-public-prod/premade/voices/21m00Tcm4TlvDq8ikWAM/d9ff0f87-f5dd-4036-b3b2-2c6e9d5b9523.mp3' },
-    { id: 'AZnzlk1XvdvUeBnXmlld', name: 'Dolores', category: 'premade', labels: { gender: 'female', age: 'young', accent: 'american', description: 'strong' }, previewUrl: 'https://storage.googleapis.com/eleven-public-prod/premade/voices/AZnzlk1XvdvUeBnXmlld/e9d2a2cd-4c06-4f93-b95e-9a6e64f6eb1c.mp3' },
-    { id: 'EXAVITQu4vr4xnSDxMaL', name: 'Bella', category: 'premade', labels: { gender: 'female', age: 'young', accent: 'american', description: 'soft' }, previewUrl: 'https://storage.googleapis.com/eleven-public-prod/premade/voices/EXAVITQu4vr4xnSDxMaL/04b30c3e-9f8a-4c5e-8f5a-f1d2a8b1c3e4.mp3' },
-    { id: 'ErXwobaYiN019PkySvjV', name: 'Antoni', category: 'premade', labels: { gender: 'male', age: 'young', accent: 'american', description: 'deep' }, previewUrl: 'https://storage.googleapis.com/eleven-public-prod/premade/voices/ErXwobaYiN019PkySvjV/4c7c0b3e-4a1d-4f8e-9c5a-1b2c3d4e5f6a.mp3' },
-    { id: 'TxGEqnHWrfWFTfGW9XjX', name: 'Josh', category: 'premade', labels: { gender: 'male', age: 'young', accent: 'american', description: 'dynamic' }, previewUrl: 'https://storage.googleapis.com/eleven-public-prod/premade/voices/TxGEqnHWrfWFTfGW9XjX/e9d2a2cd-4c06-4f93-a95e-9a6e64f6eb1c.mp3' },
-    { id: 'VR6AewLTigWG4xSOukaG', name: 'Arnold', category: 'premade', labels: { gender: 'male', age: 'middle aged', accent: 'american', description: 'authoritative' }, previewUrl: 'https://storage.googleapis.com/eleven-public-prod/premade/voices/VR6AewLTigWG4xSOukaG/3b4c5d6e-7f8a-9b0c-1d2e-3f4a5b6c7d8e.mp3' },
-    { id: 'pNInz6obpgDQGcFmaJgB', name: 'Adam', category: 'premade', labels: { gender: 'male', age: 'middle aged', accent: 'american', description: 'narrator' }, previewUrl: 'https://storage.googleapis.com/eleven-public-prod/premade/voices/pNInz6obpgDQGcFmaJgB/4a5b6c7d-8e9f-0a1b-2c3d-4e5f6a7b8c9d.mp3' },
-    { id: 'yoZ06aMxZJJ28mfd3POQ', name: 'Sam', category: 'premade', labels: { gender: 'male', age: 'young', accent: 'american', description: 'young' }, previewUrl: 'https://storage.googleapis.com/eleven-public-prod/premade/voices/yoZ06aMxZJJ28mfd3POQ/5b6c7d8e-9f0a-1b2c-3d4e-5f6a7b8c9d0e.mp3' },
+    { id: 'rachel', name: 'Rachel', category: 'premade', labels: { gender: 'female', age: 'young', accent: 'american', description: 'warm' }, previewUrl: undefined },
+    { id: 'dolores', name: 'Dolores', category: 'premade', labels: { gender: 'female', age: 'young', accent: 'american', description: 'strong' }, previewUrl: undefined },
+    { id: 'bella', name: 'Bella', category: 'premade', labels: { gender: 'female', age: 'young', accent: 'american', description: 'soft' }, previewUrl: undefined },
+    { id: 'antoni', name: 'Antoni', category: 'premade', labels: { gender: 'male', age: 'young', accent: 'american', description: 'deep' }, previewUrl: undefined },
+    { id: 'josh', name: 'Josh', category: 'premade', labels: { gender: 'male', age: 'young', accent: 'american', description: 'dynamic' }, previewUrl: undefined },
+    { id: 'arnold', name: 'Arnold', category: 'premade', labels: { gender: 'male', age: 'middle aged', accent: 'american', description: 'authoritative' }, previewUrl: undefined },
+    { id: 'adam', name: 'Adam', category: 'premade', labels: { gender: 'male', age: 'middle aged', accent: 'american', description: 'narrator' }, previewUrl: undefined },
+    { id: 'sam', name: 'Sam', category: 'premade', labels: { gender: 'male', age: 'young', accent: 'american', description: 'young' }, previewUrl: undefined },
 ];
+
 
 // Default fallback styles if API fails
 const FALLBACK_STYLES: StylePreset[] = [
@@ -800,8 +801,18 @@ export default function ProcessingWizard({ validatedStructure, onComplete, onCan
                                                     {char.voiceId && voices.find(v => v.id === char.voiceId)?.previewUrl && (
                                                         <button
                                                             onClick={() => {
-                                                                const audio = new Audio(voices.find(v => v.id === char.voiceId)?.previewUrl);
-                                                                audio.play();
+                                                                const previewUrl = voices.find(v => v.id === char.voiceId)?.previewUrl;
+                                                                if (previewUrl) {
+                                                                    const audio = new Audio(previewUrl);
+                                                                    audio.onerror = () => {
+                                                                        console.warn('[Voice Preview] Failed to load audio:', previewUrl);
+                                                                        alert('Voice preview not available. The audio file could not be loaded.');
+                                                                    };
+                                                                    audio.play().catch((err) => {
+                                                                        console.warn('[Voice Preview] Playback failed:', err);
+                                                                        alert('Voice preview not available.');
+                                                                    });
+                                                                }
                                                             }}
                                                             className="p-2 bg-white/5 hover:bg-white/10 rounded-lg text-violet-400 transition"
                                                             title="Preview Voice"
