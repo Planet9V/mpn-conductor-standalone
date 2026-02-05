@@ -13,6 +13,12 @@ import {
  *
  * Complete guide to the 4-step interactive wizard for script processing configuration.
  * Updated: 2026-02-04
+ * 
+ * UNIFIED ENTRY POINTS (as of 2026-02):
+ * - Library Page: "Validate with AI" button → AIScriptValidator → ProcessingWizard → ProcessingReport
+ * - Import Page: After paste/upload → AIScriptValidator → ProcessingWizard → ProcessingReport
+ * 
+ * DEPRECATED: ScriptProcessor.tsx (legacy style-only processing modal)
  */
 export default function WizardPage() {
     return (
@@ -29,12 +35,34 @@ export default function WizardPage() {
                 <Wand2 className="w-10 h-10 text-purple-500" />
                 Processing Wizard
             </h1>
-            <p className="text-gray-600 mb-8">
+            <p className="text-gray-600 mb-4">
                 The ProcessingWizard is a 4-step interactive configuration interface that transforms
                 validated dramatic scripts into complete Musical Psychometric Notation specifications.
                 It handles character voice assignment, psychometric calibration, musical style selection,
                 and advanced audio rendering options.
             </p>
+
+            {/* Unified Entry Points Banner */}
+            <div className="bg-gradient-to-r from-purple-600 to-blue-600 text-white p-6 rounded-xl mb-8">
+                <h2 className="text-xl font-bold mb-3 flex items-center gap-2">
+                    <Sparkles className="w-6 h-6" />
+                    Unified Wizard Flow (2026-02)
+                </h2>
+                <p className="text-purple-100 mb-4">
+                    All script processing now follows a consistent 3-stage pipeline regardless of entry point:
+                </p>
+                <div className="flex items-center gap-4 text-sm">
+                    <div className="bg-white/20 rounded-lg px-4 py-2">1. AI Validation</div>
+                    <ArrowRight className="w-4 h-4" />
+                    <div className="bg-white/20 rounded-lg px-4 py-2">2. Processing Wizard</div>
+                    <ArrowRight className="w-4 h-4" />
+                    <div className="bg-white/20 rounded-lg px-4 py-2">3. Report & Save</div>
+                </div>
+                <div className="mt-4 text-xs text-purple-200">
+                    <strong>Entry Points:</strong> Library Page "Validate with AI" button | Import Page after paste/upload
+                </div>
+            </div>
+
 
             {/* 4-Step Workflow */}
             <section className="mb-12">
@@ -241,7 +269,7 @@ export default function WizardPage() {
 
                 <div className="bg-gray-900 text-green-400 p-4 rounded-lg overflow-x-auto">
                     <pre className="text-sm">
-{`interface ProcessingConfig {
+                        {`interface ProcessingConfig {
   characters: CharacterConfig[];      // Voice IDs + psychometric vectors
   stylePreset: string;                 // e.g., 'orchestral', 'jazz_noir'
   musicParams: Record<string, number>; // 14 MPN parameter overrides

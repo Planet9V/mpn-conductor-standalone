@@ -8,7 +8,9 @@ import remarkGfm from 'remark-gfm';
 import { LITERARY_SCENARIOS } from '@/components/mpn-lab/literary_data';
 import { LiteraryScenario } from '@/components/mpn-lab/types';
 import { useRouter } from 'next/navigation';
-import ScriptProcessor from '@/components/mpn-lab/ScriptProcessor';
+// DEPRECATED: ScriptProcessor replaced with unified wizard flow
+// import ScriptProcessor from '@/components/mpn-lab/ScriptProcessor';
+import AIScriptValidator from '@/components/mpn-lab/AIScriptValidator';
 import ProcessingWizard from '@/components/mpn-lab/ProcessingWizard';
 import ProcessingReport from '@/components/mpn-lab/ProcessingReport';
 import { VariantManager } from '@/components/mpn-lab/VariantManager';
@@ -93,10 +95,10 @@ const ScriptReader = ({ play, onClose, onProcess }: { play: PlayRecord, onClose:
                 <div className="flex items-center gap-3">
                     <button
                         onClick={onProcess}
-                        className="flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg transition shadow-lg shadow-amber-900/20"
+                        className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white rounded-lg transition shadow-lg shadow-purple-900/20"
                     >
-                        <Wand2 className="w-4 h-4" />
-                        <span>Process to Music</span>
+                        <Sparkles className="w-4 h-4" />
+                        <span>Validate with AI</span>
                     </button>
                 </div>
             </div>
@@ -134,7 +136,16 @@ export default function PlayLibraryPage() {
 
     // Selection state
     const [selectedScript, setSelectedScript] = useState<PlayRecord | null>(null);
-    const [processModalOpen, setProcessModalOpen] = useState(false);
+    // NEW: Unified Wizard Flow State (replaces processModalOpen)
+    const [showAIValidator, setShowAIValidator] = useState(false);
+    const [validatedScript, setValidatedScript] = useState<any>(null);
+    const [showProcessingWizard, setShowProcessingWizard] = useState(false);
+    const [processingConfig, setProcessingConfig] = useState<any>(null);
+    const [showReport, setShowReport] = useState(false);
+    const [stagedProcessedData, setStagedProcessedData] = useState<any>(null);
+    const [isSavingProcessed, setIsSavingProcessed] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
+
     const [editingScenario, setEditingScenario] = useState<PlayRecord | null>(null);
     const [viewingScenario, setViewingScenario] = useState<PlayRecord | null>(null);
 
@@ -281,7 +292,11 @@ export default function PlayLibraryPage() {
     }, [activeTab, rawScripts, processedScenarios, searchQuery, sortBy]);
 
     const handleProcessingComplete = () => {
-        setProcessModalOpen(false);
+        setShowReport(false);
+        setShowProcessingWizard(false);
+        setShowAIValidator(false);
+        setValidatedScript(null);
+        setStagedProcessedData(null);
         setSelectedScript(null); // Close reader
         setActiveTab('scenarios'); // Switch to results
         fetchPlays(); // Refresh data
@@ -523,19 +538,146 @@ export default function PlayLibraryPage() {
                 <ScriptReader
                     play={selectedScript}
                     onClose={() => setSelectedScript(null)}
-                    onProcess={() => setProcessModalOpen(true)}
+                    onProcess={() => setShowAIValidator(true)}
                 />
             )}
 
-            {/* Processing Lab UI */}
-            <ScriptProcessor
-                isOpen={processModalOpen}
-                onClose={() => setProcessModalOpen(false)}
-                playTitle={selectedScript?.title}
-                playId={selectedScript?.id}
-                onProcessingComplete={handleProcessingComplete}
-            />
-            {/* Processing Wizard for Editing */}
+            {/* UNIFIED WIZARD FLOW: Step 1 - AI Script Validator */}
+            {showAIValidator && selectedScript && (
+                <AIScriptValidator
+                    rawText={selectedScript.source_text || ''}
+                    playId={selectedScript.id}
+                    onValidated={(structure) => {
+                        setValidatedScript(structure);
+                        setShowAIValidator(false);
+                        // Launch Processing Wizard
+                        setShowProcessingWizard(true);
+                    }}
+                    onCancel={() => {
+                        setShowAIValidator(false);
+                    }}
+                />
+            )}
+
+            {/* UNIFIED WIZARD FLOW: Step 2 - Processing Wizard */}
+            {showProcessingWizard && validatedScript && selectedScript && (
+                <div className="fixed inset-0 z-[150] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+                    <ProcessingWizard
+                        validatedStructure={validatedScript}
+                        initialConfig={processingConfig}
+                        onComplete={async (config) => {
+                            setProcessingConfig(config);
+                            setShowProcessingWizard(false);
+
+                            // Map structure to processed data format
+                            const colors = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6'];
+                            const processedData = {
+                                id: selectedScript.title.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
+                                title: selectedScript.title,
+                                author: selectedScript.author || 'Unknown',
+                                theme: selectedScript.theme || 'Drama',
+                                color: colors[Math.floor(Math.random() * colors.length)],
+                                structure: validatedScript,
+                                stylePreset: config.stylePreset,
+                                characters: config.characters,
+                                musicParams: config.musicParams,
+                                options: {
+                                    generateChords: config.generateChords,
+                                    generateMusic: config.generateMusic,
+                                    computePsychometrics: config.computePsychometrics
+                                },
+                                frames: validatedScript.acts.flatMap((act: any, actIdx: number) =>
+                                    act.scenes.flatMap((scene: any, sceneIdx: number) =>
+                                        scene.lines
+                                            .filter((line: any) => line.type === 'dialogue')
+                                            .map((line: any, lineIdx: number) => {
+                                                const charConfig = config.characters.find(
+                                                    (c: any) => c.name === line.character
+                                                );
+                                                return {
+                                                    name: `Act ${actIdx + 1}, Scene ${sceneIdx + 1}, Line ${lineIdx + 1}`,
+                                                    description: line.text.substring(0, 60),
+                                                    character: line.character,
+                                                    voiceId: charConfig?.voiceId || 'rachel',
+                                                    trauma: charConfig ? charConfig.psychometrics.trauma : 0.5,
+                                                    entropy: charConfig ? charConfig.psychometrics.entropy : 0.5,
+                                                    focusLayer: lineIdx % 7,
+                                                    script: {
+                                                        speaker: line.character,
+                                                        text: line.text,
+                                                        voiceId: charConfig?.voiceId || 'rachel',
+                                                        previewUrl: charConfig?.previewUrl,
+                                                        chord: config.generateChords ? 'AI-Generated' : 'TBD',
+                                                        analysis: config.computePsychometrics ? 'Computed' : 'Pending'
+                                                    }
+                                                };
+                                            })
+                                    )
+                                )
+                            };
+
+                            setStagedProcessedData(processedData);
+                            setShowReport(true);
+                        }}
+                        onCancel={() => {
+                            setShowProcessingWizard(false);
+                            setShowAIValidator(true); // Go back to validator
+                        }}
+                    />
+                </div>
+            )}
+
+            {/* UNIFIED WIZARD FLOW: Step 3 - Processing Report */}
+            {showReport && stagedProcessedData && selectedScript && (
+                <div className="fixed inset-0 z-[160] bg-gray-950 overflow-y-auto p-6 md:p-12 animate-in fade-in slide-in-from-bottom-8 duration-500">
+                    <div className="max-w-6xl mx-auto">
+                        <ProcessingReport
+                            processedData={stagedProcessedData}
+                            isSaving={isSavingProcessed}
+                            error={saveError}
+                            onBack={() => {
+                                setShowReport(false);
+                                setShowProcessingWizard(true);
+                            }}
+                            onSave={async () => {
+                                setIsSavingProcessed(true);
+                                setSaveError(null);
+                                try {
+                                    const payload = {
+                                        title: selectedScript.title,
+                                        author: selectedScript.author,
+                                        year: selectedScript.year,
+                                        theme: selectedScript.theme,
+                                        description: `Processed Scenario (${stagedProcessedData.frames.length} frames)`,
+                                        source_text: selectedScript.source_text,
+                                        is_processed: true,
+                                        processed_data: stagedProcessedData
+                                    };
+
+                                    const res = await fetch('/api/plays', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify(payload)
+                                    });
+
+                                    const data = await res.json();
+                                    if (!res.ok) {
+                                        throw new Error(data.details || 'Failed to save to database');
+                                    }
+
+                                    handleProcessingComplete();
+                                } catch (err: any) {
+                                    console.error('[SAVE-ERROR]', err);
+                                    setSaveError(err.message || 'Failed to save processed script.');
+                                    setIsSavingProcessed(false);
+                                }
+                            }}
+                        />
+                    </div>
+                </div>
+            )}
+
+            {/* Processing Wizard for Editing (existing scenarios) */}
             {editingScenario && (
                 <div className="fixed inset-0 z-[150] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
                     <ProcessingWizard
