@@ -31,6 +31,7 @@ interface PlayRecord {
     updated_at?: string;
     created_by?: string;
     processed_data?: LiteraryScenario;
+    isStatic?: boolean; // True for LITERARY_SCENARIOS, false/undefined for DB items
 }
 
 // Helper: Format relative time
@@ -177,17 +178,29 @@ export default function PlayLibraryPage() {
         fetchPlays();
     }, []);
 
-    const handleDelete = async (id: string, e: React.MouseEvent) => {
+    const handleDelete = async (id: string, e: React.MouseEvent, isScenario: boolean = false) => {
         e.stopPropagation();
-        if (!confirm('Are you sure you want to delete this script? This cannot be undone.')) return;
+
+        // Check if this is a static (non-deletable) item
+        const isStatic = LITERARY_SCENARIOS.some(s => s.id === id);
+        if (isStatic) {
+            alert('Built-in scenarios cannot be deleted. They are included as reference examples.');
+            return;
+        }
+
+        const itemType = isScenario ? 'musical scenario' : 'script';
+        if (!confirm(`Are you sure you want to delete this ${itemType}? This cannot be undone.`)) return;
 
         setDeletingId(id);
         try {
-            await fetch(`/api/plays/${id}`, { method: 'DELETE' });
+            const res = await fetch(`/api/plays/${id}`, { method: 'DELETE' });
+            if (!res.ok) {
+                throw new Error('Delete request failed');
+            }
             setDbPlays(prev => prev.filter(p => p.id !== id));
         } catch (error) {
             console.error('Delete failed', error);
-            alert('Failed to delete script');
+            alert(`Failed to delete ${itemType}`);
         } finally {
             setDeletingId(null);
         }
@@ -251,10 +264,14 @@ export default function PlayLibraryPage() {
             description: `Processed Scenario (${s.frames.length} frames)`,
             is_processed: true,
             created_at: new Date().toISOString(),
-            processed_data: s
+            processed_data: s,
+            isStatic: true // Mark as non-deletable
         }));
 
-        const dbProcessed = dbPlays.filter(p => p.is_processed);
+        const dbProcessed = dbPlays.filter(p => p.is_processed).map(p => ({
+            ...p,
+            isStatic: false // DB items are deletable
+        }));
 
         // Merge: Prefer DB if conflicts (though IDs likely distinct)
         return [...staticScenarios, ...dbProcessed];
@@ -406,13 +423,29 @@ export default function PlayLibraryPage() {
                             >
                                 {/* Management Overlay */}
                                 <div className="absolute top-4 right-4 z-20 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <button
-                                        onClick={(e) => handleDelete(item.id, e)}
-                                        className="p-2 bg-black/50 hover:bg-red-500/20 text-gray-400 hover:text-red-400 rounded-lg backdrop-blur-sm border border-white/10"
-                                        title="Delete Script"
-                                    >
-                                        <Trash2 className="w-4 h-4" />
-                                    </button>
+                                    {item.isStatic ? (
+                                        /* Static (built-in) scenarios show info icon */
+                                        <div
+                                            className="p-2 bg-black/50 text-gray-500 rounded-lg backdrop-blur-sm border border-white/10 cursor-not-allowed"
+                                            title="Built-in scenario (cannot be deleted)"
+                                        >
+                                            <AlertCircle className="w-4 h-4" />
+                                        </div>
+                                    ) : (
+                                        /* DB items can be deleted */
+                                        <button
+                                            onClick={(e) => handleDelete(item.id, e, activeTab === 'scenarios')}
+                                            disabled={deletingId === item.id}
+                                            className={`p-2 bg-black/50 hover:bg-red-500/20 text-gray-400 hover:text-red-400 rounded-lg backdrop-blur-sm border border-white/10 transition-colors ${deletingId === item.id ? 'opacity-50 cursor-wait' : ''}`}
+                                            title={activeTab === 'scenarios' ? 'Delete Scenario' : 'Delete Script'}
+                                        >
+                                            {deletingId === item.id ? (
+                                                <div className="w-4 h-4 animate-spin rounded-full border-2 border-red-400 border-t-transparent" />
+                                            ) : (
+                                                <Trash2 className="w-4 h-4" />
+                                            )}
+                                        </button>
+                                    )}
                                 </div>
 
                                 <div className="flex-1">

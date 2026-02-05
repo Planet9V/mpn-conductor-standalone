@@ -222,11 +222,28 @@ function MPNConductorPageContent() {
                     if (!pRes.ok) throw new Error('Failed to fetch play');
                     playToLoad = await pRes.json();
                 } else if (scenarioId) {
-                    const res = await fetch(`/api/plays/${scenarioId}`);
-                    if (!res.ok) throw new Error('Failed to fetch scenario');
-                    playToLoad = await res.json();
-                    setCurrentVariant(null);
-                    orchestratorRef.current?.setVariantOverrides(null);
+                    // Check if this is a static scenario from LITERARY_SCENARIOS first
+                    const staticScenario = LITERARY_SCENARIOS.find(s => s.id === scenarioId);
+
+                    if (staticScenario) {
+                        // Static scenario - load directly from literary_data
+                        playToLoad = {
+                            id: staticScenario.id,
+                            title: staticScenario.title,
+                            author: staticScenario.author,
+                            is_processed: true,
+                            processed_data: staticScenario
+                        };
+                        setCurrentVariant(null);
+                        orchestratorRef.current?.setVariantOverrides(null);
+                    } else {
+                        // Database scenario - fetch from API
+                        const res = await fetch(`/api/plays/${scenarioId}`);
+                        if (!res.ok) throw new Error('Failed to fetch scenario');
+                        playToLoad = await res.json();
+                        setCurrentVariant(null);
+                        orchestratorRef.current?.setVariantOverrides(null);
+                    }
                 }
 
                 if (playToLoad && playToLoad.processed_data) {
@@ -960,8 +977,8 @@ function MPNConductorPageContent() {
                                         orchestratorRef.current?.jumpToFrame(idx);
                                     }}
                                     className={`w-full h-10 rounded-lg text-xs font-bold transition-all flex items-center justify-center ${currentFrameIndex === idx
-                                            ? 'bg-gold/20 border border-gold/50 text-gold'
-                                            : 'bg-gray-900/40 border border-transparent text-gray-500 hover:text-white hover:border-white/20'
+                                        ? 'bg-gold/20 border border-gold/50 text-gold'
+                                        : 'bg-gray-900/40 border border-transparent text-gray-500 hover:text-white hover:border-white/20'
                                         }`}
                                     title={frame.character || frame.script?.speaker || `Frame ${idx + 1}`}
                                 >
