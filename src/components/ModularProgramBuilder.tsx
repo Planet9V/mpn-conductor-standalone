@@ -411,7 +411,7 @@ export function ModularProgramBuilder({
       normalizeLoudness,
       continuityGamma,
     });
-    router.push("/");
+    router.push("/studio");
   };
 
   const handleExportMasterWav = async () => {
@@ -555,9 +555,9 @@ export function ModularProgramBuilder({
     <div className="space-y-6">
       {/* Saved Cross-Play Programs Shelf */}
       {savedPrograms.length > 0 && (
-        <section className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4">
+        <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+            <h3 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
               Saved Cross-Play Concert Programs ({savedPrograms.length})
             </h3>
           </div>
@@ -567,17 +567,17 @@ export function ModularProgramBuilder({
                 key={prog.id}
                 className={`flex flex-col justify-between rounded border p-3 ${
                   editingProgramId === prog.id
-                    ? "border-[#7C2D36] bg-[#FBF9F5]"
-                    : "border-[#E5DFD3] bg-[#FFFFFF]"
+                    ? "border-[var(--ui-accent)] bg-[var(--ui-bg)]"
+                    : "border-[var(--ui-border)] bg-[var(--ui-surface)]"
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="truncate font-display text-base font-semibold text-[#1C1917]">
+                      <div className="truncate font-display text-base font-semibold text-[var(--ui-ink)]">
                         {prog.title}
                       </div>
-                      <div className="font-mono-tabular text-[10px] text-[#78716C]">
+                      <div className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
                         {prog.items.length} movements · {prog.transitionMode.replace("_", " ")} · γ={prog.continuityGamma.toFixed(2)}
                       </div>
                     </div>
@@ -585,17 +585,17 @@ export function ModularProgramBuilder({
                       type="button"
                       onClick={() => void handleDeleteProgram(prog.id)}
                       title="Delete program"
-                      className="rounded p-1 text-[#78716C] hover:text-[#7C2D36]"
+                      className="rounded p-1 text-[var(--ui-ink-muted)] hover:text-[var(--ui-accent)]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
-                <div className="mt-3 flex items-center gap-2 border-t border-[#E5DFD3] pt-2">
+                <div className="mt-3 flex items-center gap-2 border-t border-[var(--ui-border)] pt-2">
                   <button
                     type="button"
                     onClick={() => handleLoadProgramIntoBuilder(prog)}
-                    className="whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1 text-[11px] font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                    className="whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                   >
                     Edit Sequence
                   </button>
@@ -608,13 +608,13 @@ export function ModularProgramBuilder({
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Source Repertoire Picker (All Saved & Canonical Plays) */}
-        <section className="space-y-3 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4 lg:col-span-5">
-          <div className="flex items-center justify-between gap-2 border-b border-[#E5DFD3] pb-2">
+        <section className="space-y-3 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 lg:col-span-5">
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-2">
             <div>
-              <span className="font-mono-tabular text-[10px] uppercase tracking-wider text-[#7C2D36]">
+              <span className="font-mono-tabular text-[10px] uppercase tracking-wider text-[var(--ui-accent)]">
                 Cross-Play Source Corpus
               </span>
-              <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+              <h3 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
                 Select Acts &amp; Scenes
               </h3>
             </div>
@@ -625,32 +625,32 @@ export function ModularProgramBuilder({
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value)}
             placeholder="Filter source plays or scenes…"
-            className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917] focus:border-[#7C2D36] focus:outline-none"
+            className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
           />
 
           <div className="max-h-[540px] space-y-3 overflow-y-auto pr-1">
             {filteredCatalog.map((play) => (
               <div
                 key={play.id}
-                className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3"
+                className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-mono-tabular text-[10px] uppercase tracking-wider text-[#8A692C]">
+                    <div className="font-mono-tabular text-[10px] uppercase tracking-wider text-[var(--ui-accent-secondary)]">
                       {play.sourceLabel} · {play.keyRoot} · {play.scenes.length}{" "}
                       {play.scenes.length === 1 ? "scene" : "scenes"}
                     </div>
-                    <div className="truncate font-display text-base font-semibold text-[#1C1917]">
+                    <div className="truncate font-display text-base font-semibold text-[var(--ui-ink)]">
                       {play.title}
                     </div>
-                    <div className="truncate text-[11px] text-[#78716C]">
+                    <div className="truncate text-[11px] text-[var(--ui-ink-muted)]">
                       {play.author}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => addAllScenesFromPlay(play)}
-                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                   >
                     <Layers className="h-3 w-3" />
                     <span>Add All</span>
@@ -661,20 +661,20 @@ export function ModularProgramBuilder({
                   {play.scenes.map((sc) => (
                     <div
                       key={sc.id}
-                      className="flex items-center justify-between gap-2 rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2 py-1.5 text-xs"
+                      className="flex items-center justify-between gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1.5 text-xs"
                     >
                       <div className="min-w-0">
-                        <span className="font-mono-tabular text-[10px] font-semibold text-[#7C2D36]">
+                        <span className="font-mono-tabular text-[10px] font-semibold text-[var(--ui-accent)]">
                           {sc.act}, {sc.sceneNumber}
                         </span>
-                        <span className="ml-1.5 truncate text-[#1C1917]">
+                        <span className="ml-1.5 truncate text-[var(--ui-ink)]">
                           {sc.title}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => addSceneToProgram(play, sc)}
-                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-[#1C1917] px-2 py-0.5 text-[10px] font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                       >
                         <Plus className="h-3 w-3" />
                         <span>Add</span>
@@ -688,13 +688,13 @@ export function ModularProgramBuilder({
         </section>
 
         {/* Right: Modular Concert Program Sequencer & Master Stitcher */}
-        <section className="space-y-4 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-5 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DFD3] pb-3">
+        <section className="space-y-4 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-3">
             <div>
-              <span className="font-mono-tabular text-[10px] uppercase tracking-wider text-[#7C2D36]">
+              <span className="font-mono-tabular text-[10px] uppercase tracking-wider text-[var(--ui-accent)]">
                 Master Act / Scene Sequencer
               </span>
-              <h3 className="font-display text-xl font-semibold text-[#1C1917]">
+              <h3 className="font-display text-xl font-semibold text-[var(--ui-ink)]">
                 Cross-Play Concert Program
               </h3>
             </div>
@@ -703,7 +703,7 @@ export function ModularProgramBuilder({
                 type="button"
                 onClick={() => void handleSaveProgram()}
                 disabled={isBusy || items.length === 0}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#7C2D36] bg-[#7C2D36] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>{editingProgramId ? "Update Program" : "Save Program"}</span>
@@ -712,7 +712,7 @@ export function ModularProgramBuilder({
                 type="button"
                 onClick={handleOpenProgramInStudio}
                 disabled={items.length === 0}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-50"
               >
                 <Play className="h-3.5 w-3.5" />
                 <span>Open in Conductor</span>
@@ -722,33 +722,33 @@ export function ModularProgramBuilder({
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Program Title
               </label>
               <input
                 type="text"
                 value={programTitle}
                 onChange={(e) => setProgramTitle(e.target.value)}
-                className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Program Subtitle / Program Notes
               </label>
               <input
                 type="text"
                 value={programSubtitle}
                 onChange={(e) => setProgramSubtitle(e.target.value)}
-                className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
               />
             </div>
           </div>
 
           {/* Stitching & Continuity Policy Controls */}
-          <div className="grid grid-cols-1 gap-3 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 md:grid-cols-3">
             <div>
-              <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+              <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Transition Policy
               </label>
               <select
@@ -756,7 +756,7 @@ export function ModularProgramBuilder({
                 onChange={(e) =>
                   setTransitionMode(e.target.value as SceneTransitionPolicy)
                 }
-                className="w-full rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1.5 text-xs text-[#1C1917]"
+                className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1.5 text-xs text-[var(--ui-ink)]"
               >
                 <option value="pivot_bridge">
                   2-Bar Neo-Riemannian Pivot Bridge
@@ -768,7 +768,7 @@ export function ModularProgramBuilder({
               </select>
             </div>
             <div>
-              <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+              <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Continuity Decay γ = {continuityGamma.toFixed(2)}
               </label>
               <input
@@ -778,13 +778,13 @@ export function ModularProgramBuilder({
                 step={0.01}
                 value={continuityGamma}
                 onChange={(e) => setContinuityGamma(Number(e.target.value))}
-                className="w-full accent-[#7C2D36]"
+                className="w-full accent-[var(--ui-accent)]"
               />
             </div>
             <div className="flex flex-col justify-between">
               {transitionMode === "entracte_pause" ? (
                 <div>
-                  <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                  <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                     Pause Gap: {entractePauseSec.toFixed(1)}s
                   </label>
                   <input
@@ -796,22 +796,22 @@ export function ModularProgramBuilder({
                     onChange={(e) =>
                       setEntractePauseSec(Number(e.target.value))
                     }
-                    className="w-full accent-[#7C2D36]"
+                    className="w-full accent-[var(--ui-accent)]"
                   />
                 </div>
               ) : (
-                <div className="text-[11px] text-[#57534E]">
+                <div className="text-[11px] text-[var(--ui-ink-secondary)]">
                   {transitionMode === "pivot_bridge"
                     ? "Synthesizes smooth 2-bar harmonic modulations across distant keys."
                     : "Applies equal-power attacca crossfade overlap between scenes."}
                 </div>
               )}
-              <label className="mt-1 inline-flex items-center gap-2 text-[11px] font-medium text-[#1C1917]">
+              <label className="mt-1 inline-flex items-center gap-2 text-[11px] font-medium text-[var(--ui-ink)]">
                 <input
                   type="checkbox"
                   checked={normalizeLoudness}
                   onChange={(e) => setNormalizeLoudness(e.target.checked)}
-                  className="accent-[#7C2D36]"
+                  className="accent-[var(--ui-accent)]"
                 />
                 <span>Unified Concert Loudness Normalization</span>
               </label>
@@ -820,7 +820,7 @@ export function ModularProgramBuilder({
 
           {/* Ordered Sequence List */}
           {items.length === 0 ? (
-            <div className="rounded border border-dashed border-[#D4CBB9] bg-[#FBF9F5] p-8 text-center text-xs text-[#78716C]">
+            <div className="rounded border border-dashed border-[var(--ui-border-strong)] bg-[var(--ui-bg)] p-8 text-center text-xs text-[var(--ui-ink-muted)]">
               Select scenes or entire plays from the Source Corpus on the left to
               assemble a standalone multi-act concert program.
             </div>
@@ -837,16 +837,16 @@ export function ModularProgramBuilder({
                     : null;
                 return (
                   <React.Fragment key={item.id}>
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <span className="font-mono-tabular text-xs font-bold text-[#8A692C]">
+                        <span className="font-mono-tabular text-xs font-bold text-[var(--ui-accent-secondary)]">
                           {String(idx + 1).padStart(2, "0")}
                         </span>
                         <div className="min-w-0">
-                          <div className="truncate text-xs font-semibold text-[#1C1917]">
+                          <div className="truncate text-xs font-semibold text-[var(--ui-ink)]">
                             {item.act}, {item.sceneNumber}: {item.title}
                           </div>
-                          <div className="truncate font-mono-tabular text-[10px] text-[#78716C]">
+                          <div className="truncate font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
                             From {item.sourcePlayTitle} ({item.sourceAuthor}) ·
                             Key {item.keyRoot} · τ=
                             {item.psychometrics.trauma.toFixed(2)}
@@ -859,7 +859,7 @@ export function ModularProgramBuilder({
                           onClick={() => moveItem(idx, idx - 1)}
                           disabled={idx === 0}
                           title="Move earlier"
-                          className="rounded border border-[#E5DFD3] p-1 text-[#57534E] hover:border-[#7C2D36] disabled:opacity-35"
+                          className="rounded border border-[var(--ui-border)] p-1 text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] disabled:opacity-35"
                         >
                           <ArrowUp className="h-3.5 w-3.5" />
                         </button>
@@ -868,7 +868,7 @@ export function ModularProgramBuilder({
                           onClick={() => moveItem(idx, idx + 1)}
                           disabled={idx === items.length - 1}
                           title="Move later"
-                          className="rounded border border-[#E5DFD3] p-1 text-[#57534E] hover:border-[#7C2D36] disabled:opacity-35"
+                          className="rounded border border-[var(--ui-border)] p-1 text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] disabled:opacity-35"
                         >
                           <ArrowDown className="h-3.5 w-3.5" />
                         </button>
@@ -876,14 +876,14 @@ export function ModularProgramBuilder({
                           type="button"
                           onClick={() => removeItem(idx)}
                           title="Remove from program"
-                          className="rounded border border-[#E5DFD3] p-1 text-[#78716C] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                          className="rounded border border-[var(--ui-border)] p-1 text-[var(--ui-ink-muted)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
                     {bridgePreview && (
-                      <div className="ml-6 border-l-2 border-[#8A692C]/50 pl-3 font-mono-tabular text-[10px] text-[#8A692C]">
+                      <div className="ml-6 border-l-2 border-[var(--ui-accent-secondary)]/50 pl-3 font-mono-tabular text-[10px] text-[var(--ui-accent-secondary)]">
                         ↳ 2-Bar Bridge: {bridgePreview.description}
                       </div>
                     )}
@@ -894,8 +894,8 @@ export function ModularProgramBuilder({
           )}
 
           {/* Unified Standalone Exports */}
-          <div className="border-t border-[#E5DFD3] pt-4">
-            <div className="mb-2 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+          <div className="border-t border-[var(--ui-border)] pt-4">
+            <div className="mb-2 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
               Standalone Complete Performance Exports ({items.length}{" "}
               {items.length === 1 ? "Movement" : "Movements"})
             </div>
@@ -904,7 +904,7 @@ export function ModularProgramBuilder({
                 type="button"
                 onClick={() => void handleExportMasterWav()}
                 disabled={isBusy || items.length === 0}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-3 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
               >
                 {isBusy ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -917,7 +917,7 @@ export function ModularProgramBuilder({
                 type="button"
                 onClick={handleExportUnifiedMidi}
                 disabled={isBusy || items.length === 0}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] disabled:opacity-50"
               >
                 <FileMusic className="h-3.5 w-3.5" />
                 <span>Unified MIDI</span>
@@ -926,7 +926,7 @@ export function ModularProgramBuilder({
                 type="button"
                 onClick={handleExportMultiActPdf}
                 disabled={isBusy || items.length === 0}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] disabled:opacity-50"
               >
                 <BookOpen className="h-3.5 w-3.5" />
                 <span>Conductor Score Book PDF</span>
@@ -935,14 +935,14 @@ export function ModularProgramBuilder({
                 type="button"
                 onClick={() => void handleExportOfflineExhibit()}
                 disabled={isBusy || items.length === 0}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#8A692C] bg-[#FBF9F5] px-3 py-2 text-xs font-semibold text-[#8A692C] hover:bg-[#8A692C] hover:text-[#FBF9F5] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent-secondary)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-secondary)] hover:bg-[var(--ui-accent-secondary)] hover:text-[#FBF9F5] disabled:opacity-50"
               >
                 <FileCode2 className="h-3.5 w-3.5" />
                 <span>Offline Interactive Exhibit HTML</span>
               </button>
             </div>
             {statusMessage && (
-              <div className="mt-2 flex items-center gap-1.5 text-xs text-[#7C2D36]">
+              <div className="mt-2 flex items-center gap-1.5 text-xs text-[var(--ui-accent)]">
                 <Download className="h-3.5 w-3.5 shrink-0" />
                 <span>{statusMessage}</span>
               </div>

@@ -47,7 +47,7 @@ export function CollapsibleCard({
 
   return (
     <section
-      className={`rounded border border-[#E5DFD3] bg-[#FFFFFF] ${className}`}
+      className={`rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] ${className}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <button
@@ -56,27 +56,27 @@ export function CollapsibleCard({
           aria-expanded={open}
           className="group flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C2D36]"
         >
-          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[#E5DFD3] bg-[#FBF9F5] text-[#57534E] transition-colors group-hover:border-[#7C2D36] group-hover:text-[#7C2D36]">
+          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink-secondary)] transition-colors group-hover:border-[var(--ui-accent)] group-hover:text-[var(--ui-accent)]">
             {open ? (
               <ChevronUp className="h-3.5 w-3.5" />
             ) : (
               <ChevronDown className="h-3.5 w-3.5" />
             )}
           </span>
-          {icon && <span className="shrink-0 text-[#7C2D36]">{icon}</span>}
+          {icon && <span className="shrink-0 text-[var(--ui-accent)]">{icon}</span>}
           <div className="min-w-0">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <h2 className="font-display truncate text-lg font-semibold leading-tight text-[#1C1917] group-hover:text-[#7C2D36]">
+              <h2 className="font-display truncate text-lg font-semibold leading-tight text-[var(--ui-ink)] group-hover:text-[var(--ui-accent)]">
                 {title}
               </h2>
               {!open && summary && (
-                <span className="font-mono-tabular truncate text-[11px] text-[#78716C]">
+                <span className="font-mono-tabular truncate text-[11px] text-[var(--ui-ink-muted)]">
                   {summary}
                 </span>
               )}
             </div>
             {open && subtitle && (
-              <p className="mt-0.5 text-xs text-[#78716C]">{subtitle}</p>
+              <p className="mt-0.5 text-xs text-[var(--ui-ink-muted)]">{subtitle}</p>
             )}
           </div>
         </button>
@@ -90,7 +90,7 @@ export function CollapsibleCard({
 
       {open && (
         <div
-          className={`border-t border-[#E5DFD3] px-4 py-4 ${bodyClassName}`}
+          className={`border-t border-[var(--ui-border)] px-4 py-4 ${bodyClassName}`}
         >
           {children}
         </div>

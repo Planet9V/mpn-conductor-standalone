@@ -594,7 +594,7 @@ export function ScriptLibraryWorkspace() {
       psychometrics: draft.psychometrics,
       actors: draft.actors,
     });
-    router.push("/");
+    router.push("/studio");
   };
 
   const handleSaveDraftAndOpen = async () => {
@@ -672,15 +672,15 @@ export function ScriptLibraryWorkspace() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5DFD3] pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--ui-border)] pb-4">
         <div>
-          <span className="font-mono-tabular text-[11px] uppercase tracking-wider text-[#7C2D36]">
+          <span className="font-mono-tabular text-[11px] uppercase tracking-wider text-[var(--ui-accent)]">
             Conservatory Repertoire Archive &amp; Program Builder
           </span>
-          <h1 className="font-display mt-1 text-3xl font-semibold text-[#1C1917]">
+          <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ui-ink)]">
             Plays, Acts, Scenes &amp; Cross-Play Concert Programs
           </h1>
-          <p className="mt-1 max-w-3xl text-sm text-[#57534E]">
+          <p className="mt-1 max-w-3xl text-sm text-[var(--ui-ink-secondary)]">
             Create, import, rename, edit, duplicate, reorder, and export
             complete multi-act plays or assemble Cross-Play Modular Concert
             Programs with stitched master audio, score books, and offline
@@ -693,7 +693,7 @@ export function ScriptLibraryWorkspace() {
             type="button"
             onClick={() => void handleCreateBlankPlay()}
             disabled={isSaving}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FFFFFF] px-3 py-2 text-xs font-semibold text-[#1C1917] hover:border-[#7C2D36]"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-3 py-2 text-xs font-semibold text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
           >
             <FilePlus2 className="h-3.5 w-3.5" />
             <span>New Play</span>
@@ -704,12 +704,12 @@ export function ScriptLibraryWorkspace() {
               setActiveTab("repertoire");
               setShowImporter((v) => !v);
             }}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-3.5 py-2 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#63222A]"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] transition-colors hover:bg-[var(--ui-accent-hover)]"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{showImporter ? "Hide Importer" : "Import Script"}</span>
           </button>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36]">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]">
             <Upload className="h-3.5 w-3.5" />
             <span>Import JSON</span>
             <input
@@ -722,7 +722,7 @@ export function ScriptLibraryWorkspace() {
           <button
             type="button"
             onClick={handleExportFullArchiveBundle}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36]"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
           >
             <Download className="h-3.5 w-3.5" />
             <span>Export Archive JSON</span>
@@ -731,15 +731,15 @@ export function ScriptLibraryWorkspace() {
       </div>
 
       {/* Mode Switcher Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DFD3] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border)] pb-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveTab("repertoire")}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-3.5 py-2 text-xs font-semibold transition-colors ${
               activeTab === "repertoire"
-                ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                : "border-[#E5DFD3] bg-[#FFFFFF] text-[#1C1917] hover:border-[#7C2D36]"
+                ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
             }`}
           >
             <BookOpen className="h-3.5 w-3.5" />
@@ -753,8 +753,8 @@ export function ScriptLibraryWorkspace() {
             onClick={() => setActiveTab("program_builder")}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-3.5 py-2 text-xs font-semibold transition-colors ${
               activeTab === "program_builder"
-                ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                : "border-[#E5DFD3] bg-[#FFFFFF] text-[#1C1917] hover:border-[#7C2D36]"
+                ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
             }`}
           >
             <Layers className="h-3.5 w-3.5" />
@@ -764,14 +764,14 @@ export function ScriptLibraryWorkspace() {
           </button>
         </div>
 
-        <div className="font-mono-tabular text-[11px] text-[#78716C]">
+        <div className="font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
           {user ? (
             <span>Cloud Sync Active ({user.email})</span>
           ) : (
             <button
               type="button"
               onClick={() => void signIn()}
-              className="font-semibold text-[#7C2D36] underline"
+              className="font-semibold text-[var(--ui-accent)] underline"
             >
               Local Archive Active · Sign in to sync to Firebase
             </button>
@@ -780,12 +780,12 @@ export function ScriptLibraryWorkspace() {
       </div>
 
       {archiveNotice && (
-        <div className="flex items-center justify-between rounded border border-[#8A692C]/40 bg-[#FFFFFF] px-4 py-2 text-xs text-[#1C1917]">
+        <div className="flex items-center justify-between rounded border border-[var(--ui-accent-secondary)]/40 bg-[var(--ui-surface)] px-4 py-2 text-xs text-[var(--ui-ink)]">
           <span>{archiveNotice}</span>
           <button
             type="button"
             onClick={() => setArchiveNotice(null)}
-            className="text-[11px] font-semibold text-[#7C2D36]"
+            className="text-[11px] font-semibold text-[var(--ui-accent)]"
           >
             Dismiss
           </button>
@@ -802,13 +802,13 @@ export function ScriptLibraryWorkspace() {
         <>
           {/* Inline Full Play / Act / Scene CRUD Editor */}
           {editingPlay && (
-            <section className="space-y-4 rounded border border-[#7C2D36] bg-[#FFFFFF] p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DFD3] pb-3">
+            <section className="space-y-4 rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-3">
                 <div>
-                  <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+                  <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
                     Repertoire Act &amp; Scene Editor
                   </span>
-                  <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+                  <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
                     {editingPlay.title}
                   </h2>
                 </div>
@@ -817,7 +817,7 @@ export function ScriptLibraryWorkspace() {
                     type="button"
                     onClick={() => void handleSaveEditedPlay()}
                     disabled={isSaving}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-3.5 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A] disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
                   >
                     {isSaving ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -847,9 +847,9 @@ export function ScriptLibraryWorkspace() {
                         actors: editingPlay.actors,
                         takes: editingPlay.takes,
                       });
-                      router.push("/");
+                      router.push("/studio");
                     }}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                   >
                     <Play className="h-3.5 w-3.5" />
                     <span>Open in Conductor</span>
@@ -857,7 +857,7 @@ export function ScriptLibraryWorkspace() {
                   <button
                     type="button"
                     onClick={() => setEditingPlay(null)}
-                    className="whitespace-nowrap rounded border border-[#E5DFD3] px-3 py-1.5 text-xs text-[#57534E] hover:border-[#7C2D36]"
+                    className="whitespace-nowrap rounded border border-[var(--ui-border)] px-3 py-1.5 text-xs text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)]"
                   >
                     Close Editor
                   </button>
@@ -866,7 +866,7 @@ export function ScriptLibraryWorkspace() {
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                     Play Title
                   </label>
                   <input
@@ -875,11 +875,11 @@ export function ScriptLibraryWorkspace() {
                     onChange={(e) =>
                       setEditingPlay({ ...editingPlay, title: e.target.value })
                     }
-                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                    className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                     Playwright / Author
                   </label>
                   <input
@@ -888,11 +888,11 @@ export function ScriptLibraryWorkspace() {
                     onChange={(e) =>
                       setEditingPlay({ ...editingPlay, author: e.target.value })
                     }
-                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                    className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                     Style
                   </label>
                   <select
@@ -903,7 +903,7 @@ export function ScriptLibraryWorkspace() {
                         styleId: e.target.value,
                       })
                     }
-                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                    className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                   >
                     {ORCHESTRATION_STYLES.map((st) => (
                       <option key={st.id} value={st.id}>
@@ -913,7 +913,7 @@ export function ScriptLibraryWorkspace() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                     Key Root
                   </label>
                   <input
@@ -925,7 +925,7 @@ export function ScriptLibraryWorkspace() {
                         keyRoot: e.target.value.slice(0, 4),
                       })
                     }
-                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                    className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                   />
                 </div>
               </div>
@@ -934,7 +934,7 @@ export function ScriptLibraryWorkspace() {
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                 <div className="space-y-2 lg:col-span-5">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                    <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                       Acts &amp; Scenes ({editingPlay.scenes.length})
                     </span>
                     <button
@@ -967,7 +967,7 @@ export function ScriptLibraryWorkspace() {
                         setEditingPlay({ ...editingPlay, scenes });
                         setEditingSceneIdx(scenes.length - 1);
                       }}
-                      className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#7C2D36] bg-[#FBF9F5] px-2 py-1 text-[11px] font-semibold text-[#7C2D36] hover:bg-[#7C2D36] hover:text-[#FBF9F5]"
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                     >
                       <Plus className="h-3 w-3" />
                       <span>Add Scene</span>
@@ -980,8 +980,8 @@ export function ScriptLibraryWorkspace() {
                         key={sc.id}
                         className={`flex items-center justify-between gap-2 rounded border px-2.5 py-2 text-xs ${
                           sIdx === editingSceneIdx
-                            ? "border-[#7C2D36] bg-[#FBF9F5]"
-                            : "border-[#E5DFD3] bg-[#FFFFFF]"
+                            ? "border-[var(--ui-accent)] bg-[var(--ui-bg)]"
+                            : "border-[var(--ui-border)] bg-[var(--ui-surface)]"
                         }`}
                       >
                         <button
@@ -989,13 +989,13 @@ export function ScriptLibraryWorkspace() {
                           onClick={() => setEditingSceneIdx(sIdx)}
                           className="min-w-0 flex-1 text-left"
                         >
-                          <div className="truncate font-semibold text-[#1C1917]">
-                            <span className="font-mono-tabular text-[#7C2D36]">
+                          <div className="truncate font-semibold text-[var(--ui-ink)]">
+                            <span className="font-mono-tabular text-[var(--ui-accent)]">
                               {sc.act}, {sc.sceneNumber}
                             </span>{" "}
                             — {sc.title}
                           </div>
-                          <div className="font-mono-tabular text-[10px] text-[#78716C]">
+                          <div className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
                             {sc.dialogueLines.length} lines
                           </div>
                         </button>
@@ -1011,7 +1011,7 @@ export function ScriptLibraryWorkspace() {
                               setEditingSceneIdx(sIdx - 1);
                             }}
                             title="Move up"
-                            className="rounded border border-[#E5DFD3] p-1 text-[#57534E] disabled:opacity-30"
+                            className="rounded border border-[var(--ui-border)] p-1 text-[var(--ui-ink-secondary)] disabled:opacity-30"
                           >
                             <ArrowUp className="h-3 w-3" />
                           </button>
@@ -1026,7 +1026,7 @@ export function ScriptLibraryWorkspace() {
                               setEditingSceneIdx(sIdx + 1);
                             }}
                             title="Move down"
-                            className="rounded border border-[#E5DFD3] p-1 text-[#57534E] disabled:opacity-30"
+                            className="rounded border border-[var(--ui-border)] p-1 text-[var(--ui-ink-secondary)] disabled:opacity-30"
                           >
                             <ArrowDown className="h-3 w-3" />
                           </button>
@@ -1043,7 +1043,7 @@ export function ScriptLibraryWorkspace() {
                               );
                             }}
                             title="Delete scene"
-                            className="rounded border border-[#E5DFD3] p-1 text-[#78716C] hover:text-[#7C2D36] disabled:opacity-30"
+                            className="rounded border border-[var(--ui-border)] p-1 text-[var(--ui-ink-muted)] hover:text-[var(--ui-accent)] disabled:opacity-30"
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>
@@ -1054,10 +1054,10 @@ export function ScriptLibraryWorkspace() {
                 </div>
 
                 {activeEditingScene && (
-                  <div className="space-y-3 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3 lg:col-span-7">
+                  <div className="space-y-3 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 lg:col-span-7">
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                       <div>
-                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                           Act Label
                         </label>
                         <input
@@ -1072,11 +1072,11 @@ export function ScriptLibraryWorkspace() {
                               ),
                             });
                           }}
-                          className="w-full rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1 text-xs"
+                          className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                           Scene Label
                         </label>
                         <input
@@ -1093,11 +1093,11 @@ export function ScriptLibraryWorkspace() {
                               ),
                             });
                           }}
-                          className="w-full rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1 text-xs"
+                          className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                           Scene Title
                         </label>
                         <input
@@ -1114,13 +1114,13 @@ export function ScriptLibraryWorkspace() {
                               ),
                             });
                           }}
-                          className="w-full rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1 text-xs"
+                          className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                         Scene Setting (Silent Staging Context)
                       </label>
                       <input
@@ -1137,13 +1137,13 @@ export function ScriptLibraryWorkspace() {
                             ),
                           });
                         }}
-                        className="w-full rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1 text-xs"
+                        className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
                       />
                     </div>
 
                     <div>
                       <div className="mb-1 flex items-center justify-between">
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        <label className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                           Dialogue Lines ({activeEditingScene.dialogueLines.length})
                         </label>
                         <button
@@ -1174,7 +1174,7 @@ export function ScriptLibraryWorkspace() {
                               ),
                             });
                           }}
-                          className="text-[11px] font-semibold text-[#7C2D36] hover:underline"
+                          className="text-[11px] font-semibold text-[var(--ui-accent)] hover:underline"
                         >
                           + Add Line
                         </button>
@@ -1183,7 +1183,7 @@ export function ScriptLibraryWorkspace() {
                         {activeEditingScene.dialogueLines.map((ln, lIdx) => (
                           <div
                             key={ln.id}
-                            className="grid grid-cols-1 gap-1.5 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-2 sm:grid-cols-12"
+                            className="grid grid-cols-1 gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-2 sm:grid-cols-12"
                           >
                             <input
                               type="text"
@@ -1207,7 +1207,7 @@ export function ScriptLibraryWorkspace() {
                                   ),
                                 });
                               }}
-                              className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 font-mono-tabular text-[11px] font-semibold sm:col-span-3"
+                              className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 font-mono-tabular text-[11px] font-semibold sm:col-span-3"
                             />
                             <input
                               type="text"
@@ -1231,7 +1231,7 @@ export function ScriptLibraryWorkspace() {
                                   ),
                                 });
                               }}
-                              className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 text-xs sm:col-span-8"
+                              className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-xs sm:col-span-8"
                             />
                             <button
                               type="button"
@@ -1254,7 +1254,7 @@ export function ScriptLibraryWorkspace() {
                                   ),
                                 });
                               }}
-                              className="flex items-center justify-center rounded border border-[#E5DFD3] text-[#78716C] hover:text-[#7C2D36] disabled:opacity-30 sm:col-span-1"
+                              className="flex items-center justify-center rounded border border-[var(--ui-border)] text-[var(--ui-ink-muted)] hover:text-[var(--ui-accent)] disabled:opacity-30 sm:col-span-1"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1270,13 +1270,13 @@ export function ScriptLibraryWorkspace() {
 
           {/* Full-Play AI Import & Performance Validator */}
           {showImporter && (
-            <section className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-6">
+            <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+                  <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
                     Full-Play Import &amp; Cue Separation Validator
                   </h2>
-                  <p className="text-xs text-[#57534E]">
+                  <p className="text-xs text-[var(--ui-ink-secondary)]">
                     Upload a complete script (.txt, .md, .fountain, .csv) or
                     paste acts and scenes below.
                   </p>
@@ -1290,11 +1290,11 @@ export function ScriptLibraryWorkspace() {
                       setDraft(null);
                       setValidationError(null);
                     }}
-                    className="whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                    className="whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                   >
                     Load Sample (The Tempest)
                   </button>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36]">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]">
                     <Upload className="h-3.5 w-3.5" />
                     <span>Upload Script File</span>
                     <input
@@ -1312,11 +1312,11 @@ export function ScriptLibraryWorkspace() {
                 value={rawScript}
                 onChange={(e) => setRawScript(e.target.value)}
                 placeholder={`PROLOGUE: Overarching context...\nSETTING: Location and atmosphere...\n\nACT I, SCENE 1: Scene Title\n[Enter Protagonist]\nCHARACTER (softly): Spoken or sung dialogue goes here...`}
-                className="mt-4 w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3 font-mono-tabular text-xs leading-relaxed text-[#1C1917] focus:border-[#7C2D36] focus:outline-none"
+                className="mt-4 w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 font-mono-tabular text-xs leading-relaxed text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
               />
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <span className="font-mono-tabular text-[11px] text-[#78716C]">
+                <span className="font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
                   {fileName ? `Source: ${fileName} · ` : ""}
                   {rawScript.length.toLocaleString("en-US")} characters
                 </span>
@@ -1324,7 +1324,7 @@ export function ScriptLibraryWorkspace() {
                   type="button"
                   onClick={() => void handleValidatePlay()}
                   disabled={isValidating || rawScript.trim().length < 15}
-                  className="inline-flex items-center gap-2 whitespace-nowrap rounded bg-[#1C1917] px-4 py-2 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#7C2D36] disabled:opacity-50"
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] transition-colors hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-50"
                 >
                   {isValidating ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1340,16 +1340,16 @@ export function ScriptLibraryWorkspace() {
               </div>
 
               {validationError && (
-                <div className="mt-4 flex items-start gap-2 rounded border border-[#7C2D36]/40 bg-[#7C2D36]/5 p-3 text-xs text-[#7C2D36]">
+                <div className="mt-4 flex items-start gap-2 rounded border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-soft)] p-3 text-xs text-[var(--ui-accent)]">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{validationError}</span>
                 </div>
               )}
 
               {draft && (
-                <div className="mt-6 space-y-5 border-t border-[#E5DFD3] pt-5">
+                <div className="mt-6 space-y-5 border-t border-[var(--ui-border)] pt-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-[#7C2D36]">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ui-accent)]">
                       <CheckCircle2 className="h-4 w-4" />
                       <span>
                         Validated {draft.scenes.length}{" "}
@@ -1361,7 +1361,7 @@ export function ScriptLibraryWorkspace() {
                       <button
                         type="button"
                         onClick={() => handleOpenDraftInStudio(null)}
-                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                       >
                         <Play className="h-3.5 w-3.5" />
                         <span>Open in Studio</span>
@@ -1370,7 +1370,7 @@ export function ScriptLibraryWorkspace() {
                         type="button"
                         onClick={() => void handleSaveDraftAndOpen()}
                         disabled={isSaving}
-                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-4 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A] disabled:opacity-60"
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-4 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-60"
                       >
                         {isSaving ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1389,7 +1389,7 @@ export function ScriptLibraryWorkspace() {
                       onChange={(e) =>
                         setDraft({ ...draft, title: e.target.value })
                       }
-                      className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                      className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                     />
                     <input
                       type="text"
@@ -1397,14 +1397,14 @@ export function ScriptLibraryWorkspace() {
                       onChange={(e) =>
                         setDraft({ ...draft, author: e.target.value })
                       }
-                      className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                      className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                     />
                     <select
                       value={draft.styleId}
                       onChange={(e) =>
                         setDraft({ ...draft, styleId: e.target.value })
                       }
-                      className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                      className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                     >
                       {ORCHESTRATION_STYLES.map((st) => (
                         <option key={st.id} value={st.id}>
@@ -1425,17 +1425,17 @@ export function ScriptLibraryWorkspace() {
                       return (
                         <div
                           key={actor.id}
-                          className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-2.5 text-xs"
+                          className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-2.5 text-xs"
                         >
                           <div className="flex items-baseline justify-between gap-1">
-                            <span className="truncate font-semibold text-[#1C1917]">
+                            <span className="truncate font-semibold text-[var(--ui-ink)]">
                               {actor.name}
                             </span>
-                            <span className="font-mono-tabular text-[10px] text-[#7C2D36]">
+                            <span className="font-mono-tabular text-[10px] text-[var(--ui-accent)]">
                               {actor.discourse ?? "Hysteric"}
                             </span>
                           </div>
-                          <div className="mt-0.5 font-mono-tabular text-[10px] text-[#57534E]">
+                          <div className="mt-0.5 font-mono-tabular text-[10px] text-[var(--ui-ink-secondary)]">
                             DT:{dtComp.toFixed(2)} · BSS:{bss.toFixed(2)}
                           </div>
                           <select
@@ -1450,7 +1450,7 @@ export function ScriptLibraryWorkspace() {
                                 ),
                               });
                             }}
-                            className="mt-2 w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2 py-1 text-[11px] text-[#1C1917]"
+                            className="mt-2 w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-[11px] text-[var(--ui-ink)]"
                           >
                             {INSTRUMENTS.map((inst) => (
                               <option key={inst.id} value={inst.id}>
@@ -1464,7 +1464,7 @@ export function ScriptLibraryWorkspace() {
                   </div>
 
                   {activeDraftScene && (
-                    <div className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3">
+                    <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3">
                       <div className="mb-2 flex flex-wrap gap-1.5">
                         {draft.scenes.map((sc, idx) => (
                           <button
@@ -1473,15 +1473,15 @@ export function ScriptLibraryWorkspace() {
                             onClick={() => setSelectedDraftScene(idx)}
                             className={`whitespace-nowrap rounded border px-2.5 py-1 text-xs font-medium ${
                               idx === selectedDraftScene
-                                ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                                : "border-[#E5DFD3] bg-[#FFFFFF] text-[#1C1917]"
+                                ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                                : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink)]"
                             }`}
                           >
                             {sc.act}, {sc.sceneNumber}: {sc.title}
                           </button>
                         ))}
                       </div>
-                      <p className="text-xs text-[#57534E]">
+                      <p className="text-xs text-[var(--ui-ink-secondary)]">
                         {activeDraftScene.dialogueLines.length} performable
                         lines · {activeDraftScene.stageDirections.length} silent
                         stage directions.
@@ -1500,23 +1500,23 @@ export function ScriptLibraryWorkspace() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter plays by title, playwright, or theme…"
-              className="w-full max-w-md rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917] focus:border-[#7C2D36] focus:outline-none"
+              className="w-full max-w-md rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
             />
           </div>
 
           {/* Saved Repertoire Library */}
           <section className="space-y-3">
-            <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+            <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
               Your Repertoire Archive ({filteredSaved.length})
             </h2>
 
             {loadingLibrary ? (
-              <div className="flex items-center gap-2 text-xs text-[#78716C]">
+              <div className="flex items-center gap-2 text-xs text-[var(--ui-ink-muted)]">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>Loading your conservatory catalog…</span>
               </div>
             ) : filteredSaved.length === 0 ? (
-              <div className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-6 text-xs text-[#78716C]">
+              <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-6 text-xs text-[var(--ui-ink-muted)]">
                 No custom plays saved yet. Click &ldquo;New Play&rdquo;,
                 &ldquo;Import Script&rdquo;, or &ldquo;Clone to Library&rdquo; on
                 any canonical play below to begin editing Acts, Scenes, and
@@ -1527,12 +1527,12 @@ export function ScriptLibraryWorkspace() {
                 {filteredSaved.map((sc) => (
                   <article
                     key={sc.id}
-                    className="flex flex-col justify-between rounded border border-[#E5DFD3] bg-[#FFFFFF] p-5"
+                    className="flex flex-col justify-between rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-mono-tabular text-[11px] text-[#78716C]">
+                          <div className="font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
                             {sc.author} · {sc.scenes?.length || 1}{" "}
                             {(sc.scenes?.length || 1) === 1
                               ? "scene"
@@ -1542,7 +1542,7 @@ export function ScriptLibraryWorkspace() {
                               ? ` · ${sc.takes.length} takes`
                               : ""}
                           </div>
-                          <h3 className="font-display mt-0.5 truncate text-xl font-semibold text-[#1C1917]">
+                          <h3 className="font-display mt-0.5 truncate text-xl font-semibold text-[var(--ui-ink)]">
                             {sc.title}
                           </h3>
                         </div>
@@ -1554,7 +1554,7 @@ export function ScriptLibraryWorkspace() {
                               setEditingSceneIdx(0);
                             }}
                             title="Edit play, acts, and scenes"
-                            className="rounded p-1.5 text-[#57534E] hover:bg-[#FBF9F5] hover:text-[#7C2D36]"
+                            className="rounded p-1.5 text-[var(--ui-ink-secondary)] hover:bg-[var(--ui-bg)] hover:text-[var(--ui-accent)]"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
                           </button>
@@ -1562,7 +1562,7 @@ export function ScriptLibraryWorkspace() {
                             type="button"
                             onClick={() => void handleDuplicateSavedPlay(sc)}
                             title="Duplicate play"
-                            className="rounded p-1.5 text-[#57534E] hover:bg-[#FBF9F5] hover:text-[#7C2D36]"
+                            className="rounded p-1.5 text-[var(--ui-ink-secondary)] hover:bg-[var(--ui-bg)] hover:text-[var(--ui-accent)]"
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
@@ -1570,33 +1570,33 @@ export function ScriptLibraryWorkspace() {
                             type="button"
                             onClick={() => void handleDeleteSaved(sc.id)}
                             title="Delete play"
-                            className="rounded p-1.5 text-[#78716C] hover:bg-[#FBF9F5] hover:text-[#7C2D36]"
+                            className="rounded p-1.5 text-[var(--ui-ink-muted)] hover:bg-[var(--ui-bg)] hover:text-[var(--ui-accent)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </div>
                       {sc.playSetting && (
-                        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#57534E]">
-                          <strong className="text-[#1C1917]">Setting:</strong>{" "}
+                        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
+                          <strong className="text-[var(--ui-ink)]">Setting:</strong>{" "}
                           {sc.playSetting}
                         </p>
                       )}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5DFD3] pt-3">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)] pt-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleQuickPdfForPlay(sc)}
-                          className="whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 text-[11px] font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                          className="whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                         >
                           PDF Book
                         </button>
                         <button
                           type="button"
                           onClick={() => handleQuickExhibitForPlay(sc)}
-                          className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 text-[11px] font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                         >
                           <FileCode2 className="h-3 w-3" />
                           <span>Exhibit</span>
@@ -1604,7 +1604,7 @@ export function ScriptLibraryWorkspace() {
                         <button
                           type="button"
                           onClick={() => handleExportSinglePlayJson(sc)}
-                          className="whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 text-[11px] font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                          className="whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                         >
                           JSON
                         </button>
@@ -1630,9 +1630,9 @@ export function ScriptLibraryWorkspace() {
                             actors: sc.actors,
                             takes: sc.takes,
                           });
-                          router.push("/");
+                          router.push("/studio");
                         }}
-                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                       >
                         <Play className="h-3.5 w-3.5" />
                         <span>Open &amp; Play</span>
@@ -1646,17 +1646,17 @@ export function ScriptLibraryWorkspace() {
 
           {/* Canonical Multi-Scene Play Corpus */}
           <section className="space-y-3">
-            <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+            <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
               Canonical Multi-Scene Reference Plays
             </h2>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {filteredPresets.map((preset) => (
                 <article
                   key={preset.id}
-                  className="flex flex-col justify-between rounded border border-[#E5DFD3] bg-[#FFFFFF] p-5"
+                  className="flex flex-col justify-between rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5"
                 >
                   <div>
-                    <div className="flex items-center gap-2 text-xs text-[#78716C]">
+                    <div className="flex items-center gap-2 text-xs text-[var(--ui-ink-muted)]">
                       <span>{preset.author}</span>
                       <span>·</span>
                       <span>
@@ -1666,13 +1666,13 @@ export function ScriptLibraryWorkspace() {
                       <span>·</span>
                       <span>{preset.actors.length} voices</span>
                     </div>
-                    <h3 className="font-display mt-1 text-2xl font-semibold text-[#1C1917]">
+                    <h3 className="font-display mt-1 text-2xl font-semibold text-[var(--ui-ink)]">
                       {preset.title}
                     </h3>
-                    <p className="mt-1 text-xs font-medium text-[#7C2D36]">
+                    <p className="mt-1 text-xs font-medium text-[var(--ui-accent)]">
                       {preset.theme}
                     </p>
-                    <p className="mt-2 text-xs leading-relaxed text-[#57534E]">
+                    <p className="mt-2 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
                       {preset.playIntro}
                     </p>
 
@@ -1699,24 +1699,24 @@ export function ScriptLibraryWorkspace() {
                               psychometrics: preset.psychometrics,
                               actors: preset.actors,
                             });
-                            router.push("/");
+                            router.push("/studio");
                           }}
-                          className="flex w-full items-center justify-between rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-left text-xs hover:border-[#7C2D36]"
+                          className="flex w-full items-center justify-between rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-left text-xs hover:border-[var(--ui-accent)]"
                         >
-                          <span className="truncate font-medium text-[#1C1917]">
-                            <span className="font-mono-tabular text-[#7C2D36]">
+                          <span className="truncate font-medium text-[var(--ui-ink)]">
+                            <span className="font-mono-tabular text-[var(--ui-accent)]">
                               {sc.act}, {sc.sceneNumber}
                             </span>{" "}
                             — {sc.title}
                           </span>
-                          <FileText className="ml-2 h-3.5 w-3.5 shrink-0 text-[#78716C]" />
+                          <FileText className="ml-2 h-3.5 w-3.5 shrink-0 text-[var(--ui-ink-muted)]" />
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5DFD3] pt-3">
-                    <span className="font-mono-tabular text-[11px] text-[#78716C]">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)] pt-3">
+                    <span className="font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
                       τ={preset.psychometrics.trauma.toFixed(2)} · H=
                       {preset.psychometrics.entropy.toFixed(2)} ·{" "}
                       {preset.keyRoot}
@@ -1725,7 +1725,7 @@ export function ScriptLibraryWorkspace() {
                       <button
                         type="button"
                         onClick={() => void handleClonePresetToLibrary(preset)}
-                        className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                       >
                         <Copy className="h-3.5 w-3.5" />
                         <span>Clone to Archive</span>
@@ -1750,9 +1750,9 @@ export function ScriptLibraryWorkspace() {
                             psychometrics: preset.psychometrics,
                             actors: preset.actors,
                           });
-                          router.push("/");
+                          router.push("/studio");
                         }}
-                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                       >
                         <Play className="h-3.5 w-3.5" />
                         <span>Load Full Play</span>

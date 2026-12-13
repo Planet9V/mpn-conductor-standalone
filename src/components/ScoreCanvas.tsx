@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   VOCAL_FACH_SPECS,
   VOCAL_STYLES,
@@ -17,6 +17,13 @@ import {
   noteToStaffOffset,
   type MeasureRest,
 } from "@/lib/notation-engraving";
+import {
+  buildDiscGruTooltip,
+  buildDiscourseTooltip,
+  buildMeasureCalculusTooltip,
+  buildNeoRiemannianTooltip,
+  type PsychometricTooltipData,
+} from "@/lib/psychometric-tooltips";
 import { SlidersHorizontal, Volume2, VolumeX } from "lucide-react";
 
 interface ScoreCanvasProps {
@@ -205,6 +212,39 @@ export function ScoreCanvas({
     }
   }, [isPlaying, playheadX, zoom]);
 
+  const [hoveredTooltip, setHoveredTooltip] = useState<{
+    data: PsychometricTooltipData;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [hoveredStripKey, setHoveredStripKey] = useState<string | null>(null);
+
+  const showTooltipFromPointer = useCallback(
+    (e: React.MouseEvent, data: PsychometricTooltipData) => {
+      setHoveredTooltip({ data, x: e.clientX, y: e.clientY });
+    },
+    []
+  );
+
+  const moveTooltipFromPointer = useCallback((e: React.MouseEvent) => {
+    setHoveredTooltip((prev) =>
+      prev ? { ...prev, x: e.clientX, y: e.clientY } : null
+    );
+  }, []);
+
+  const showTooltipFromFocus = useCallback(
+    (e: React.FocusEvent<HTMLElement>, data: PsychometricTooltipData) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      setHoveredTooltip({ data, x: rect.right, y: rect.bottom });
+    },
+    []
+  );
+
+  const hideTooltip = useCallback(() => {
+    setHoveredTooltip(null);
+    setHoveredStripKey(null);
+  }, []);
+
   const isStaveAudible = (actorId: string) => {
     if (soloActorId) return soloActorId === actorId;
     return !mutedActorIds.has(actorId);
@@ -213,7 +253,9 @@ export function ScoreCanvas({
   return (
     <div
       ref={scrollContainerRef}
-      className="score-scroll overflow-x-auto rounded border border-[#E5DFD3] bg-[#FFFFFF]"
+      onScroll={hideTooltip}
+      onMouseLeave={hideTooltip}
+      className="score-scroll score-paper-stage overflow-x-auto border"
     >
       <div
         style={{
@@ -227,13 +269,13 @@ export function ScoreCanvas({
           role="img"
           aria-label={`Multi-stave engraved conductor score for ${score.title}`}
         >
-          {/* Archival score sheet paper */}
+          {/* Archival score sheet paper (preserved bright & crisp in every theme) */}
           <rect
             x={0}
             y={0}
             width={totalWidth}
             height={totalHeight}
-            fill="#FFFFFF"
+            style={{ fill: "var(--ui-score-paper)" }}
           />
 
           {/* Top harmonic ruler band */}
@@ -330,17 +372,37 @@ export function ScoreCanvas({
                   {chord.symbol}
                 </text>
                 {chord.operation !== "I" && (
-                  <text
-                    x={x + measureWidth - 10}
-                    y={18}
-                    textAnchor="end"
-                    fontSize={10}
-                    fontWeight={600}
-                    fill="#8A692C"
-                    style={{ fontFamily: "var(--font-mono)" }}
+                  <g
+                    className="cursor-help"
+                    onMouseEnter={(e) =>
+                      showTooltipFromPointer(
+                        e,
+                        buildNeoRiemannianTooltip(chord, mIdx + 1)
+                      )
+                    }
+                    onMouseMove={moveTooltipFromPointer}
+                    onMouseLeave={hideTooltip}
                   >
-                    [{chord.operation}]
-                  </text>
+                    <rect
+                      x={x + measureWidth - 46}
+                      y={5}
+                      width={40}
+                      height={18}
+                      rx={2}
+                      fill="transparent"
+                    />
+                    <text
+                      x={x + measureWidth - 10}
+                      y={18}
+                      textAnchor="end"
+                      fontSize={10}
+                      fontWeight={600}
+                      fill="#8A692C"
+                      style={{ fontFamily: "var(--font-mono)" }}
+                    >
+                      [{chord.operation}]
+                    </text>
+                  </g>
                 )}
                 <text
                   x={x + 8}
@@ -499,22 +561,61 @@ export function ScoreCanvas({
                         </span>
                       );
                     })()}
-                    {showCalculus && stave.psychometricDossier && (
-                      <div className="mt-1 border-t border-[#E5DFD3] pt-1 font-mono-tabular text-[9.5px] leading-snug text-[#44403C]">
-                        <div className="truncate font-semibold text-[#7C2D36]">
-                          {stave.psychometricDossier.discourseSpec.code} ·{" "}
-                          {stave.psychometricDossier.discourseSpec.matheme}
+                    {showCalculus && stave.psychometricDossier && (() => {
+                      const dossier = stave.psychometricDossier;
+                      return (
+                        <div className="mt-1 border-t border-[#E5DFD3] pt-1 font-mono-tabular text-[9.5px] leading-snug text-[#44403C]">
+                          <div
+                            tabIndex={0}
+                            onMouseEnter={(e) =>
+                              showTooltipFromPointer(
+                                e,
+                                buildDiscourseTooltip(dossier, stave.actorName)
+                              )
+                            }
+                            onMouseMove={moveTooltipFromPointer}
+                            onMouseLeave={hideTooltip}
+                            onFocus={(e) =>
+                              showTooltipFromFocus(
+                                e,
+                                buildDiscourseTooltip(dossier, stave.actorName)
+                              )
+                            }
+                            onBlur={hideTooltip}
+                            className="-mx-0.5 cursor-help truncate rounded px-0.5 font-semibold text-[#7C2D36] underline decoration-dotted decoration-[#C98D94]/80 underline-offset-2 transition-colors hover:bg-[#7C2D36]/10 focus:bg-[#7C2D36]/10 focus:outline-none"
+                          >
+                            {dossier.discourseSpec.code} ·{" "}
+                            {dossier.discourseSpec.matheme}
+                          </div>
+                          <div
+                            tabIndex={0}
+                            onMouseEnter={(e) =>
+                              showTooltipFromPointer(
+                                e,
+                                buildDiscGruTooltip(dossier, stave.actorName)
+                              )
+                            }
+                            onMouseMove={moveTooltipFromPointer}
+                            onMouseLeave={hideTooltip}
+                            onFocus={(e) =>
+                              showTooltipFromFocus(
+                                e,
+                                buildDiscGruTooltip(dossier, stave.actorName)
+                              )
+                            }
+                            onBlur={hideTooltip}
+                            className="-mx-0.5 cursor-help truncate rounded px-0.5 text-[#57534E] underline decoration-dotted decoration-[#C8BFB0] underline-offset-2 transition-colors hover:bg-[#8A692C]/10 hover:text-[#1C1917] focus:bg-[#8A692C]/10 focus:outline-none"
+                          >
+                            D{dossier.disc.D.toFixed(1)} I
+                            {dossier.disc.I.toFixed(1)} S
+                            {dossier.disc.S.toFixed(1)} C
+                            {dossier.disc.C.toFixed(1)} · r
+                            {dossier.gruResetGate.toFixed(2)} z
+                            {dossier.gruUpdateGate.toFixed(2)}
+                          </div>
                         </div>
-                        <div className="truncate text-[#57534E]">
-                          D{stave.psychometricDossier.disc.D.toFixed(1)} I
-                          {stave.psychometricDossier.disc.I.toFixed(1)} S
-                          {stave.psychometricDossier.disc.S.toFixed(1)} C
-                          {stave.psychometricDossier.disc.C.toFixed(1)} · r
-                          {stave.psychometricDossier.gruResetGate.toFixed(2)} z
-                          {stave.psychometricDossier.gruUpdateGate.toFixed(2)}
-                        </div>
-                      </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 </foreignObject>
 
@@ -1016,16 +1117,22 @@ export function ScoreCanvas({
                             ? bottomLineY + 52
                             : bottomLineY + 32;
                           const stripH = engravingTier === "full" ? 42 : 24;
+                          const stripKey = `${stave.actorId}:${mIdx}`;
+                          const isStripHovered = hoveredStripKey === stripKey;
                           const isInspected =
                             inspectedCell?.actorId === stave.actorId &&
                             inspectedCell?.measureIndex === mIdx;
                           const stripFill = isInspected
                             ? "#F5E7E9"
+                            : isStripHovered
+                            ? "#F7F1E6"
                             : calc.isScansion
                             ? "#FDF3F4"
                             : "#FBF9F5";
                           const stripStroke = isInspected
                             ? "#7C2D36"
+                            : isStripHovered
+                            ? "#8A692C"
                             : calc.isScansion
                             ? "#C98D94"
                             : "#E5DFD3";
@@ -1059,8 +1166,24 @@ export function ScoreCanvas({
                                     }
                                   : undefined
                               }
+                              onMouseEnter={(e) => {
+                                setHoveredStripKey(stripKey);
+                                showTooltipFromPointer(
+                                  e,
+                                  buildMeasureCalculusTooltip({
+                                    calc,
+                                    actorName: stave.actorName,
+                                    measureNumber: mIdx + 1,
+                                    chordSymbol: measure.chordSymbol,
+                                    engravingTier,
+                                    canInspect: Boolean(onInspectMeasure),
+                                  })
+                                );
+                              }}
+                              onMouseMove={moveTooltipFromPointer}
+                              onMouseLeave={hideTooltip}
                               className={
-                                onInspectMeasure ? "cursor-pointer" : undefined
+                                onInspectMeasure ? "cursor-pointer" : "cursor-help"
                               }
                               aria-label={`Inspect McKenney-Lacan calculus for ${stave.actorName} measure ${mIdx + 1}: ${calc.symbolicBadge}`}
                             >
@@ -1072,7 +1195,9 @@ export function ScoreCanvas({
                                 rx={2}
                                 fill={stripFill}
                                 stroke={stripStroke}
-                                strokeWidth={isInspected ? 1.35 : 0.75}
+                                strokeWidth={
+                                  isInspected ? 1.35 : isStripHovered ? 1.15 : 0.75
+                                }
                               />
                               <text
                                 x={mx + 8}
@@ -1130,17 +1255,102 @@ export function ScoreCanvas({
                 y1={0}
                 x2={playheadX}
                 y2={totalHeight}
-                stroke="#7C2D36"
-                strokeWidth={1.8}
+                style={{ stroke: "var(--ui-playhead)" }}
+                strokeWidth={1.85}
               />
               <polygon
                 points={`${playheadX - 5},0 ${playheadX + 5},0 ${playheadX},7`}
-                fill="#7C2D36"
+                style={{ fill: "var(--ui-playhead)" }}
               />
             </g>
           )}
         </svg>
       </div>
+
+      {/* Viewport-clamped Psychometric Notation Glossary Tooltip (rendered outside SVG) */}
+      {hoveredTooltip && (() => {
+        const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+        const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+        const tooltipW = 348;
+        const estimatedH = Math.min(
+          420,
+          98 + hoveredTooltip.data.items.length * 54
+        );
+        const rawLeft = hoveredTooltip.x + 16;
+        const left =
+          rawLeft + tooltipW > vw - 12
+            ? Math.max(12, hoveredTooltip.x - tooltipW - 16)
+            : Math.max(12, rawLeft);
+        const rawTop = hoveredTooltip.y + 16;
+        const top =
+          rawTop + estimatedH > vh - 12
+            ? Math.max(12, hoveredTooltip.y - estimatedH - 12)
+            : Math.max(12, rawTop);
+
+        return (
+          <div
+            role="tooltip"
+            style={{ left: `${left}px`, top: `${top}px`, width: `${tooltipW}px` }}
+            className="pointer-events-none fixed z-[120] rounded-md border border-[#44403C] bg-[#1C1917]/[0.97] p-3 text-[#FBF9F5] shadow-2xl backdrop-blur-sm"
+          >
+            <div className="flex items-baseline justify-between gap-2 border-b border-[#44403C]/80 pb-1.5">
+              <div className="min-w-0">
+                <div className="font-mono-tabular text-[9px] font-semibold uppercase tracking-[0.14em] text-[#D4B475]">
+                  {hoveredTooltip.data.category}
+                </div>
+                <div className="truncate font-display text-[13.5px] font-semibold leading-snug text-[#FBF9F5]">
+                  {hoveredTooltip.data.title}
+                </div>
+              </div>
+              {hoveredTooltip.data.subtitle && (
+                <div className="shrink-0 rounded border border-[#44403C] bg-[#292524] px-1.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-[#E8A5AD]">
+                  {hoveredTooltip.data.subtitle}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-2 space-y-1.5">
+              {hoveredTooltip.data.items.map((item, idx) => {
+                const badgeTone =
+                  item.accent === "crimson"
+                    ? "border-[#7C2D36] bg-[#7C2D36]/25 text-[#F4B4BC]"
+                    : item.accent === "gold"
+                    ? "border-[#8A692C] bg-[#8A692C]/25 text-[#E8CF96]"
+                    : item.accent === "navy"
+                    ? "border-[#3B5998] bg-[#1E3A8A]/35 text-[#BFDBFE]"
+                    : "border-[#57534E] bg-[#292524] text-[#E7E5E4]";
+
+                return (
+                  <div
+                    key={`${item.symbol}-${idx}`}
+                    className="grid grid-cols-[auto_1fr] items-start gap-2 text-[11px] leading-snug"
+                  >
+                    <span
+                      className={`mt-0.5 inline-block min-w-[46px] rounded border px-1.5 py-0.5 text-center font-mono-tabular text-[10px] font-semibold ${badgeTone}`}
+                    >
+                      {item.symbol}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[#FBF9F5]">
+                        {item.label}
+                      </div>
+                      <div className="text-[10.5px] leading-relaxed text-[#D6D3D1]">
+                        {item.detail}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {hoveredTooltip.data.footer && (
+              <div className="mt-2 border-t border-[#44403C]/80 pt-1.5 font-mono-tabular text-[9.5px] text-[#A8A29E]">
+                {hoveredTooltip.data.footer}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

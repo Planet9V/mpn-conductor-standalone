@@ -519,19 +519,19 @@ export function VoiceLabWorkspace() {
         },
       ],
     });
-    router.push("/");
+    router.push("/studio");
   };
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-[#E5DFD3] pb-4">
-        <span className="font-mono-tabular text-[11px] uppercase tracking-wider text-[#7C2D36]">
+      <div className="border-b border-[var(--ui-border)] pb-4">
+        <span className="font-mono-tabular text-[11px] uppercase tracking-wider text-[var(--ui-accent)]">
           Acoustic DSP &amp; Prosodic Psychometrics
         </span>
-        <h1 className="font-display mt-1 text-3xl font-semibold text-[#1C1917]">
+        <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ui-ink)]">
           Voice &amp; Audio Psychometric Lab
         </h1>
-        <p className="mt-1 max-w-3xl text-sm text-[#57534E]">
+        <p className="mt-1 max-w-3xl text-sm text-[var(--ui-ink-secondary)]">
           Record spoken dramatic text from your microphone or upload an audio
           file. Real browser DSP telemetry combines with Gemini speech
           transcription to infer McKenney-Lacan coordinates ready for Lyria 3
@@ -541,16 +541,16 @@ export function VoiceLabWorkspace() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Recorder & Upload */}
-        <section className="space-y-4 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-5 lg:col-span-5">
+        <section className="space-y-4 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 lg:col-span-5">
           <div>
-            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
               Recording Title
             </label>
             <input
               type="text"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs text-[#1C1917]"
+              className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs text-[var(--ui-ink)]"
             />
           </div>
 
@@ -558,7 +558,7 @@ export function VoiceLabWorkspace() {
             ref={canvasRef}
             width={420}
             height={90}
-            className="h-24 w-full rounded border border-[#E5DFD3] bg-[#FBF9F5]"
+            className="h-24 w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)]"
           />
 
           <div className="flex flex-wrap items-center gap-2">
@@ -566,7 +566,7 @@ export function VoiceLabWorkspace() {
               <button
                 type="button"
                 onClick={() => void startRecording()}
-                className="inline-flex items-center gap-2 rounded bg-[#7C2D36] px-4 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A]"
+                className="inline-flex items-center gap-2 rounded bg-[var(--ui-accent)] px-4 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
               >
                 <Mic className="h-4 w-4" />
                 <span>Record Microphone</span>
@@ -575,14 +575,14 @@ export function VoiceLabWorkspace() {
               <button
                 type="button"
                 onClick={stopRecording}
-                className="inline-flex items-center gap-2 rounded bg-[#1C1917] px-4 py-2 text-xs font-semibold text-[#FBF9F5]"
+                className="inline-flex items-center gap-2 rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)]"
               >
                 <MicOff className="h-4 w-4" />
                 <span>Stop Recording</span>
               </button>
             )}
 
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36]">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]">
               <Upload className="h-3.5 w-3.5" />
               <span>Upload Audio (.wav / .mp3 / .webm)</span>
               <input
@@ -595,13 +595,13 @@ export function VoiceLabWorkspace() {
           </div>
 
           {audioPreviewUrl && (
-            <div className="space-y-3 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3">
+            <div className="space-y-3 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3">
               <audio src={audioPreviewUrl} controls className="h-9 w-full" />
               <button
                 type="button"
                 onClick={() => void handleAnalyzeAudio()}
                 disabled={isAnalyzing}
-                className="inline-flex w-full items-center justify-center gap-2 rounded bg-[#1C1917] px-4 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36] disabled:opacity-60"
+                className="inline-flex w-full items-center justify-center gap-2 rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-60"
               >
                 {isAnalyzing ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -618,7 +618,7 @@ export function VoiceLabWorkspace() {
           )}
 
           {error && (
-            <div className="flex items-start gap-2 rounded border border-[#7C2D36]/40 bg-[#7C2D36]/5 p-3 text-xs text-[#7C2D36]">
+            <div className="flex items-start gap-2 rounded border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-soft)] p-3 text-xs text-[var(--ui-accent)]">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -626,10 +626,10 @@ export function VoiceLabWorkspace() {
         </section>
 
         {/* Right: Results & Radar */}
-        <section className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-5 lg:col-span-7">
+        <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 lg:col-span-7">
           {!result ? (
-            <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-center text-sm text-[#78716C]">
-              <p className="font-display text-xl text-[#1C1917]">
+            <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-center text-sm text-[var(--ui-ink-muted)]">
+              <p className="font-display text-xl text-[var(--ui-ink)]">
                 Awaiting Spoken Sample
               </p>
               <p className="mt-1 max-w-sm text-xs">
@@ -642,10 +642,10 @@ export function VoiceLabWorkspace() {
             <div className="space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+                  <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
                     {result.label}
                   </h2>
-                  <p className="font-mono-tabular text-xs text-[#78716C]">
+                  <p className="font-mono-tabular text-xs text-[var(--ui-ink-muted)]">
                     Duration: {result.durationSeconds}s · RMS:{" "}
                     {result.acousticMetrics.rmsEnergy} · Centroid:{" "}
                     {result.acousticMetrics.spectralCentroidHz} Hz · Cadence:{" "}
@@ -656,7 +656,7 @@ export function VoiceLabWorkspace() {
                   type="button"
                   onClick={() => void handleSaveAnalysis()}
                   disabled={isSaving}
-                  className="inline-flex items-center gap-1.5 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                  className="inline-flex items-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                 >
                   {isSaving ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -670,41 +670,41 @@ export function VoiceLabWorkspace() {
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-3">
                   <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                       Verbatim Transcript
                     </div>
-                    <p className="mt-1 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3 font-display text-base italic text-[#1C1917]">
+                    <p className="mt-1 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 font-display text-base italic text-[var(--ui-ink)]">
                       “{result.transcript || "No speech detected."}”
                     </p>
                   </div>
                   <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                       Psychometric Rationale
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[#57534E]">
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
                       {result.rationale}
                     </p>
                   </div>
                 </div>
 
-                <div className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3">
+                <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3">
                   <PsychometricRadarSvg psychometrics={result.psychometrics} />
                   <div className="mt-2 grid grid-cols-3 gap-2 text-center font-mono-tabular text-[11px]">
                     <div>
-                      <span className="text-[#78716C]">τ Trauma</span>
-                      <div className="font-semibold text-[#1C1917]">
+                      <span className="text-[var(--ui-ink-muted)]">τ Trauma</span>
+                      <div className="font-semibold text-[var(--ui-ink)]">
                         {result.psychometrics.trauma.toFixed(2)}
                       </div>
                     </div>
                     <div>
-                      <span className="text-[#78716C]">H Entropy</span>
-                      <div className="font-semibold text-[#1C1917]">
+                      <span className="text-[var(--ui-ink-muted)]">H Entropy</span>
+                      <div className="font-semibold text-[var(--ui-ink)]">
                         {result.psychometrics.entropy.toFixed(2)}
                       </div>
                     </div>
                     <div>
-                      <span className="text-[#78716C]">Stability</span>
-                      <div className="font-semibold text-[#1C1917]">
+                      <span className="text-[var(--ui-ink-muted)]">Stability</span>
+                      <div className="font-semibold text-[var(--ui-ink)]">
                         {result.psychometrics.stability.toFixed(2)}
                       </div>
                     </div>
@@ -712,7 +712,7 @@ export function VoiceLabWorkspace() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 border-t border-[#E5DFD3] pt-4">
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--ui-border)] pt-4">
                 <button
                   type="button"
                   onClick={() =>
@@ -727,7 +727,7 @@ export function VoiceLabWorkspace() {
                       false
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded bg-[#1C1917] px-4 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+                  className="inline-flex items-center gap-1.5 rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                 >
                   <Music className="h-3.5 w-3.5" />
                   <span>Compose Instrumental Score in Studio</span>
@@ -746,7 +746,7 @@ export function VoiceLabWorkspace() {
                       true
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded bg-[#7C2D36] px-4 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A]"
+                  className="inline-flex items-center gap-1.5 rounded bg-[var(--ui-accent)] px-4 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>Compose Sung Libretto Setting in Studio</span>
@@ -760,18 +760,18 @@ export function VoiceLabWorkspace() {
       {/* Saved Voice Analyses History */}
       {visibleSavedAnalyses.length > 0 && (
         <section className="space-y-3">
-          <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+          <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
             Saved Voice Analyses (Firebase)
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {visibleSavedAnalyses.map((item) => (
               <div
                 key={item.id}
-                className="flex flex-col justify-between rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4"
+                className="flex flex-col justify-between rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+                    <h3 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
                       {item.label}
                     </h3>
                     <button
@@ -782,18 +782,18 @@ export function VoiceLabWorkspace() {
                           prev.filter((x) => x.id !== item.id)
                         );
                       }}
-                      className="text-[#78716C] hover:text-[#7C2D36]"
+                      className="text-[var(--ui-ink-muted)] hover:text-[var(--ui-accent)]"
                       aria-label="Delete saved voice analysis"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
-                  <p className="mt-1 line-clamp-2 font-display text-sm italic text-[#57534E]">
+                  <p className="mt-1 line-clamp-2 font-display text-sm italic text-[var(--ui-ink-secondary)]">
                     “{item.transcript}”
                   </p>
                 </div>
-                <div className="mt-3 flex items-center justify-between border-t border-[#E5DFD3] pt-2.5">
-                  <span className="font-mono-tabular text-[11px] text-[#78716C]">
+                <div className="mt-3 flex items-center justify-between border-t border-[var(--ui-border)] pt-2.5">
+                  <span className="font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
                     τ={item.psychometrics.trauma.toFixed(2)} · H=
                     {item.psychometrics.entropy.toFixed(2)}
                   </span>
@@ -810,7 +810,7 @@ export function VoiceLabWorkspace() {
                           false
                         )
                       }
-                      className="text-xs font-medium text-[#1C1917] underline"
+                      className="text-xs font-medium text-[var(--ui-ink)] underline"
                     >
                       Instrumental
                     </button>
@@ -826,7 +826,7 @@ export function VoiceLabWorkspace() {
                           true
                         )
                       }
-                      className="text-xs font-semibold text-[#7C2D36] underline"
+                      className="text-xs font-semibold text-[var(--ui-accent)] underline"
                     >
                       Sung
                     </button>

@@ -147,21 +147,21 @@ export function LivePerturbationPodium({
   return (
     <div className="space-y-4">
       {/* Podium Status Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-3 font-mono-tabular text-[11px]">
-          <span className="font-semibold text-[#7C2D36]">
+          <span className="font-semibold text-[var(--ui-accent)]">
             {isPlaying
               ? `LIVE PODIUM · Barline-Quantized (m.${currentMeasure + 1})`
               : `COUNTERFACTUAL PODIUM · Standby (m.${currentMeasure + 1})`}
           </span>
-          <span className="text-[#57534E]">
+          <span className="text-[var(--ui-ink-secondary)]">
             Diverged Scenes: {studio.counterfactualImpact.divergedScenes}/
             {studio.scenes.length}
           </span>
-          <span className="text-[#57534E]">
+          <span className="text-[var(--ui-ink-secondary)]">
             Max Δτ: +{studio.counterfactualImpact.maxTraumaDelta.toFixed(2)}
           </span>
-          <span className="text-[#8A692C]">
+          <span className="text-[var(--ui-accent-secondary)]">
             Active Perturbations: {studio.perturbations.length}
           </span>
         </div>
@@ -172,7 +172,7 @@ export function LivePerturbationPodium({
               studio.clearPerturbations();
               setStatusNotice("Reset all counterfactual branches to baseline.");
             }}
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium text-[#1C1917] hover:border-[#7C2D36]"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
           >
             <RotateCcw className="h-3 w-3" />
             <span>Reset Branch</span>
@@ -183,11 +183,11 @@ export function LivePerturbationPodium({
       {/* 3 Counterfactual Intervention Controls */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {/* 1. Trauma Shock & Thom Cusp Scansion Cut */}
-        <div className="space-y-2.5 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-3">
-          <div className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+        <div className="space-y-2.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3">
+          <div className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
             1. Shock &amp; Thom Cusp Scansion
           </div>
-          <label className="block font-mono-tabular text-[11px] text-[#57534E]">
+          <label className="block font-mono-tabular text-[11px] text-[var(--ui-ink-secondary)]">
             Impulse Magnitude: {Math.round(shockMagnitude * 100)}%
             <input
               type="range"
@@ -196,14 +196,14 @@ export function LivePerturbationPodium({
               step={0.05}
               value={shockMagnitude}
               onChange={(e) => setShockMagnitude(Number(e.target.value))}
-              className="mt-1 w-full accent-[#7C2D36]"
+              className="mt-1 w-full accent-[var(--ui-accent)]"
             />
           </label>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={triggerTraumaShock}
-              className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded bg-[#1C1917] px-2.5 py-1.5 text-[11px] font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+              className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
             >
               <Zap className="h-3.5 w-3.5" />
               <span>Trauma Shock</span>
@@ -211,7 +211,7 @@ export function LivePerturbationPodium({
             <button
               type="button"
               onClick={triggerThomScansion}
-              className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded bg-[#7C2D36] px-2.5 py-1.5 text-[11px] font-semibold text-[#FBF9F5] hover:bg-[#63222A]"
+              className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded bg-[var(--ui-accent)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
             >
               <Scissors className="h-3.5 w-3.5" />
               <span>Scansion Cut</span>
@@ -220,8 +220,8 @@ export function LivePerturbationPodium({
         </div>
 
         {/* 2. Sever / Reconcile Gottman Alliance */}
-        <div className="space-y-2.5 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-3">
-          <div className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#8A692C]">
+        <div className="space-y-2.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3">
+          <div className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent-secondary)]">
             2. Multi-Act Gottman Dyad Branch
           </div>
           <div className="grid grid-cols-2 gap-1.5">
@@ -229,7 +229,7 @@ export function LivePerturbationPodium({
               aria-label="Dyad Source Actor"
               value={effectiveDyadSrc}
               onChange={(e) => setDyadSource(e.target.value)}
-              className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 text-[11px]"
+              className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px]"
             >
               {studio.actors.map((a) => (
                 <option key={a.id} value={a.name}>
@@ -241,7 +241,7 @@ export function LivePerturbationPodium({
               aria-label="Dyad Target Actor"
               value={effectiveDyadTgt}
               onChange={(e) => setDyadTarget(e.target.value)}
-              className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 text-[11px]"
+              className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px]"
             >
               {studio.actors.map((a) => (
                 <option key={a.id} value={a.name}>
@@ -255,7 +255,7 @@ export function LivePerturbationPodium({
               type="button"
               onClick={() => triggerDyadAction("sever_gottman")}
               disabled={effectiveDyadSrc === effectiveDyadTgt}
-              className="flex-1 whitespace-nowrap rounded border border-[#7C2D36] bg-[#FBF9F5] px-2 py-1.5 text-[11px] font-semibold text-[#7C2D36] hover:bg-[#7C2D36] hover:text-[#FBF9F5] disabled:opacity-40"
+              className="flex-1 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-bg)] px-2 py-1.5 text-[11px] font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-40"
             >
               Sever Bond
             </button>
@@ -263,7 +263,7 @@ export function LivePerturbationPodium({
               type="button"
               onClick={() => triggerDyadAction("reconcile_gottman")}
               disabled={effectiveDyadSrc === effectiveDyadTgt}
-              className="flex-1 whitespace-nowrap rounded border border-[#2F5D50] bg-[#FBF9F5] px-2 py-1.5 text-[11px] font-semibold text-[#2F5D50] hover:bg-[#2F5D50] hover:text-[#FBF9F5] disabled:opacity-40"
+              className="flex-1 whitespace-nowrap rounded border border-[#2F5D50] bg-[var(--ui-bg)] px-2 py-1.5 text-[11px] font-semibold text-[#2F5D50] hover:bg-[#2F5D50] hover:text-[#FBF9F5] disabled:opacity-40"
             >
               Reconcile
             </button>
@@ -271,8 +271,8 @@ export function LivePerturbationPodium({
         </div>
 
         {/* 3. Lacanian Discourse Inversion */}
-        <div className="space-y-2.5 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-3">
-          <div className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+        <div className="space-y-2.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3">
+          <div className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
             3. Lacanian Discourse Inversion
           </div>
           <div className="grid grid-cols-2 gap-1.5">
@@ -280,7 +280,7 @@ export function LivePerturbationPodium({
               aria-label="Target Character"
               value={effectiveActorId}
               onChange={(e) => setSelectedActorId(e.target.value)}
-              className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 text-[11px]"
+              className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px]"
             >
               {studio.actors.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -294,7 +294,7 @@ export function LivePerturbationPodium({
               onChange={(e) =>
                 setSelectedDiscourse(e.target.value as LacanianDiscourse)
               }
-              className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 text-[11px]"
+              className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px]"
             >
               {DISCOURSES.map((d) => (
                 <option key={d} value={d}>
@@ -306,7 +306,7 @@ export function LivePerturbationPodium({
           <button
             type="button"
             onClick={triggerDiscourseInversion}
-            className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded border border-[#1C1917] bg-[#FBF9F5] px-2.5 py-1.5 text-[11px] font-semibold text-[#1C1917] hover:bg-[#1C1917] hover:text-[#FBF9F5]"
+            className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-ink)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-inverse-bg)] hover:text-[#FBF9F5]"
           >
             <GitBranch className="h-3.5 w-3.5" />
             <span>Invert Downstream Discourse</span>
@@ -316,12 +316,12 @@ export function LivePerturbationPodium({
 
       {/* Active Perturbation Ledger & Persistent Character Leitmotif Evolution */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <div className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3">
-          <div className="mb-2 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+        <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3">
+          <div className="mb-2 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
             Active Counterfactual Events ({studio.perturbations.length})
           </div>
           {studio.perturbations.length === 0 ? (
-            <p className="text-xs italic text-[#78716C]">
+            <p className="text-xs italic text-[var(--ui-ink-muted)]">
               No live perturbations active. Inject a Trauma Shock, Sever a
               Gottman Bond, or trigger a Scansion Cut above to branch downstream
               acts.
@@ -331,20 +331,20 @@ export function LivePerturbationPodium({
               {studio.perturbations.map((ev) => (
                 <div
                   key={ev.id}
-                  className="flex items-center justify-between gap-2 rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs"
                 >
                   <div className="min-w-0">
-                    <span className="font-mono-tabular text-[10px] font-semibold text-[#7C2D36]">
+                    <span className="font-mono-tabular text-[10px] font-semibold text-[var(--ui-accent)]">
                       Sc.{ev.sceneIndex + 1} · m.{ev.measureIndex + 1}
                     </span>
-                    <span className="ml-2 truncate text-[#1C1917]">
+                    <span className="ml-2 truncate text-[var(--ui-ink)]">
                       {ev.label}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => studio.removePerturbation(ev.id)}
-                    className="text-[#78716C] hover:text-[#7C2D36]"
+                    className="text-[var(--ui-ink-muted)] hover:text-[var(--ui-accent)]"
                     title="Remove perturbation"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -355,28 +355,28 @@ export function LivePerturbationPodium({
           )}
         </div>
 
-        <div className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3">
+        <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+            <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
               Persistent Character Leitmotif Cells (Neo-Riemannian Act State)
             </span>
-            <Activity className="h-3.5 w-3.5 text-[#8A692C]" />
+            <Activity className="h-3.5 w-3.5 text-[var(--ui-accent-secondary)]" />
           </div>
           <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {(studio.activeContinuity?.leitmotifs ?? []).map((lm) => (
               <div
                 key={lm.actorId}
-                className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-[11px]"
+                className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[11px]"
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="truncate font-semibold text-[#1C1917]">
+                  <span className="truncate font-semibold text-[var(--ui-ink)]">
                     {lm.actorName}
                   </span>
-                  <span className="font-mono-tabular text-[10px] text-[#8A692C]">
+                  <span className="font-mono-tabular text-[10px] text-[var(--ui-accent-secondary)]">
                     {lm.transformationTag}
                   </span>
                 </div>
-                <div className="font-mono-tabular text-[10px] text-[#78716C]">
+                <div className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
                   PC Cell: [{lm.transformedPitchClasses.join(", ")}]
                 </div>
               </div>
@@ -386,13 +386,13 @@ export function LivePerturbationPodium({
       </div>
 
       {/* Multi-Take Conservatory Versioning */}
-      <div className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-3">
+      <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+            <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
               Conservatory Multi-Take Versioning ({studio.takes.length})
             </span>
-            <p className="text-[11px] text-[#57534E]">
+            <p className="text-[11px] text-[var(--ui-ink-secondary)]">
               Archive and compare distinct psychoanalytic readings (e.g.,
               &ldquo;Take A: Master Hegemony&rdquo; vs. &ldquo;Take B: Hysteric
               Rupture&rdquo;).
@@ -406,19 +406,19 @@ export function LivePerturbationPodium({
             value={takeName}
             onChange={(e) => setTakeName(e.target.value)}
             placeholder="Take label (e.g., Take B: Hysteric Rupture)…"
-            className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs sm:col-span-5"
+            className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs sm:col-span-5"
           />
           <input
             type="text"
             value={takeNote}
             onChange={(e) => setTakeNote(e.target.value)}
             placeholder="Interpretive note…"
-            className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs sm:col-span-5"
+            className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs sm:col-span-5"
           />
           <button
             type="button"
             onClick={handleSaveTake}
-            className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A] sm:col-span-2"
+            className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] sm:col-span-2"
           >
             <BookmarkPlus className="h-3.5 w-3.5" />
             <span>Save Take</span>
@@ -434,15 +434,15 @@ export function LivePerturbationPodium({
                   key={t.id}
                   className={`flex items-center justify-between gap-2 rounded border px-3 py-2 text-xs ${
                     isActive
-                      ? "border-[#7C2D36] bg-[#FBF9F5]"
-                      : "border-[#E5DFD3] bg-[#FFFFFF]"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-bg)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-surface)]"
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="truncate font-semibold text-[#1C1917]">
+                    <div className="truncate font-semibold text-[var(--ui-ink)]">
                       {t.name}
                     </div>
-                    <div className="truncate font-mono-tabular text-[10px] text-[#78716C]">
+                    <div className="truncate font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
                       τ={t.psychometrics.trauma.toFixed(2)} · γ=
                       {t.continuityGamma.toFixed(2)} · {t.perturbations.length}{" "}
                       perturbations
@@ -456,7 +456,7 @@ export function LivePerturbationPodium({
                         studio.loadTakeSnapshot(t.id);
                         setStatusNotice(`Restored "${t.name}".`);
                       }}
-                      className="whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-2 py-1 text-[11px] font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                      className="whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                     >
                       Restore
                     </button>
@@ -464,7 +464,7 @@ export function LivePerturbationPodium({
                       type="button"
                       onClick={() => studio.deleteTakeSnapshot(t.id)}
                       title="Delete take"
-                      className="rounded p-1 text-[#78716C] hover:text-[#7C2D36]"
+                      className="rounded p-1 text-[var(--ui-ink-muted)] hover:text-[var(--ui-accent)]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -477,7 +477,7 @@ export function LivePerturbationPodium({
       </div>
 
       {statusNotice && (
-        <div className="font-mono-tabular text-[11px] text-[#7C2D36]">
+        <div className="font-mono-tabular text-[11px] text-[var(--ui-accent)]">
           {statusNotice}
         </div>
       )}

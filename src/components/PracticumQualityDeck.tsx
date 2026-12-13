@@ -256,15 +256,15 @@ export function PracticumQualityDeck({
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {/* LEFT COLUMN: PRIORITY 1 — PRACTICUM MUSICALITY & ACOUSTIC MASTERING DIALS */}
-      <div className="space-y-3 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3.5 lg:col-span-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DFD3] pb-2">
+      <div className="space-y-3 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3.5 lg:col-span-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-2">
           <div className="flex items-center gap-2">
-            <Sliders className="h-4 w-4 text-[#7C2D36]" />
+            <Sliders className="h-4 w-4 text-[var(--ui-accent)]" />
             <div>
-              <h4 className="font-display text-sm font-semibold text-[#1C1917]">
+              <h4 className="font-display text-sm font-semibold text-[var(--ui-ink)]">
                 Practicum Phrasing, Voicing &amp; Hall Acoustics
               </h4>
-              <p className="text-[11px] text-[#78716C]">
+              <p className="text-[11px] text-[var(--ui-ink-muted)]">
                 Live non-destructive musicality dials applied across playback,
                 WAV rendering, and multi-act stitching.
               </p>
@@ -273,7 +273,7 @@ export function PracticumQualityDeck({
           <button
             type="button"
             onClick={() => studio.resetPracticumConfig()}
-            className="inline-flex items-center gap-1 rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#57534E] hover:border-[#7C2D36] hover:text-[#1C1917]"
+            className="inline-flex items-center gap-1 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)]"
           >
             <RotateCcw className="h-3 w-3" />
             <span>Defaults</span>
@@ -283,10 +283,10 @@ export function PracticumQualityDeck({
         {/* Concert Hall Acoustic Preset */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
               Concert Space Acoustics
             </span>
-            <span className="font-mono-tabular text-[11px] text-[#7C2D36]">
+            <span className="font-mono-tabular text-[11px] text-[var(--ui-accent)]">
               {HALL_ACOUSTIC_LIST.find((h) => h.id === cfg.hallPreset)?.label}
             </span>
           </div>
@@ -303,8 +303,8 @@ export function PracticumQualityDeck({
                 }
                 className={`rounded border px-2 py-1.5 text-left text-[11px] font-medium transition-colors ${
                   cfg.hallPreset === hall.id
-                    ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                    : "border-[#E5DFD3] bg-[#FFFFFF] text-[#1C1917] hover:border-[#7C2D36]"
+                    ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                    : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                 }`}
               >
                 {hall.shortLabel}
@@ -315,12 +315,12 @@ export function PracticumQualityDeck({
 
         {/* Core Musicality Dials */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block space-y-1 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-2.5">
+          <label className="block space-y-1 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-2.5">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold text-[#1C1917]">
+              <span className="font-semibold text-[var(--ui-ink)]">
                 Spotlight Texture Ducking
               </span>
-              <span className="font-mono-tabular font-semibold text-[#7C2D36]">
+              <span className="font-mono-tabular font-semibold text-[var(--ui-accent)]">
                 {Math.round(cfg.spotlightDucking * 100)}%
               </span>
             </div>
@@ -336,20 +336,20 @@ export function PracticumQualityDeck({
                   spotlightDucking: Number(e.target.value),
                 }))
               }
-              className="w-full accent-[#7C2D36]"
+              className="w-full accent-[var(--ui-accent)]"
             />
-            <span className="block text-[10px] text-[#78716C]">
+            <span className="block text-[10px] text-[var(--ui-ink-muted)]">
               Thins companion staves into sustained support during active vocal
               bars.
             </span>
           </label>
 
-          <label className="block space-y-1 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-2.5">
+          <label className="block space-y-1 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-2.5">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold text-[#1C1917]">
+              <span className="font-semibold text-[var(--ui-ink)]">
                 4-Bar Phrase Arc &amp; Rubato
               </span>
-              <span className="font-mono-tabular font-semibold text-[#7C2D36]">
+              <span className="font-mono-tabular font-semibold text-[var(--ui-accent)]">
                 {Math.round(cfg.phraseArcDepth * 100)}%
               </span>
             </div>
@@ -365,20 +365,20 @@ export function PracticumQualityDeck({
                   phraseArcDepth: Number(e.target.value),
                 }))
               }
-              className="w-full accent-[#7C2D36]"
+              className="w-full accent-[var(--ui-accent)]"
             />
-            <span className="block text-[10px] text-[#78716C]">
+            <span className="block text-[10px] text-[var(--ui-ink-muted)]">
               Sculpts hairpin velocity contours, cadential ritardando, and vocal
               breath pauses.
             </span>
           </label>
 
-          <label className="block space-y-1 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-2.5">
+          <label className="block space-y-1 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-2.5">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold text-[#1C1917]">
+              <span className="font-semibold text-[var(--ui-ink)]">
                 Sidechain Vocal-Pocket EQ
               </span>
-              <span className="font-mono-tabular font-semibold text-[#7C2D36]">
+              <span className="font-mono-tabular font-semibold text-[var(--ui-accent)]">
                 {cfg.sidechainVocalCarveDb.toFixed(1)} dB
               </span>
             </div>
@@ -394,17 +394,17 @@ export function PracticumQualityDeck({
                   sidechainVocalCarveDb: Number(e.target.value),
                 }))
               }
-              className="w-full accent-[#7C2D36]"
+              className="w-full accent-[var(--ui-accent)]"
             />
-            <span className="block text-[10px] text-[#78716C]">
+            <span className="block text-[10px] text-[var(--ui-ink-muted)]">
               Envelope-following mid carve ({cfg.masterEq.midCarveHz} Hz) during
               active speech.
             </span>
           </label>
 
-          <div className="flex flex-col justify-between rounded border border-[#E5DFD3] bg-[#FFFFFF] p-2.5">
+          <div className="flex flex-col justify-between rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-[#1C1917]">
+              <span className="text-[11px] font-semibold text-[var(--ui-ink)]">
                 Low-Interval Limit Guard (&lt; C3)
               </span>
               <input
@@ -416,14 +416,14 @@ export function PracticumQualityDeck({
                     lowIntervalGuard: e.target.checked,
                   }))
                 }
-                className="h-4 w-4 accent-[#7C2D36]"
+                className="h-4 w-4 accent-[var(--ui-accent)]"
               />
             </div>
-            <p className="mt-1 text-[10px] text-[#78716C]">
+            <p className="mt-1 text-[10px] text-[var(--ui-ink-muted)]">
               Prevents bass-register harmonic mud by opening cramped intervals
               below MIDI 48.
             </p>
-            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-t border-[#F0EAE0] pt-1.5 font-mono-tabular text-[10px] text-[#57534E]">
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-t border-[#F0EAE0] pt-1.5 font-mono-tabular text-[10px] text-[var(--ui-ink-secondary)]">
               <span>Low {cfg.masterEq.lowShelfDb >= 0 ? "+" : ""}{cfg.masterEq.lowShelfDb}dB</span>
               <span>Air {cfg.masterEq.presenceShelfDb >= 0 ? "+" : ""}{cfg.masterEq.presenceShelfDb}dB</span>
               <span>Rev ×{cfg.masterEq.reverbTrim.toFixed(2)}</span>
@@ -433,7 +433,7 @@ export function PracticumQualityDeck({
         </div>
 
         {/* Deterministic Pre-Render Counterpoint & Prosody Linter */}
-        <div className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-3">
+        <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ShieldCheck
@@ -445,45 +445,45 @@ export function PracticumQualityDeck({
                     : "text-[#991B1B]"
                 }`}
               />
-              <span className="text-xs font-semibold text-[#1C1917]">
+              <span className="text-xs font-semibold text-[var(--ui-ink)]">
                 Deterministic Counterpoint &amp; Prosody Linter
               </span>
             </div>
-            <span className="font-mono-tabular text-xs font-bold text-[#1C1917]">
+            <span className="font-mono-tabular text-xs font-bold text-[var(--ui-ink)]">
               Clarity Index: {audit.clarityScore}/100
             </span>
           </div>
 
           <div className="mt-2 grid grid-cols-5 gap-1.5 text-center font-mono-tabular text-[10px]">
-            <div className="rounded bg-[#FBF9F5] p-1.5">
-              <div className="font-bold text-[#1C1917]">
+            <div className="rounded bg-[var(--ui-bg)] p-1.5">
+              <div className="font-bold text-[var(--ui-ink)]">
                 {audit.lowIntervalViolations}
               </div>
-              <div className="text-[#78716C]">Low Mud</div>
+              <div className="text-[var(--ui-ink-muted)]">Low Mud</div>
             </div>
-            <div className="rounded bg-[#FBF9F5] p-1.5">
-              <div className="font-bold text-[#1C1917]">
+            <div className="rounded bg-[var(--ui-bg)] p-1.5">
+              <div className="font-bold text-[var(--ui-ink)]">
                 {audit.parallelPerfectViolations}
               </div>
-              <div className="text-[#78716C]">Parallels</div>
+              <div className="text-[var(--ui-ink-muted)]">Parallels</div>
             </div>
-            <div className="rounded bg-[#FBF9F5] p-1.5">
-              <div className="font-bold text-[#1C1917]">
+            <div className="rounded bg-[var(--ui-bg)] p-1.5">
+              <div className="font-bold text-[var(--ui-ink)]">
                 {audit.crowdedMeasuresCount}
               </div>
-              <div className="text-[#78716C]">Crowded</div>
+              <div className="text-[var(--ui-ink-muted)]">Crowded</div>
             </div>
-            <div className="rounded bg-[#FBF9F5] p-1.5">
-              <div className="font-bold text-[#1C1917]">
+            <div className="rounded bg-[var(--ui-bg)] p-1.5">
+              <div className="font-bold text-[var(--ui-ink)]">
                 {audit.tessituraStrainCount}
               </div>
-              <div className="text-[#78716C]">Tessitura</div>
+              <div className="text-[var(--ui-ink-muted)]">Tessitura</div>
             </div>
-            <div className="rounded bg-[#FBF9F5] p-1.5">
-              <div className="font-bold text-[#1C1917]">
+            <div className="rounded bg-[var(--ui-bg)] p-1.5">
+              <div className="font-bold text-[var(--ui-ink)]">
                 {audit.prosodyMismatchCount}
               </div>
-              <div className="text-[#78716C]">Prosody</div>
+              <div className="text-[var(--ui-ink-muted)]">Prosody</div>
             </div>
           </div>
 
@@ -493,13 +493,13 @@ export function PracticumQualityDeck({
                 (iss) => (
                   <div
                     key={iss.id}
-                    className="flex items-start gap-1.5 text-[11px] text-[#57534E]"
+                    className="flex items-start gap-1.5 text-[11px] text-[var(--ui-ink-secondary)]"
                   >
                     <AlertTriangle
                       className={`mt-0.5 h-3 w-3 shrink-0 ${
                         iss.severity === "warning"
                           ? "text-[#B45309]"
-                          : "text-[#78716C]"
+                          : "text-[var(--ui-ink-muted)]"
                       }`}
                     />
                     <span>{iss.detail}</span>
@@ -510,7 +510,7 @@ export function PracticumQualityDeck({
                 <button
                   type="button"
                   onClick={() => setShowAllIssues((v) => !v)}
-                  className="text-[11px] font-semibold text-[#7C2D36] hover:underline"
+                  className="text-[11px] font-semibold text-[var(--ui-accent)] hover:underline"
                 >
                   {showAllIssues
                     ? "Collapse diagnostics"
@@ -531,15 +531,15 @@ export function PracticumQualityDeck({
       </div>
 
       {/* RIGHT COLUMN: PRIORITY 2 — MULTI-PASS INDEPENDENT AI CONSERVATORY JURY */}
-      <div className="space-y-3 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3.5 lg:col-span-6">
-        <div className="border-b border-[#E5DFD3] pb-2">
+      <div className="space-y-3 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3.5 lg:col-span-6">
+        <div className="border-b border-[var(--ui-border)] pb-2">
           <div className="flex items-center gap-2">
-            <Award className="h-4 w-4 text-[#7C2D36]" />
-            <h4 className="font-display text-sm font-semibold text-[#1C1917]">
+            <Award className="h-4 w-4 text-[var(--ui-accent)]" />
+            <h4 className="font-display text-sm font-semibold text-[var(--ui-ink)]">
               Closed-Loop Multi-Pass Independent AI Quality Jury
             </h4>
           </div>
-          <p className="mt-0.5 text-[11px] text-[#78716C]">
+          <p className="mt-0.5 text-[11px] text-[var(--ui-ink-muted)]">
             Separates composition from adjudication: Pass 2 calibrated rubric
             gate, Pass 3 deep-reasoning orchestrator polish, and Pass 4
             multimodal audio mastering critique.
@@ -552,7 +552,7 @@ export function PracticumQualityDeck({
             type="button"
             disabled={adjudicating || refining || critiquing}
             onClick={handleRunAdjudication}
-            className="inline-flex items-center justify-center gap-1.5 rounded border border-[#7C2D36] bg-[#7C2D36] px-2.5 py-2 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#66232B] disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-1.5 rounded border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-2.5 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] transition-colors hover:bg-[#66232B] disabled:opacity-60"
           >
             {adjudicating ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -566,7 +566,7 @@ export function PracticumQualityDeck({
             type="button"
             disabled={adjudicating || refining || critiquing}
             onClick={handleRunOrchestratorRefine}
-            className="inline-flex items-center justify-center gap-1.5 rounded border border-[#1C1917] bg-[#1C1917] px-2.5 py-2 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#292524] disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-1.5 rounded border border-[var(--ui-ink)] bg-[var(--ui-inverse-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] transition-colors hover:bg-[#292524] disabled:opacity-60"
           >
             {refining ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -580,12 +580,12 @@ export function PracticumQualityDeck({
             type="button"
             disabled={adjudicating || refining || critiquing}
             onClick={handleRunMasterCritique}
-            className="inline-flex items-center justify-center gap-1.5 rounded border border-[#8A692C] bg-[#FFFFFF] px-2.5 py-2 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#F5EFE4] disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-1.5 rounded border border-[var(--ui-accent-secondary)] bg-[var(--ui-surface)] px-2.5 py-2 text-xs font-semibold text-[var(--ui-ink)] transition-colors hover:bg-[#F5EFE4] disabled:opacity-60"
           >
             {critiquing ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
-              <Headphones className="h-3.5 w-3.5 text-[#8A692C]" />
+              <Headphones className="h-3.5 w-3.5 text-[var(--ui-accent-secondary)]" />
             )}
             <span>Pass 4: Master Critic</span>
           </button>
@@ -599,14 +599,14 @@ export function PracticumQualityDeck({
 
         {/* Pass 2 Calibrated Adjudication Report Card */}
         {report && (
-          <div className="space-y-2.5 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-3">
+          <div className="space-y-2.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EAE0] pb-2">
               <div>
-                <div className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
+                <div className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-muted)]">
                   Pass 2 Adjudication · {report.model}
                   {report.evaluatedAudioIncluded ? " (Multimodal Audio + Score)" : " (Score Only)"}
                 </div>
-                <div className="text-xs font-semibold text-[#1C1917]">
+                <div className="text-xs font-semibold text-[var(--ui-ink)]">
                   {INTERVENTION_LABELS[report.recommendedIntervention] ??
                     report.recommendedIntervention}
                 </div>
@@ -629,15 +629,15 @@ export function PracticumQualityDeck({
               {report.rubrics.map((r) => (
                 <div key={r.key} className="space-y-0.5">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-medium text-[#1C1917]">{r.label}</span>
-                    <span className="font-mono-tabular text-[#57534E]">
+                    <span className="font-medium text-[var(--ui-ink)]">{r.label}</span>
+                    <span className="font-mono-tabular text-[var(--ui-ink-secondary)]">
                       {r.rawScore.toFixed(1)}/{r.maxScore} ·{" "}
                       {Math.round(r.confidence * 100)}% conf.
                     </span>
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded bg-[#EFEAE0]">
                     <div
-                      className="h-full bg-[#7C2D36] transition-all"
+                      className="h-full bg-[var(--ui-accent)] transition-all"
                       style={{
                         width: `${Math.round(r.scoreNormalized * 100)}%`,
                       }}
@@ -647,22 +647,22 @@ export function PracticumQualityDeck({
               ))}
             </div>
 
-            <div className="flex flex-wrap gap-3 border-t border-[#F0EAE0] pt-2 font-mono-tabular text-[10px] text-[#57534E]">
+            <div className="flex flex-wrap gap-3 border-t border-[#F0EAE0] pt-2 font-mono-tabular text-[10px] text-[var(--ui-ink-secondary)]">
               <span>
                 P(Low-Register Mud):{" "}
-                <strong className="text-[#1C1917]">
+                <strong className="text-[var(--ui-ink)]">
                   {Math.round(report.lowRegisterMudProb * 100)}%
                 </strong>
               </span>
               <span>
                 P(Ensemble Crowding):{" "}
-                <strong className="text-[#1C1917]">
+                <strong className="text-[var(--ui-ink)]">
                   {Math.round(report.contrapuntalCrowdingProb * 100)}%
                 </strong>
               </span>
               <span>
                 Intervention Conf.:{" "}
-                <strong className="text-[#1C1917]">
+                <strong className="text-[var(--ui-ink)]">
                   {Math.round(report.interventionConfidence * 100)}%
                 </strong>
               </span>
@@ -672,23 +672,23 @@ export function PracticumQualityDeck({
 
         {/* Pass 3 Orchestrator Editorial Notes + Undo */}
         {editorialNotes.length > 0 && (
-          <div className="space-y-1.5 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-3">
+          <div className="space-y-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3">
             <div className="flex items-center justify-between">
-              <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+              <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
                 Pass 3 Orchestration Refinement Applied (gemini-4-carbon)
               </span>
               {canUndoRefinement && (
                 <button
                   type="button"
                   onClick={handleUndoRefinement}
-                  className="inline-flex items-center gap-1 rounded border border-[#E5DFD3] px-2 py-0.5 text-[11px] font-medium text-[#57534E] hover:border-[#7C2D36] hover:text-[#1C1917]"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--ui-border)] px-2 py-0.5 text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)]"
                 >
                   <Undo2 className="h-3 w-3" />
                   <span>Revert Pass 3</span>
                 </button>
               )}
             </div>
-            <ul className="list-disc space-y-1 pl-4 text-[11px] text-[#44403C]">
+            <ul className="list-disc space-y-1 pl-4 text-[11px] text-[var(--ui-ink-body)]">
               {editorialNotes.map((note, idx) => (
                 <li key={idx}>{note}</li>
               ))}
@@ -698,23 +698,23 @@ export function PracticumQualityDeck({
 
         {/* Pass 4 Multimodal Acoustic Mastering Critic */}
         {critique && (
-          <div className="space-y-2 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-3">
+          <div className="space-y-2 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#8A692C]">
+              <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent-secondary)]">
                 Pass 4 Multimodal Acoustic Critique ({critique.model})
               </span>
               <button
                 type="button"
                 onClick={handleApplyMasterCritique}
-                className="rounded border border-[#7C2D36] bg-[#7C2D36] px-2.5 py-1 text-[11px] font-semibold text-[#FBF9F5] hover:bg-[#66232B]"
+                className="rounded border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-accent-ink)] hover:bg-[#66232B]"
               >
                 Apply Mastering Profile
               </button>
             </div>
-            <p className="text-xs leading-relaxed text-[#292524]">
+            <p className="text-xs leading-relaxed text-[var(--ui-ink-body)]">
               {critique.acousticDiagnosis}
             </p>
-            <div className="flex flex-wrap gap-2 font-mono-tabular text-[10px] text-[#57534E]">
+            <div className="flex flex-wrap gap-2 font-mono-tabular text-[10px] text-[var(--ui-ink-secondary)]">
               <span>Hall: {critique.recommendedHallPreset}</span>
               <span>
                 Spotlight: {Math.round(critique.recommendedSpotlightDucking * 100)}%
@@ -739,7 +739,7 @@ export function PracticumQualityDeck({
                   onClick={() =>
                     onApplyCorrectiveLyriaNote(critique.correctiveLyriaPrompt)
                   }
-                  className="text-[11px] font-semibold text-[#7C2D36] hover:underline"
+                  className="text-[11px] font-semibold text-[var(--ui-accent)] hover:underline"
                 >
                   Load Corrective Prompt Into Director Note for Lyria Pass-2 →
                 </button>
@@ -749,7 +749,7 @@ export function PracticumQualityDeck({
         )}
 
         {!report && editorialNotes.length === 0 && !critique && !errorMsg && (
-          <div className="rounded border border-dashed border-[#D6CEC0] bg-[#FFFFFF] p-4 text-xs text-[#78716C]">
+          <div className="rounded border border-dashed border-[#D6CEC0] bg-[var(--ui-surface)] p-4 text-xs text-[var(--ui-ink-muted)]">
             Run <strong>Pass 2: Adjudicate</strong> to evaluate both the written
             multi-stave score and rendered audio across calibrated conservatory
             rubrics via <code className="font-mono-tabular">gemini-decision-1</code>,

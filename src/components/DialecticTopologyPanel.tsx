@@ -94,36 +94,36 @@ export function DialecticTopologyPanel({
 
   const seldonColor =
     t.seldonAlert === "CRISIS"
-      ? "text-[#7C2D36]"
+      ? "text-[var(--ui-accent)]"
       : t.seldonAlert === "ALERT"
-      ? "text-[#8A692C]"
-      : "text-[#1C1917]";
+      ? "text-[var(--ui-accent-secondary)]"
+      : "text-[var(--ui-ink)]";
 
   return (
-    <section className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5DFD3] pb-3.5">
+    <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ui-border)] pb-3.5">
         <div>
           <div className="flex items-center gap-2">
-            <Network className="h-4 w-4 text-[#7C2D36]" />
-            <h2 className="font-display text-xl font-semibold text-[#1C1917]">
+            <Network className="h-4 w-4 text-[var(--ui-accent)]" />
+            <h2 className="font-display text-xl font-semibold text-[var(--ui-ink)]">
               McKenney-Lacan P57 Dialectic &amp; Interaction Calculus
             </h2>
           </div>
-          <p className="mt-0.5 text-xs text-[#57534E]">
+          <p className="mt-0.5 text-xs text-[var(--ui-ink-secondary)]">
             Live interpersonal dissonance D_ij, Kahneman-Tversky cognitive
             biases, Dark Triad tensor, Schenkerian Ursatz decoupling, and
             Ising-Borromean coupling.
           </p>
         </div>
 
-        <div className="inline-flex rounded border border-[#E5DFD3] bg-[#F4EFE6] p-0.5 text-xs">
+        <div className="inline-flex rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setActiveSubTab("topology")}
             className={`rounded px-2.5 py-1 font-medium transition-colors ${
               activeSubTab === "topology"
-                ? "bg-[#FFFFFF] text-[#1C1917] shadow-xs"
-                : "text-[#57534E]"
+                ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-xs"
+                : "text-[var(--ui-ink-secondary)]"
             }`}
           >
             Dialectical Topology
@@ -133,8 +133,8 @@ export function DialecticTopologyPanel({
             onClick={() => setActiveSubTab("psychometrics")}
             className={`rounded px-2.5 py-1 font-medium transition-colors ${
               activeSubTab === "psychometrics"
-                ? "bg-[#FFFFFF] text-[#1C1917] shadow-xs"
-                : "text-[#57534E]"
+                ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-xs"
+                : "text-[var(--ui-ink-secondary)]"
             }`}
           >
             Cast Biases &amp; Dark Triad
@@ -143,42 +143,42 @@ export function DialecticTopologyPanel({
       </div>
 
       {/* Unboxed P57 Telemetry Ribbon */}
-      <div className="mt-4 grid grid-cols-2 gap-3 border-b border-[#E5DFD3] pb-4 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-4 grid grid-cols-2 gap-3 border-b border-[var(--ui-border)] pb-4 sm:grid-cols-3 lg:grid-cols-6">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-muted)]">
             Borromean BSI / J
           </div>
-          <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[#1C1917]">
+          <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[var(--ui-ink)]">
             {t.borromeanStabilityIndex.toFixed(2)} · J=
             {t.isingCouplingJ >= 0 ? "+" : ""}
             {t.isingCouplingJ.toFixed(2)}
           </div>
-          <div className="text-[10px] text-[#78716C]">
+          <div className="text-[10px] text-[var(--ui-ink-muted)]">
             {formatCouplingLabel(t.couplingRegime)}
           </div>
         </div>
 
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-muted)]">
             Group Dissonance
           </div>
-          <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[#7C2D36]">
+          <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[var(--ui-accent)]">
             D={t.groupDissonance.toFixed(2)}
           </div>
-          <div className="text-[10px] text-[#78716C]">
+          <div className="text-[10px] text-[var(--ui-ink-muted)]">
             Arrhythmia α={t.arrhythmia.toFixed(2)}
           </div>
         </div>
 
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-muted)]">
             Phase Momentum
           </div>
-          <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[#1C1917]">
+          <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[var(--ui-ink)]">
             dλ/dt {t.dLambdaDt >= 0 ? "+" : ""}
             {t.dLambdaDt.toFixed(2)}
           </div>
-          <div className="text-[10px] text-[#78716C]">
+          <div className="text-[10px] text-[var(--ui-ink-muted)]">
             {t.momentumRegime === "fracture_mfdcca"
               ? "MF-DCCA Fracture (PLP)"
               : "Smooth Flow (R/L/P)"}
@@ -186,13 +186,13 @@ export function DialecticTopologyPanel({
         </div>
 
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-muted)]">
             Schenkerian Urlinie
           </div>
-          <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[#1C1917]">
+          <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--ui-ink)]">
             {t.schenkerianDegree.split(" ")[0]}
           </div>
-          <div className="text-[10px] text-[#78716C]">
+          <div className="text-[10px] text-[var(--ui-ink-muted)]">
             {t.schenkerianDecoupled
               ? "Ursatz Decoupled (H>0.72)"
               : "Coherent Foreground"}
@@ -200,19 +200,19 @@ export function DialecticTopologyPanel({
         </div>
 
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-muted)]">
             Clinical Health
           </div>
-          <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[#1C1917]">
+          <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[var(--ui-ink)]">
             {t.clinicalHealth}/10
           </div>
-          <div className="text-[10px] text-[#78716C]">
+          <div className="text-[10px] text-[var(--ui-ink-muted)]">
             {t.clinicalHealthLabel}
           </div>
         </div>
 
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-muted)]">
             Seldon Crisis Index
           </div>
           <div
@@ -220,7 +220,7 @@ export function DialecticTopologyPanel({
           >
             {t.seldonAlert} ({t.seldonCrisisScore.toFixed(2)})
           </div>
-          <div className="text-[10px] text-[#78716C]">
+          <div className="text-[10px] text-[var(--ui-ink-muted)]">
             Mean Dark Triad {t.meanDarkTriad.toFixed(2)}
           </div>
         </div>
@@ -229,16 +229,16 @@ export function DialecticTopologyPanel({
       {activeSubTab === "topology" ? (
         <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Interactive Interpersonal Graph SVG (RSCH-43) */}
-          <div className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3 lg:col-span-5">
+          <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 lg:col-span-5">
             <div className="mb-2 flex items-center justify-between text-[11px]">
-              <span className="font-mono-tabular font-semibold uppercase tracking-wider text-[#57534E]">
+              <span className="font-mono-tabular font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Interpersonal Tension Topology
               </span>
               {selectedActorName && (
                 <button
                   type="button"
                   onClick={() => setSelectedActorName(null)}
-                  className="text-[#7C2D36] underline"
+                  className="text-[var(--ui-accent)] underline"
                 >
                   Show all
                 </button>
@@ -411,10 +411,10 @@ export function DialecticTopologyPanel({
               })}
             </svg>
 
-            <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-[#E5DFD3] pt-2 text-[10px] text-[#78716C]">
-              <span className="text-[#7C2D36]">— Tension Bond</span>
-              <span className="text-[#1C1917]">— Explicit Address</span>
-              <span className="text-[#8A692C]">-- Implicit Reference</span>
+            <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-[var(--ui-border)] pt-2 text-[10px] text-[var(--ui-ink-muted)]">
+              <span className="text-[var(--ui-accent)]">— Tension Bond</span>
+              <span className="text-[var(--ui-ink)]">— Explicit Address</span>
+              <span className="text-[var(--ui-accent-secondary)]">-- Implicit Reference</span>
               <span className="ml-auto">Click node to filter</span>
             </div>
           </div>
@@ -422,11 +422,11 @@ export function DialecticTopologyPanel({
           {/* Directed Interaction & Cognitive Bias Ledger */}
           <div className="space-y-2.5 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <span className="font-mono-tabular font-semibold uppercase tracking-wider text-[#57534E]">
+              <span className="font-mono-tabular font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Scene Dialectical Exchanges ({visibleInteractions.length})
               </span>
               {t.dominantBiases.length > 0 && (
-                <span className="font-mono-tabular text-[11px] text-[#8A692C]">
+                <span className="font-mono-tabular text-[11px] text-[var(--ui-accent-secondary)]">
                   Top Scene Biases:{" "}
                   {t.dominantBiases
                     .map((b) => `${b.name} (${b.score.toFixed(2)})`)
@@ -436,7 +436,7 @@ export function DialecticTopologyPanel({
             </div>
 
             {visibleInteractions.length === 0 ? (
-              <div className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-4 text-xs text-[#78716C]">
+              <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-4 text-xs text-[var(--ui-ink-muted)]">
                 Solo monologue or uncoupled scene — interpersonal dissonance is
                 internalized within the protagonist&apos;s Borromean RSI knot.
               </div>
@@ -445,27 +445,27 @@ export function DialecticTopologyPanel({
                 {visibleInteractions.map((edge) => (
                   <div
                     key={edge.id}
-                    className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3 text-xs"
+                    className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 text-xs"
                   >
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <div className="font-semibold text-[#1C1917]">
+                      <div className="font-semibold text-[var(--ui-ink)]">
                         {edge.source} → {edge.target}
-                        <span className="ml-2 font-mono-tabular text-[10px] font-normal uppercase text-[#78716C]">
+                        <span className="ml-2 font-mono-tabular text-[10px] font-normal uppercase text-[var(--ui-ink-muted)]">
                           {formatRelationLabel(edge.relationType)}
                         </span>
                       </div>
-                      <span className="font-mono-tabular text-[11px] text-[#7C2D36]">
+                      <span className="font-mono-tabular text-[11px] text-[var(--ui-accent)]">
                         D={edge.dissonance.toFixed(2)} · {edge.pace}
                       </span>
                     </div>
 
-                    <div className="mt-1 text-[11px] text-[#57534E]">
-                      <span className="font-medium text-[#1C1917]">Tone:</span>{" "}
+                    <div className="mt-1 text-[11px] text-[var(--ui-ink-secondary)]">
+                      <span className="font-medium text-[var(--ui-ink)]">Tone:</span>{" "}
                       {edge.tone}
                       {edge.biasesExploited.length > 0 && (
                         <>
-                          <span className="mx-1.5 text-[#D4CBB9]">·</span>
-                          <span className="font-medium text-[#8A692C]">
+                          <span className="mx-1.5 text-[var(--ui-border-strong)]">·</span>
+                          <span className="font-medium text-[var(--ui-accent-secondary)]">
                             Biases:
                           </span>{" "}
                           {edge.biasesExploited.join(", ")}
@@ -474,7 +474,7 @@ export function DialecticTopologyPanel({
                     </div>
 
                     {edge.summary && (
-                      <p className="mt-1 text-[11px] leading-relaxed text-[#78716C]">
+                      <p className="mt-1 text-[11px] leading-relaxed text-[var(--ui-ink-muted)]">
                         {edge.summary}
                       </p>
                     )}
@@ -489,7 +489,7 @@ export function DialecticTopologyPanel({
         <div className="mt-4 overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-[#E5DFD3] font-mono-tabular text-[10px] uppercase tracking-wider text-[#78716C]">
+              <tr className="border-b border-[var(--ui-border)] font-mono-tabular text-[10px] uppercase tracking-wider text-[var(--ui-ink-muted)]">
                 <th className="py-2 pr-3">Character &amp; Discourse</th>
                 <th className="px-2 py-2">OCEAN (O·C·E·A·N)</th>
                 <th className="px-2 py-2">Dark Triad (M·N·P)</th>
@@ -517,14 +517,14 @@ export function DialecticTopologyPanel({
                 return (
                   <tr key={actor.id} className="align-top">
                     <td className="py-2.5 pr-3">
-                      <div className="font-semibold text-[#1C1917]">
+                      <div className="font-semibold text-[var(--ui-ink)]">
                         {actor.name}
                       </div>
-                      <div className="font-mono-tabular text-[10px] text-[#7C2D36]">
+                      <div className="font-mono-tabular text-[10px] text-[var(--ui-accent)]">
                         {actor.discourse ?? "Hysteric"} Discourse
                       </div>
                     </td>
-                    <td className="px-2 py-2.5 font-mono-tabular text-[11px] text-[#57534E]">
+                    <td className="px-2 py-2.5 font-mono-tabular text-[11px] text-[var(--ui-ink-secondary)]">
                       {ocean.O.toFixed(2)} · {ocean.C.toFixed(2)} ·{" "}
                       {ocean.E.toFixed(2)} · {ocean.A.toFixed(2)} ·{" "}
                       {ocean.N.toFixed(2)}
@@ -533,21 +533,21 @@ export function DialecticTopologyPanel({
                       <span
                         className={
                           dtComp >= 0.6
-                            ? "font-semibold text-[#7C2D36]"
-                            : "text-[#1C1917]"
+                            ? "font-semibold text-[var(--ui-accent)]"
+                            : "text-[var(--ui-ink)]"
                         }
                       >
                         {dtComp.toFixed(2)}
                       </span>
-                      <div className="text-[10px] text-[#78716C]">
+                      <div className="text-[10px] text-[var(--ui-ink-muted)]">
                         M:{dt.machiavellianism.toFixed(2)} N:
                         {dt.narcissism.toFixed(2)} P:{dt.psychopathy.toFixed(2)}
                       </div>
                     </td>
-                    <td className="px-2 py-2.5 font-mono-tabular text-[11px] font-semibold text-[#8A692C]">
+                    <td className="px-2 py-2.5 font-mono-tabular text-[11px] font-semibold text-[var(--ui-accent-secondary)]">
                       {bss.toFixed(2)}
                     </td>
-                    <td className="py-2.5 pl-2 text-[11px] text-[#57534E]">
+                    <td className="py-2.5 pl-2 text-[11px] text-[var(--ui-ink-secondary)]">
                       {topBiases.join(" · ")}
                     </td>
                   </tr>

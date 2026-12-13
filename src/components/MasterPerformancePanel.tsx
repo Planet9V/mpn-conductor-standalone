@@ -263,9 +263,9 @@ export function MasterPerformancePanel() {
   return (
     <div className="space-y-4">
       {/* Continuity & Stitching Policy Bar */}
-      <div className="grid grid-cols-1 gap-3 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 md:grid-cols-3">
         <div>
-          <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+          <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
             Scene Transition Policy
           </label>
           <select
@@ -273,7 +273,7 @@ export function MasterPerformancePanel() {
             onChange={(e) =>
               studio.setTransitionMode(e.target.value as SceneTransitionPolicy)
             }
-            className="w-full rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1.5 text-xs text-[#1C1917]"
+            className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1.5 text-xs text-[var(--ui-ink)]"
           >
             <option value="entracte_pause">Entr&apos;acte Concert Pause</option>
             <option value="crossfade_attacca">Crossfaded Attacca</option>
@@ -284,7 +284,7 @@ export function MasterPerformancePanel() {
         </div>
 
         <div>
-          <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+          <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
             Inter-Scene Carry-Over γ = {studio.continuityGamma.toFixed(2)}
           </label>
           <input
@@ -294,9 +294,9 @@ export function MasterPerformancePanel() {
             step={0.01}
             value={studio.continuityGamma}
             onChange={(e) => studio.setContinuityGamma(Number(e.target.value))}
-            className="w-full accent-[#7C2D36]"
+            className="w-full accent-[var(--ui-accent)]"
           />
-          <div className="font-mono-tabular text-[10px] text-[#78716C]">
+          <div className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
             Bounded leaky-catharsis decay across Acts
           </div>
         </div>
@@ -304,7 +304,7 @@ export function MasterPerformancePanel() {
         <div className="flex flex-col justify-between">
           {studio.transitionMode === "entracte_pause" ? (
             <div>
-              <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+              <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Entr&apos;acte Pause: {studio.entractePauseSec.toFixed(1)}s
               </label>
               <input
@@ -316,22 +316,22 @@ export function MasterPerformancePanel() {
                 onChange={(e) =>
                   studio.setEntractePauseSec(Number(e.target.value))
                 }
-                className="w-full accent-[#7C2D36]"
+                className="w-full accent-[var(--ui-accent)]"
               />
             </div>
           ) : (
-            <div className="text-[11px] text-[#57534E]">
+            <div className="text-[11px] text-[var(--ui-ink-secondary)]">
               {studio.transitionMode === "pivot_bridge"
                 ? "Inserts 2-bar Neo-Riemannian key modulation bridges between scenes."
                 : "Blends scene endings seamlessly via equal-power attacca overlap."}
             </div>
           )}
-          <label className="mt-1 inline-flex items-center gap-2 text-[11px] font-medium text-[#1C1917]">
+          <label className="mt-1 inline-flex items-center gap-2 text-[11px] font-medium text-[var(--ui-ink)]">
             <input
               type="checkbox"
               checked={studio.normalizeLoudness}
               onChange={(e) => studio.setNormalizeLoudness(e.target.checked)}
-              className="accent-[#7C2D36]"
+              className="accent-[var(--ui-accent)]"
             />
             <span>Unified Loudness Normalization</span>
           </label>
@@ -341,14 +341,14 @@ export function MasterPerformancePanel() {
       {/* Master Act/Scene Timeline with Inline Scene CRUD */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+          <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
             Master Act / Scene Continuity Timeline ({studio.scenes.length}{" "}
             {studio.scenes.length === 1 ? "Movement" : "Movements"})
           </span>
           <button
             type="button"
             onClick={() => studio.addScene()}
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#7C2D36] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-semibold text-[#7C2D36] hover:bg-[#7C2D36] hover:text-[#FBF9F5]"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
           >
             <Plus className="h-3 w-3" />
             <span>Add Scene</span>
@@ -364,8 +364,8 @@ export function MasterPerformancePanel() {
                 key={sc.id}
                 className={`flex flex-wrap items-center justify-between gap-2 rounded border px-3 py-2 text-xs ${
                   isSelected
-                    ? "border-[#7C2D36] bg-[#FBF9F5]"
-                    : "border-[#E5DFD3] bg-[#FFFFFF]"
+                    ? "border-[var(--ui-accent)] bg-[var(--ui-bg)]"
+                    : "border-[var(--ui-border)] bg-[var(--ui-surface)]"
                 }`}
               >
                 <button
@@ -373,18 +373,18 @@ export function MasterPerformancePanel() {
                   onClick={() => studio.selectScene(idx)}
                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                 >
-                  <span className="font-mono-tabular text-[11px] font-bold text-[#8A692C]">
+                  <span className="font-mono-tabular text-[11px] font-bold text-[var(--ui-accent-secondary)]">
                     {String(idx + 1).padStart(2, "0")}
                   </span>
                   <div className="min-w-0">
-                    <div className="truncate font-semibold text-[#1C1917]">
-                      <span className="font-mono-tabular text-[#7C2D36]">
+                    <div className="truncate font-semibold text-[var(--ui-ink)]">
+                      <span className="font-mono-tabular text-[var(--ui-accent)]">
                         {sc.act}, {sc.sceneNumber}
                       </span>{" "}
                       — {sc.title}
                     </div>
                     {cont && (
-                      <div className="font-mono-tabular text-[10px] text-[#78716C]">
+                      <div className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
                         τ={cont.effectivePsychometrics.trauma.toFixed(2)} (
                         {cont.carriedTraumaDelta >= 0 ? "+" : ""}
                         {cont.carriedTraumaDelta.toFixed(2)} carry) · λ=
@@ -406,7 +406,7 @@ export function MasterPerformancePanel() {
                     disabled={idx === 0}
                     onClick={() => studio.reorderScene(idx, idx - 1)}
                     title="Move scene earlier"
-                    className="rounded border border-[#E5DFD3] p-1 text-[#57534E] hover:border-[#7C2D36] disabled:opacity-30"
+                    className="rounded border border-[var(--ui-border)] p-1 text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] disabled:opacity-30"
                   >
                     <ArrowUp className="h-3 w-3" />
                   </button>
@@ -415,7 +415,7 @@ export function MasterPerformancePanel() {
                     disabled={idx === studio.scenes.length - 1}
                     onClick={() => studio.reorderScene(idx, idx + 1)}
                     title="Move scene later"
-                    className="rounded border border-[#E5DFD3] p-1 text-[#57534E] hover:border-[#7C2D36] disabled:opacity-30"
+                    className="rounded border border-[var(--ui-border)] p-1 text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] disabled:opacity-30"
                   >
                     <ArrowDown className="h-3 w-3" />
                   </button>
@@ -423,7 +423,7 @@ export function MasterPerformancePanel() {
                     type="button"
                     onClick={() => studio.duplicateScene(idx)}
                     title="Duplicate scene"
-                    className="rounded border border-[#E5DFD3] p-1 text-[#57534E] hover:border-[#7C2D36]"
+                    className="rounded border border-[var(--ui-border)] p-1 text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)]"
                   >
                     <Copy className="h-3 w-3" />
                   </button>
@@ -432,7 +432,7 @@ export function MasterPerformancePanel() {
                     disabled={studio.scenes.length <= 1}
                     onClick={() => studio.deleteScene(idx)}
                     title="Delete scene"
-                    className="rounded border border-[#E5DFD3] p-1 text-[#78716C] hover:text-[#7C2D36] disabled:opacity-30"
+                    className="rounded border border-[var(--ui-border)] p-1 text-[var(--ui-ink-muted)] hover:text-[var(--ui-accent)] disabled:opacity-30"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
@@ -444,12 +444,12 @@ export function MasterPerformancePanel() {
       </div>
 
       {/* Standalone Performance Exports & Archive Save */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-[#E5DFD3] pt-3">
+      <div className="flex flex-wrap items-center gap-2 border-t border-[var(--ui-border)] pt-3">
         <button
           type="button"
           onClick={() => void compileMasterWav(true)}
           disabled={isCompiling}
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-3 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A] disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
         >
           {isCompiling ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -463,7 +463,7 @@ export function MasterPerformancePanel() {
           type="button"
           onClick={handleExportUnifiedMidi}
           disabled={isCompiling}
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] disabled:opacity-50"
         >
           <FileMusic className="h-3.5 w-3.5" />
           <span>Unified MIDI</span>
@@ -473,7 +473,7 @@ export function MasterPerformancePanel() {
           type="button"
           onClick={handleExportMultiActBook}
           disabled={isCompiling}
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] disabled:opacity-50"
         >
           <BookOpen className="h-3.5 w-3.5" />
           <span>Multi-Act Score Book PDF</span>
@@ -483,7 +483,7 @@ export function MasterPerformancePanel() {
           type="button"
           onClick={() => void handleExportOfflineExhibit()}
           disabled={isCompiling}
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#8A692C] bg-[#FBF9F5] px-3 py-2 text-xs font-semibold text-[#8A692C] hover:bg-[#8A692C] hover:text-[#FBF9F5] disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent-secondary)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-secondary)] hover:bg-[var(--ui-accent-secondary)] hover:text-[#FBF9F5] disabled:opacity-50"
         >
           <FileCode2 className="h-3.5 w-3.5" />
           <span>Offline Interactive Exhibit HTML</span>
@@ -493,7 +493,7 @@ export function MasterPerformancePanel() {
           type="button"
           onClick={() => void handleSavePlayAndTakes()}
           disabled={isCompiling}
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36] disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-50"
         >
           <Save className="h-3.5 w-3.5" />
           <span>Save Play &amp; Takes</span>
@@ -501,7 +501,7 @@ export function MasterPerformancePanel() {
 
         <Link
           href="/observatory"
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#1C1917] bg-[#FFFFFF] px-3 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#FBF9F5]"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-ink)] bg-[var(--ui-surface)] px-3 py-2 text-xs font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-bg)]"
         >
           <Film className="h-3.5 w-3.5" />
           <span>Visualize in Observatory</span>
@@ -510,8 +510,8 @@ export function MasterPerformancePanel() {
 
       {/* Embedded Master Player with Chapter Seeking */}
       {stitchedMaster && stitchedUrl && (
-        <div className="space-y-2 rounded border border-[#8A692C]/40 bg-[#FBF9F5] p-3">
-          <div className="flex items-center justify-between font-mono-tabular text-[10px] uppercase tracking-wider text-[#8A692C]">
+        <div className="space-y-2 rounded border border-[var(--ui-accent-secondary)]/40 bg-[var(--ui-bg)] p-3">
+          <div className="flex items-center justify-between font-mono-tabular text-[10px] uppercase tracking-wider text-[var(--ui-accent-secondary)]">
             <span>Stitched Standalone Master Performance</span>
             <span>{stitchedMaster.durationSec.toFixed(1)}s Total</span>
           </div>
@@ -533,7 +533,7 @@ export function MasterPerformancePanel() {
                   }
                   studio.selectScene(ch.index);
                 }}
-                className="whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1 font-mono-tabular text-[10px] text-[#1C1917] hover:border-[#7C2D36]"
+                className="whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1 font-mono-tabular text-[10px] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
               >
                 {String(ch.index + 1).padStart(2, "0")}. {ch.label.slice(0, 28)}{" "}
                 ({ch.startSec.toFixed(0)}s)
@@ -553,7 +553,7 @@ export function MasterPerformancePanel() {
       )}
 
       {!isCompiling && progressText && (
-        <div className="font-mono-tabular text-[11px] text-[#7C2D36]">
+        <div className="font-mono-tabular text-[11px] text-[var(--ui-accent)]">
           {progressText}
         </div>
       )}

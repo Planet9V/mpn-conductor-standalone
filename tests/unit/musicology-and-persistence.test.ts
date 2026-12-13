@@ -59,6 +59,18 @@ import {
   sanitizePracticumConfig,
 } from "@/lib/practicum-musicality";
 import {
+  buildDiscGruTooltip,
+  buildDiscourseTooltip,
+  buildMeasureCalculusTooltip,
+  buildNeoRiemannianTooltip,
+} from "@/lib/psychometric-tooltips";
+import {
+  DEFAULT_UI_THEME,
+  UI_THEMES,
+  getUiThemeDefinition,
+  resolveStoredUiTheme,
+} from "@/lib/ui-theme";
+import {
   buildPsychohistoricalAtlasSeries,
   computeBorromeanRingPoint,
   computeThomDiscriminant,
@@ -1410,5 +1422,107 @@ Every hidden ledger shall answer before this court adjourns.
     expect(series).toHaveLength(1);
     expect(series[0].trauma).toBeGreaterThanOrEqual(0);
     expect(series[0].trauma).toBeLessThanOrEqual(1);
+  });
+
+  it("builds accurate McKenney-Lacan score hover descriptions for Discourse, DISC/GRU, measure calculus strips, and Neo-Riemannian operators", () => {
+    const preset = SCENARIO_PRESETS[0];
+    const score = generateOrchestratedScore({
+      title: "Hamlet Hover Verification",
+      psychometrics: {
+        trauma: 0.82,
+        entropy: 0.78,
+        rsi: { real: 0.62, symbolic: 0.24, imaginary: 0.14 },
+        disc: { D: 0.5, I: 0.3, S: 0.6, C: 0.8 },
+        stability: 0.28,
+      },
+      styleId: preset.styleId,
+      actors: [
+        {
+          id: "hamlet",
+          name: "Hamlet",
+          role: "Protagonist",
+          disc: { D: 0.5, I: 0.3, S: 0.6, C: 0.8 },
+          discourse: "Hysteric",
+          darkTriad: {
+            machiavellianism: 0.72,
+            narcissism: 0.4,
+            psychopathy: 0.3,
+          },
+          biases: {
+            confirmation: 0.4,
+            anchoring: 0.35,
+            scarcity: 0.3,
+            sunkCost: 0.4,
+            authority: 0.25,
+            affectHeuristic: 0.78,
+            optimism: 0.2,
+          },
+          instrumentId: "cello",
+        },
+      ],
+      keyRoot: "G",
+      timeSignature: "4/4",
+      barCount: 8,
+      calculusAuthority: 0.85,
+    });
+
+    const stave = score.staves[0];
+    const dossier = stave.psychometricDossier!;
+    const discourseTip = buildDiscourseTooltip(dossier, stave.actorName);
+    expect(discourseTip.title).toContain("Hysteric");
+    expect(discourseTip.items.some((i) => i.symbol === "$/a → S₁/S₂")).toBe(true);
+    expect(discourseTip.items.some((i) => i.symbol === "DT:Mach")).toBe(true);
+
+    const discGruTip = buildDiscGruTooltip(dossier, stave.actorName);
+    expect(discGruTip.items.some((i) => i.symbol.startsWith("D0.5"))).toBe(true);
+    expect(discGruTip.items.some((i) => i.symbol.startsWith("r"))).toBe(true);
+    expect(discGruTip.items.some((i) => i.symbol.startsWith("z"))).toBe(true);
+
+    const measureCalc = stave.measures[0].calculus!;
+    const measureTip = buildMeasureCalculusTooltip({
+      calc: measureCalc,
+      actorName: stave.actorName,
+      measureNumber: 1,
+      chordSymbol: stave.measures[0].chordSymbol,
+      engravingTier: "symbolic",
+      canInspect: true,
+    });
+    expect(measureTip.items.some((i) => i.symbol === "H·R")).toBe(true);
+    expect(measureTip.items.some((i) => i.symbol.startsWith("τ"))).toBe(true);
+    expect(measureTip.items.some((i) => i.symbol.startsWith("J"))).toBe(true);
+    expect(measureTip.items.some((i) => i.symbol === "◈")).toBe(true);
+    expect(measureTip.items.some((i) => i.symbol === "DT:Mach")).toBe(true);
+    expect(measureTip.footer).toContain("Click");
+
+    const neoTip = buildNeoRiemannianTooltip(
+      {
+        measure: 2,
+        rootMidi: 55,
+        symbol: "Gm",
+        quality: "minor",
+        operation: "PLP",
+        tones: [7, 10, 2],
+      },
+      2
+    );
+    expect(neoTip.items[0].symbol).toBe("[PLP]");
+    expect(neoTip.items[0].label).toContain("Hexatonic Pole");
+  });
+
+  it("provides three switchable conservatory UI preferences while preserving archival paper score legibility", () => {
+    expect(UI_THEMES.map((t) => t.id)).toEqual([
+      "cupertino",
+      "obsidian",
+      "monolith",
+    ]);
+    expect(resolveStoredUiTheme("obsidian")).toBe("obsidian");
+    expect(resolveStoredUiTheme("monolith")).toBe("monolith");
+    expect(resolveStoredUiTheme("unknown-value")).toBe(DEFAULT_UI_THEME);
+
+    const obsidian = getUiThemeDefinition("obsidian");
+    expect(obsidian.isDarkChrome).toBe(true);
+    expect(obsidian.swatches.scorePaper).toBe("#FCFBF8");
+    expect(getUiThemeDefinition("cupertino").swatches.scorePaper).toBe("#FFFFFF");
+    expect(getUiThemeDefinition("monolith").swatches.scorePaper).toBe("#FFFFFF");
   });
 });

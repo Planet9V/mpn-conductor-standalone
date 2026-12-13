@@ -52,9 +52,16 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-ui-theme="cupertino"
+      suppressHydrationWarning
       className={`${cormorant.variable} ${plusJakarta.variable} ${ibmPlexMono.variable}`}
     >
-      <body className="min-h-screen bg-[#FBF9F5] text-[#1C1917] antialiased">
+      <body className="min-h-screen bg-[var(--ui-bg)] text-[var(--ui-ink)] antialiased">
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("mpn_conservatory_ui_theme_v1");if(t==="cupertino"||t==="obsidian"||t==="monolith"){document.documentElement.dataset.uiTheme=t;if(t==="obsidian"){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}}catch(e){}})();`,
+          }}
+        />
         <AppProviders>
           <NavigationHeader />
           <main className="mx-auto max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8">

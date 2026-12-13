@@ -88,15 +88,15 @@ function SliderRow({
   return (
     <div className="space-y-1">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[11px] font-medium text-[#1C1917]">
+        <span className="text-[11px] font-medium text-[var(--ui-ink)]">
           {label}
           {hint && (
-            <span className="ml-1.5 text-[10px] font-normal text-[#78716C]">
+            <span className="ml-1.5 text-[10px] font-normal text-[var(--ui-ink-muted)]">
               {hint}
             </span>
           )}
         </span>
-        <span className="font-mono-tabular text-[11px] font-semibold text-[#57534E]">
+        <span className="font-mono-tabular text-[11px] font-semibold text-[var(--ui-ink-secondary)]">
           {value.toFixed(2)}
         </span>
       </div>
@@ -107,7 +107,7 @@ function SliderRow({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="h-1.5 w-full cursor-pointer accent-[#7C2D36]"
+        className="h-1.5 w-full cursor-pointer accent-[var(--ui-accent)]"
       />
     </div>
   );
@@ -259,7 +259,7 @@ export function PsychometricDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-[#1C1917]/25"
+      className="fixed inset-0 z-40 flex justify-end bg-[var(--ui-inverse-bg)]/25"
       role="dialog"
       aria-modal="true"
       aria-label={`Psychometric Editor — ${activeActor.name}`}
@@ -267,18 +267,18 @@ export function PsychometricDrawer({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <aside className="flex h-full w-full max-w-md flex-col border-l border-[#D4CBB9] bg-[#FBF9F5] shadow-2xl">
+      <aside className="flex h-full w-full max-w-md flex-col border-l border-[var(--ui-border-strong)] bg-[var(--ui-bg)] shadow-2xl">
         {/* Drawer Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#E5DFD3] bg-[#FFFFFF] px-4 py-3">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
               <SlidersHorizontal className="h-3.5 w-3.5" />
               <span>McKenney–Lacan Psychometric Editor</span>
             </div>
-            <h2 className="font-display truncate text-lg font-semibold text-[#1C1917]">
+            <h2 className="font-display truncate text-lg font-semibold text-[var(--ui-ink)]">
               {activeActor.name}
             </h2>
-            <p className="font-mono-tabular text-[11px] text-[#57534E]">
+            <p className="font-mono-tabular text-[11px] text-[var(--ui-ink-secondary)]">
               {dossier.discourse} [{dossier.discourseSpec.matheme}] · κ=
               {Math.round(calculusAuthority * 100)}%
             </p>
@@ -287,7 +287,7 @@ export function PsychometricDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close psychometric drawer"
-            className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-1.5 text-[#57534E] hover:border-[#7C2D36] hover:text-[#1C1917]"
+            className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-1.5 text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -295,7 +295,7 @@ export function PsychometricDrawer({
 
         {/* Cast Switcher */}
         {actors.length > 1 && (
-          <div className="flex gap-1.5 overflow-x-auto border-b border-[#E5DFD3] bg-[#F4EFE6] px-4 py-2">
+          <div className="flex gap-1.5 overflow-x-auto border-b border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] px-4 py-2">
             {actors.map((actor) => {
               const active = actor.id === activeActor.id;
               return (
@@ -305,8 +305,8 @@ export function PsychometricDrawer({
                   onClick={() => onSelectActor(actor.id)}
                   className={`shrink-0 whitespace-nowrap rounded border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                     active
-                      ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                      : "border-[#D4CBB9] bg-[#FFFFFF] text-[#57534E] hover:border-[#7C2D36] hover:text-[#1C1917]"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)]"
                   }`}
                 >
                   {actor.name}
@@ -317,10 +317,10 @@ export function PsychometricDrawer({
         )}
 
         {/* Live A/B Counterfactual Bar + Empirical Delta Strip */}
-        <div className="space-y-2.5 border-b border-[#E5DFD3] bg-[#FFFFFF] px-4 py-3">
+        <div className="space-y-2.5 border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
-              className="inline-flex rounded border border-[#D4CBB9] bg-[#FBF9F5] p-0.5"
+              className="inline-flex rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] p-0.5"
               role="group"
               aria-label="A/B Counterfactual Comparison"
             >
@@ -329,8 +329,8 @@ export function PsychometricDrawer({
                 onClick={() => onChangeCompareMode("A")}
                 className={`whitespace-nowrap rounded-sm px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   compareMode === "A"
-                    ? "bg-[#1C1917] text-[#FBF9F5]"
-                    : "text-[#57534E] hover:text-[#1C1917]"
+                    ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                    : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                 }`}
               >
                 State A (Baseline)
@@ -340,8 +340,8 @@ export function PsychometricDrawer({
                 onClick={() => onChangeCompareMode("B")}
                 className={`whitespace-nowrap rounded-sm px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   compareMode === "B"
-                    ? "bg-[#7C2D36] text-[#FBF9F5]"
-                    : "text-[#57534E] hover:text-[#1C1917]"
+                    ? "bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                    : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                 }`}
               >
                 State B (Counterfactual)
@@ -352,7 +352,7 @@ export function PsychometricDrawer({
               <button
                 type="button"
                 onClick={onTogglePlay}
-                className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#1C1917] bg-[#1C1917] px-2.5 py-1 text-[11px] font-semibold text-[#FBF9F5] hover:bg-[#7C2D36] hover:border-[#7C2D36]"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-ink)] bg-[var(--ui-inverse-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] hover:border-[var(--ui-accent)]"
               >
                 {isPlaying ? (
                   <Pause className="h-3 w-3" />
@@ -365,7 +365,7 @@ export function PsychometricDrawer({
                 <button
                   type="button"
                   onClick={onAuditionCharacterBar}
-                  className="whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-2 py-1 text-[11px] font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                  className="whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
                 >
                   Solo Bar
                 </button>
@@ -374,53 +374,53 @@ export function PsychometricDrawer({
           </div>
 
           {deltaSummary && (
-            <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 border-t border-[#E5DFD3] pt-2 font-mono-tabular text-[10px]">
+            <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 border-t border-[var(--ui-border)] pt-2 font-mono-tabular text-[10px]">
               <div>
-                <div className="uppercase tracking-wider text-[#78716C]">
+                <div className="uppercase tracking-wider text-[var(--ui-ink-muted)]">
                   Pitch Δ
                 </div>
-                <div className="font-semibold text-[#1C1917]">
+                <div className="font-semibold text-[var(--ui-ink)]">
                   {deltaSummary.pitchDivergencePct.toFixed(1)}% (
                   {deltaSummary.changedMeasures}/{deltaSummary.totalMeasures} m)
                 </div>
               </div>
               <div>
-                <div className="uppercase tracking-wider text-[#78716C]">
+                <div className="uppercase tracking-wider text-[var(--ui-ink-muted)]">
                   Dissonance Δ
                 </div>
-                <div className="font-semibold text-[#1C1917]">
+                <div className="font-semibold text-[var(--ui-ink)]">
                   {formatSigned(deltaSummary.meanDissonanceDelta * 100, "%", 1)}
                 </div>
               </div>
               <div>
-                <div className="uppercase tracking-wider text-[#78716C]">
+                <div className="uppercase tracking-wider text-[var(--ui-ink-muted)]">
                   Scansions
                 </div>
-                <div className="font-semibold text-[#7C2D36]">
+                <div className="font-semibold text-[var(--ui-accent)]">
                   {deltaSummary.scansionCountA} → {deltaSummary.scansionCountB}
                 </div>
               </div>
               <div>
-                <div className="uppercase tracking-wider text-[#78716C]">
+                <div className="uppercase tracking-wider text-[var(--ui-ink-muted)]">
                   Rest Δ
                 </div>
-                <div className="font-semibold text-[#1C1917]">
+                <div className="font-semibold text-[var(--ui-ink)]">
                   {formatSigned(deltaSummary.restRatioDelta * 100, "%", 1)}
                 </div>
               </div>
               <div>
-                <div className="uppercase tracking-wider text-[#78716C]">
+                <div className="uppercase tracking-wider text-[var(--ui-ink-muted)]">
                   Spectral Δ
                 </div>
-                <div className="font-semibold text-[#1C1917]">
+                <div className="font-semibold text-[var(--ui-ink)]">
                   {formatSigned(deltaSummary.spectralTiltDeltaHz, " Hz", 0)}
                 </div>
               </div>
               <div>
-                <div className="uppercase tracking-wider text-[#78716C]">
+                <div className="uppercase tracking-wider text-[var(--ui-ink-muted)]">
                   Detune Δ
                 </div>
-                <div className="font-semibold text-[#1C1917]">
+                <div className="font-semibold text-[var(--ui-ink)]">
                   {formatSigned(deltaSummary.detuneDeltaCents, "¢", 1)}
                 </div>
               </div>
@@ -433,7 +433,7 @@ export function PsychometricDrawer({
           {/* 1. Per-Character Vocal Soloist & Acoustic Tuning */}
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#8A692C]">
+              <h3 className="flex items-center gap-1.5 font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-accent-secondary)]">
                 <Mic2 className="h-3.5 w-3.5" />
                 <span>I. Vocal Soloist &amp; Acoustic Tuning</span>
               </h3>
@@ -442,7 +442,7 @@ export function PsychometricDrawer({
                   <button
                     type="button"
                     onClick={() => onAuditionVocalSoloist(resolvedVocalProfile)}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#7C2D36] bg-[#FFFFFF] px-2 py-0.5 text-[10px] font-semibold text-[#7C2D36] hover:bg-[#7C2D36] hover:text-[#FBF9F5]"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                   >
                     <Volume2 className="h-3 w-3" />
                     <span>Audition Solo Voice</span>
@@ -461,12 +461,12 @@ export function PsychometricDrawer({
                     onClick={() => updateVocalMode(m.id)}
                     className={`rounded border p-2 text-left transition-colors ${
                       selected
-                        ? "border-[#7C2D36] bg-[#FFFFFF] text-[#1C1917]"
-                        : "border-[#E5DFD3] bg-[#FBF9F5] text-[#57534E] hover:border-[#D4CBB9]"
+                        ? "border-[var(--ui-accent)] bg-[var(--ui-surface)] text-[var(--ui-ink)]"
+                        : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink-secondary)] hover:border-[var(--ui-border-strong)]"
                     }`}
                   >
                     <div className="text-[11px] font-semibold">{m.name}</div>
-                    <div className="mt-0.5 line-clamp-1 text-[10px] text-[#78716C]">
+                    <div className="mt-0.5 line-clamp-1 text-[10px] text-[var(--ui-ink-muted)]">
                       {m.hint}
                     </div>
                   </button>
@@ -475,9 +475,9 @@ export function PsychometricDrawer({
             </div>
 
             {/* Cast TTS Voice & Vocal Fach Register */}
-            <div className="space-y-2 border-t border-[#E5DFD3] pt-2.5">
+            <div className="space-y-2 border-t border-[var(--ui-border)] pt-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-[#1C1917]">
+                <span className="text-[11px] font-medium text-[var(--ui-ink)]">
                   Cast Voice Timbre (TTS)
                 </span>
                 <select
@@ -486,7 +486,7 @@ export function PsychometricDrawer({
                   onChange={(e) =>
                     updateVoiceName(e.target.value as DramaticVoiceName)
                   }
-                  className="w-44 rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1 text-[11px] text-[#1C1917]"
+                  className="w-44 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1 text-[11px] text-[var(--ui-ink)]"
                 >
                   {DRAMATIC_VOICE_CAST.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -499,10 +499,10 @@ export function PsychometricDrawer({
               {resolvedVocalProfile.mode !== "spoken" && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-[#1C1917]">
+                    <span className="text-[11px] font-medium text-[var(--ui-ink)]">
                       Vocal Fach / Tessitura
                     </span>
-                    <span className="font-mono-tabular text-[10px] text-[#78716C]">
+                    <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
                       Formant &amp; Octave Register
                     </span>
                   </div>
@@ -518,8 +518,8 @@ export function PsychometricDrawer({
                           }
                           className={`rounded border px-2 py-1 text-left transition-colors ${
                             active
-                              ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                              : "border-[#E5DFD3] bg-[#FFFFFF] text-[#57534E] hover:border-[#7C2D36]"
+                              ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                              : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)]"
                           }`}
                         >
                           <div className="text-[10.5px] font-semibold">
@@ -527,7 +527,7 @@ export function PsychometricDrawer({
                           </div>
                           <div
                             className={`font-mono-tabular text-[9.5px] ${
-                              active ? "text-[#F4EFE6]" : "text-[#78716C]"
+                              active ? "text-[var(--ui-accent-ink)]/85" : "text-[var(--ui-ink-muted)]"
                             }`}
                           >
                             {fach.rangeLabel}
@@ -541,16 +541,16 @@ export function PsychometricDrawer({
             </div>
 
             {/* Individual Vocal Acoustic Tuning Sliders */}
-            <div className="space-y-2 border-t border-[#E5DFD3] pt-2.5">
+            <div className="space-y-2 border-t border-[var(--ui-border)] pt-2.5">
               <div className="space-y-1">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[11px] font-medium text-[#1C1917]">
+                  <span className="text-[11px] font-medium text-[var(--ui-ink)]">
                     Pitch Tuning
-                    <span className="ml-1.5 text-[10px] font-normal text-[#78716C]">
+                    <span className="ml-1.5 text-[10px] font-normal text-[var(--ui-ink-muted)]">
                       Individual intonation offset (-50¢ to +50¢)
                     </span>
                   </span>
-                  <span className="font-mono-tabular text-[11px] font-semibold text-[#57534E]">
+                  <span className="font-mono-tabular text-[11px] font-semibold text-[var(--ui-ink-secondary)]">
                     {resolvedVocalProfile.tuningCents > 0 ? "+" : ""}
                     {Math.round(resolvedVocalProfile.tuningCents)}¢
                   </span>
@@ -564,7 +564,7 @@ export function PsychometricDrawer({
                   onChange={(e) =>
                     updateVocalField("tuningCents", Number(e.target.value))
                   }
-                  className="h-1.5 w-full cursor-pointer accent-[#7C2D36]"
+                  className="h-1.5 w-full cursor-pointer accent-[var(--ui-accent)]"
                 />
               </div>
 
@@ -639,12 +639,12 @@ export function PsychometricDrawer({
           </section>
 
           {/* 2. Lacanian Discourse */}
-          <section className="space-y-2 border-t border-[#E5DFD3] pt-4">
+          <section className="space-y-2 border-t border-[var(--ui-border)] pt-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
                 II. Lacanian Discourse Structure
               </h3>
-              <span className="font-mono-tabular text-[10px] text-[#78716C]">
+              <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
                 {dossier.discourseSpec.agent}
               </span>
             </div>
@@ -659,21 +659,21 @@ export function PsychometricDrawer({
                     onClick={() => updateDiscourse(disc)}
                     className={`rounded border p-2 text-left transition-colors ${
                       isSelected
-                        ? "border-[#7C2D36] bg-[#FFFFFF] text-[#1C1917]"
-                        : "border-[#E5DFD3] bg-[#FBF9F5] text-[#57534E] hover:border-[#D4CBB9]"
+                        ? "border-[var(--ui-accent)] bg-[var(--ui-surface)] text-[var(--ui-ink)]"
+                        : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink-secondary)] hover:border-[var(--ui-border-strong)]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-xs font-semibold">{disc}</span>
                       <span
                         className={`font-mono-tabular text-[10px] ${
-                          isSelected ? "text-[#7C2D36]" : "text-[#78716C]"
+                          isSelected ? "text-[var(--ui-accent)]" : "text-[var(--ui-ink-muted)]"
                         }`}
                       >
                         {spec.matheme}
                       </span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-[#57534E]">
+                    <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-[var(--ui-ink-secondary)]">
                       {spec.musicalLaw}
                     </p>
                   </button>
@@ -683,15 +683,15 @@ export function PsychometricDrawer({
           </section>
 
           {/* 3. DISC Behavioral Vector */}
-          <section className="space-y-2.5 border-t border-[#E5DFD3] pt-4">
+          <section className="space-y-2.5 border-t border-[var(--ui-border)] pt-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#1C1917]">
+              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink)]">
                 III. DISC Behavioral Vector
               </h3>
               <button
                 type="button"
                 onClick={syncDerivedFromDisc}
-                className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-0.5 text-[10px] font-medium text-[#57534E] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
               >
                 <RefreshCw className="h-3 w-3" />
                 <span>Sync OCEAN / DT</span>
@@ -726,12 +726,12 @@ export function PsychometricDrawer({
           </section>
 
           {/* 4. Cybernetic Big Five (OCEAN) & GRU Gates */}
-          <section className="space-y-2.5 border-t border-[#E5DFD3] pt-4">
+          <section className="space-y-2.5 border-t border-[var(--ui-border)] pt-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#1C1917]">
+              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink)]">
                 IV. Cybernetic Big Five &amp; GRU Gates
               </h3>
-              <span className="font-mono-tabular text-[10px] font-semibold text-[#8A692C]">
+              <span className="font-mono-tabular text-[10px] font-semibold text-[var(--ui-accent-secondary)]">
                 r={dossier.gruResetGate.toFixed(2)} · z=
                 {dossier.gruUpdateGate.toFixed(2)}
               </span>
@@ -771,12 +771,12 @@ export function PsychometricDrawer({
           </section>
 
           {/* 5. Dark Triad Operators */}
-          <section className="space-y-2.5 border-t border-[#E5DFD3] pt-4">
+          <section className="space-y-2.5 border-t border-[var(--ui-border)] pt-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
                 V. Dark Triad Chromatic Operators
               </h3>
-              <span className="font-mono-tabular text-[10px] font-semibold text-[#7C2D36]">
+              <span className="font-mono-tabular text-[10px] font-semibold text-[var(--ui-accent)]">
                 DT={dossier.darkTriadComposite.toFixed(2)}
                 {dossier.dominantDarkTriad
                   ? ` (${dossier.dominantDarkTriad})`
@@ -812,12 +812,12 @@ export function PsychometricDrawer({
           </section>
 
           {/* 6. Cognitive Biases */}
-          <section className="space-y-2.5 border-t border-[#E5DFD3] pt-4">
+          <section className="space-y-2.5 border-t border-[var(--ui-border)] pt-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#1C1917]">
+              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink)]">
                 VI. Cognitive Bias Modulators
               </h3>
-              <span className="font-mono-tabular text-[10px] text-[#57534E]">
+              <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-secondary)]">
                 {dossier.dominantBias
                   ? `${dossier.dominantBias.glyph} ${dossier.dominantBias.name}`
                   : "Balanced"}
@@ -865,11 +865,11 @@ export function PsychometricDrawer({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between gap-2 border-t border-[#E5DFD3] bg-[#FFFFFF] px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3">
           <button
             type="button"
             onClick={onRevertToBaseline}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-3 py-1.5 text-xs font-medium text-[#57534E] hover:border-[#7C2D36] hover:text-[#1C1917]"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Revert to A</span>
@@ -878,7 +878,7 @@ export function PsychometricDrawer({
           <button
             type="button"
             onClick={onApply}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-4 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A]"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-4 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
           >
             <Check className="h-3.5 w-3.5" />
             <span>Apply to Scene</span>

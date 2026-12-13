@@ -1058,16 +1058,16 @@ export function OrchestrationWizard() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5DFD3] pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--ui-border)] pb-4">
         <div>
-          <span className="font-mono-tabular text-[11px] uppercase tracking-wider text-[#7C2D36]">
+          <span className="font-mono-tabular text-[11px] uppercase tracking-wider text-[var(--ui-accent)]">
             4-Step Orchestration Workflow
           </span>
-          <h1 className="font-display mt-1 text-3xl font-semibold text-[#1C1917]">
+          <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ui-ink)]">
             Conductor Orchestration Wizard
           </h1>
-          <p className="mt-1 text-sm text-[#57534E]">
-            Active Play: <strong className="text-[#1C1917]">{studio.title}</strong>
+          <p className="mt-1 text-sm text-[var(--ui-ink-secondary)]">
+            Active Play: <strong className="text-[var(--ui-ink)]">{studio.title}</strong>
             {studio.activeScene
               ? ` · ${studio.activeScene.act}, ${studio.activeScene.sceneNumber}: ${studio.activeScene.title}`
               : ""}
@@ -1100,7 +1100,7 @@ export function OrchestrationWizard() {
                 });
               }
             }}
-            className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-1.5 text-xs text-[#1C1917]"
+            className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs text-[var(--ui-ink)]"
           >
             {SCENARIO_PRESETS.map((p) => (
               <option key={p.id} value={p.id}>
@@ -1109,8 +1109,8 @@ export function OrchestrationWizard() {
             ))}
           </select>
           <Link
-            href="/"
-            className="whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#57534E] hover:text-[#1C1917]"
+            href="/studio"
+            className="whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
           >
             Return to Studio
           </Link>
@@ -1129,40 +1129,40 @@ export function OrchestrationWizard() {
               onClick={() => setStep(s.num)}
               className={`rounded border p-3 text-left transition-colors ${
                 active
-                  ? "border-[#7C2D36] bg-[#FFFFFF]"
-                  : "border-[#E5DFD3] bg-[#F4EFE6]/60 hover:bg-[#FFFFFF]"
+                  ? "border-[var(--ui-accent)] bg-[var(--ui-surface)]"
+                  : "border-[var(--ui-border)] bg-[var(--ui-surface-subtle)]/60 hover:bg-[var(--ui-surface)]"
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-mono-tabular text-[11px] font-semibold uppercase text-[#7C2D36]">
+                <span className="font-mono-tabular text-[11px] font-semibold uppercase text-[var(--ui-accent)]">
                   Step {s.num}
                 </span>
-                {completed && <Check className="h-3.5 w-3.5 text-[#7C2D36]" />}
+                {completed && <Check className="h-3.5 w-3.5 text-[var(--ui-accent)]" />}
               </div>
-              <div className="font-display mt-1 text-lg font-semibold text-[#1C1917]">
+              <div className="font-display mt-1 text-lg font-semibold text-[var(--ui-ink)]">
                 {s.title}
               </div>
-              <div className="text-xs text-[#78716C]">{s.subtitle}</div>
+              <div className="text-xs text-[var(--ui-ink-muted)]">{s.subtitle}</div>
             </button>
           );
         })}
       </div>
 
       {/* Step Body */}
-      <div className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-6">
+      <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-6">
         {step === 1 && (
           <div className="space-y-4">
-            <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+            <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
               Select Musical Genre &amp; Orchestration Idiom
             </h2>
-            <p className="text-sm text-[#57534E]">
+            <p className="text-sm text-[var(--ui-ink-secondary)]">
               Choose from 17 distinct musical genres spanning classical, opera,
               jazz noir, chamber folk, modular ambient, and art rock. Selecting
               an idiom immediately updates the Conductor Multi-Stave Score and
               governs every movement rendered by Lyria 3.
             </p>
 
-            <div className="flex flex-wrap gap-1.5 border-b border-[#E5DFD3] pb-3">
+            <div className="flex flex-wrap gap-1.5 border-b border-[var(--ui-border)] pb-3">
               {GENRE_FILTERS.map((cat) => (
                 <button
                   key={cat}
@@ -1170,8 +1170,8 @@ export function OrchestrationWizard() {
                   onClick={() => setGenreFilter(cat)}
                   className={`whitespace-nowrap rounded border px-2.5 py-1 text-xs font-medium transition-colors ${
                     genreFilter === cat
-                      ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                      : "border-[#E5DFD3] bg-[#FBF9F5] text-[#57534E] hover:text-[#1C1917]"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                   }`}
                 >
                   {cat}
@@ -1180,14 +1180,14 @@ export function OrchestrationWizard() {
             </div>
 
             {/* Active Genre Signature Summary & Optional Idiomatic Ensemble Loader */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DFD3] pb-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border)] pb-3 text-xs">
               <div className="space-y-0.5">
-                <div className="font-semibold text-[#1C1917]">
+                <div className="font-semibold text-[var(--ui-ink)]">
                   Active Genre: {score.style.name} ({score.style.defaultTimeSignature} ·{" "}
                   {score.style.baseTempo} BPM · {score.style.preferredArticulation}
                   {score.style.swingRatio > 0 ? " · Swung" : ""})
                 </div>
-                <div className="text-[#57534E]">
+                <div className="text-[var(--ui-ink-secondary)]">
                   {score.style.harmonyFlavor} · Recommended ensemble:{" "}
                   {score.style.recommendedInstruments
                     .map(
@@ -1200,7 +1200,7 @@ export function OrchestrationWizard() {
               <button
                 type="button"
                 onClick={() => studio.applyStyleEnsemble(score.style.id)}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[#7C2D36] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#7C2D36] hover:bg-[#7C2D36] hover:text-[#FBF9F5]"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Apply {score.style.name} Ensemble to Cast</span>
@@ -1220,30 +1220,30 @@ export function OrchestrationWizard() {
                     onClick={() => studio.setStyleId(st.id)}
                     className={`rounded border p-4 text-left transition-colors ${
                       selected
-                        ? "border-[#7C2D36] bg-[#7C2D36]/5"
-                        : "border-[#E5DFD3] bg-[#FBF9F5] hover:border-[#D4CBB9]"
+                        ? "border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]"
+                        : "border-[var(--ui-border)] bg-[var(--ui-bg)] hover:border-[var(--ui-border-strong)]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-tabular text-[10px] uppercase tracking-wider text-[#8A692C]">
+                      <span className="font-mono-tabular text-[10px] uppercase tracking-wider text-[var(--ui-accent-secondary)]">
                         {st.genreCategory}
                       </span>
-                      <span className="font-mono-tabular text-[10px] text-[#78716C]">
+                      <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
                         {st.defaultTimeSignature} · {st.baseTempo} BPM
                         {st.swingRatio > 0 ? " · Swing" : ""}
                       </span>
                     </div>
-                    <div className="mt-1 font-display text-lg font-semibold text-[#1C1917]">
+                    <div className="mt-1 font-display text-lg font-semibold text-[var(--ui-ink)]">
                       {st.name}
                     </div>
-                    <div className="mt-0.5 text-xs font-medium text-[#7C2D36]">
+                    <div className="mt-0.5 text-xs font-medium text-[var(--ui-accent)]">
                       {st.subtitle}
                     </div>
-                    <p className="mt-2 text-xs leading-relaxed text-[#57534E]">
+                    <p className="mt-2 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
                       {st.description}
                     </p>
-                    <div className="mt-2.5 border-t border-[#E5DFD3]/70 pt-2 text-[11px] text-[#78716C]">
-                      <span className="font-medium text-[#1C1917]">Idiom:</span>{" "}
+                    <div className="mt-2.5 border-t border-[var(--ui-border)]/70 pt-2 text-[11px] text-[var(--ui-ink-muted)]">
+                      <span className="font-medium text-[var(--ui-ink)]">Idiom:</span>{" "}
                       {st.harmonyFlavor}
                     </div>
                   </button>
@@ -1257,10 +1257,10 @@ export function OrchestrationWizard() {
           <div className="space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+                <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
                   Allocate Each Character&apos;s Instrument &amp; Individual Voice
                 </h2>
-                <p className="mt-1 text-sm text-[#57534E]">
+                <p className="mt-1 text-sm text-[var(--ui-ink-secondary)]">
                   Every character receives a dedicated orchestral stave in the
                   Conductor Score, an explicit ensemble role in Lyria 3, and one
                   consistent spoken voice carried across every scene of the play.
@@ -1269,7 +1269,7 @@ export function OrchestrationWizard() {
               <button
                 type="button"
                 onClick={handleAutoAssignCast}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
               >
                 <Shuffle className="h-3.5 w-3.5" />
                 <span>Auto-Assign Distinct Instruments &amp; Voices</span>
@@ -1277,8 +1277,8 @@ export function OrchestrationWizard() {
             </div>
 
             {/* Live Allocation Ledger */}
-            <div className="border-y border-[#E5DFD3] py-2.5 text-xs text-[#57534E]">
-              <span className="font-semibold text-[#1C1917]">
+            <div className="border-y border-[var(--ui-border)] py-2.5 text-xs text-[var(--ui-ink-secondary)]">
+              <span className="font-semibold text-[var(--ui-ink)]">
                 Active Cast Allocation ({canonicalActors.length} parts):{" "}
               </span>
               {canonicalActors
@@ -1303,14 +1303,14 @@ export function OrchestrationWizard() {
                 return (
                   <div
                     key={actor.id}
-                    className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-4"
+                    className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-4"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="font-display text-lg font-semibold text-[#1C1917]">
+                        <div className="font-display text-lg font-semibold text-[var(--ui-ink)]">
                           {actor.name}
                         </div>
-                        <div className="text-xs text-[#78716C]">
+                        <div className="text-xs text-[var(--ui-ink-muted)]">
                           {actor.role}
                           {stat.lines > 0
                             ? ` · Speaks in ${stat.scenes} ${
@@ -1321,13 +1321,13 @@ export function OrchestrationWizard() {
                             : " · Orchestral ensemble voice"}
                         </div>
                       </div>
-                      <span className="font-mono-tabular shrink-0 text-[11px] text-[#57534E]">
+                      <span className="font-mono-tabular shrink-0 text-[11px] text-[var(--ui-ink-secondary)]">
                         Stave {idx + 1} · {instObj?.clef === "bass" ? "Bass" : "Treble"}
                       </span>
                     </div>
                     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
-                        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                           Assigned Orchestral Instrument
                         </label>
                         <select
@@ -1341,7 +1341,7 @@ export function OrchestrationWizard() {
                               )
                             );
                           }}
-                          className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917]"
+                          className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs text-[var(--ui-ink)]"
                         >
                           {INSTRUMENTS.map((inst) => (
                             <option key={inst.id} value={inst.id}>
@@ -1351,7 +1351,7 @@ export function OrchestrationWizard() {
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+                        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
                           Individual Cast Voice (All Scenes)
                         </label>
                         <select
@@ -1365,7 +1365,7 @@ export function OrchestrationWizard() {
                               )
                             );
                           }}
-                          className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917]"
+                          className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs text-[var(--ui-ink)]"
                         >
                           {DRAMATIC_VOICE_CAST.map((v) => (
                             <option key={v.id} value={v.id}>
@@ -1385,9 +1385,9 @@ export function OrchestrationWizard() {
                         studio.vocalStyle
                       );
                       return (
-                        <div className="mt-2.5 grid grid-cols-1 gap-3 border-t border-[#E5DFD3] pt-2.5 sm:grid-cols-2">
+                        <div className="mt-2.5 grid grid-cols-1 gap-3 border-t border-[var(--ui-border)] pt-2.5 sm:grid-cols-2">
                           <div>
-                            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#8A692C]">
+                            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-accent-secondary)]">
                               Vocal Performance Mode
                             </label>
                             <select
@@ -1414,7 +1414,7 @@ export function OrchestrationWizard() {
                                   })
                                 );
                               }}
-                              className="w-full rounded border border-[#D4CBB9] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917]"
+                              className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-3 py-2 text-xs text-[var(--ui-ink)]"
                             >
                               {VOCAL_PERFORMANCE_MODES.map((m) => (
                                 <option key={m.id} value={m.id}>
@@ -1424,7 +1424,7 @@ export function OrchestrationWizard() {
                             </select>
                           </div>
                           <div>
-                            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                               Vocal Fach / Register
                             </label>
                             <select
@@ -1449,7 +1449,7 @@ export function OrchestrationWizard() {
                                   })
                                 );
                               }}
-                              className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917] disabled:bg-[#F4EFE6] disabled:text-[#A8A29E]"
+                              className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs text-[var(--ui-ink)] disabled:bg-[var(--ui-surface-subtle)] disabled:text-[#A8A29E]"
                             >
                               {VOCAL_FACH_LIST.map((f) => (
                                 <option key={f.id} value={f.id}>
@@ -1462,7 +1462,7 @@ export function OrchestrationWizard() {
                       );
                     })()}
                     <div className="mt-2.5">
-                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
+                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-muted)]">
                         Optional Character Vocal Direction (applies to every line spoken by {actor.name})
                       </label>
                       <input
@@ -1477,7 +1477,7 @@ export function OrchestrationWizard() {
                           );
                         }}
                         placeholder={`e.g., "measured aristocratic baritone, restrained grief" or "urgent whispered warning"`}
-                        className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs text-[#1C1917] focus:border-[#7C2D36] focus:outline-none"
+                        className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1489,20 +1489,20 @@ export function OrchestrationWizard() {
 
         {step === 3 && (
           <div className="space-y-6">
-            <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+            <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
               Musical Parameters &amp; Sung Libretto Setting
             </h2>
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <div className="space-y-4">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                     Tonal Center
                   </label>
                   <select
                     value={studio.keyRoot}
                     onChange={(e) => studio.setKeyRoot(e.target.value)}
-                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-sm text-[#1C1917]"
+                    className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-sm text-[var(--ui-ink)]"
                   >
                     {KEY_ROOTS.map((k) => (
                       <option key={k} value={k}>
@@ -1513,13 +1513,13 @@ export function OrchestrationWizard() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                     Time Signature
                   </label>
                   <select
                     value={studio.timeSignature}
                     onChange={(e) => studio.setTimeSignature(e.target.value)}
-                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-sm text-[#1C1917]"
+                    className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-sm text-[var(--ui-ink)]"
                   >
                     {TIME_SIGNATURES.map((ts) => (
                       <option key={ts} value={ts}>
@@ -1530,7 +1530,7 @@ export function OrchestrationWizard() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                     Articulation
                   </label>
                   <select
@@ -1540,7 +1540,7 @@ export function OrchestrationWizard() {
                         e.target.value as Articulation
                       )
                     }
-                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-sm text-[#1C1917]"
+                    className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-sm text-[var(--ui-ink)]"
                   >
                     <option value="legato">Legato (Sustained)</option>
                     <option value="tenuto">Tenuto (Weighted)</option>
@@ -1550,13 +1550,13 @@ export function OrchestrationWizard() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                     Score Length (Measures)
                   </label>
                   <select
                     value={studio.barCount}
                     onChange={(e) => studio.setBarCount(Number(e.target.value))}
-                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-sm text-[#1C1917]"
+                    className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-sm text-[var(--ui-ink)]"
                   >
                     <option value={4}>4 Bars (Motif)</option>
                     <option value={8}>8 Bars (Period)</option>
@@ -1570,23 +1570,23 @@ export function OrchestrationWizard() {
                 </div>
               </div>
 
-              <div className="space-y-4 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-4">
-                <div className="font-display text-lg font-semibold text-[#1C1917]">
+              <div className="space-y-4 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-4">
+                <div className="font-display text-lg font-semibold text-[var(--ui-ink)]">
                   Vocal Libretto Toggle (For Lyria 3 Singing)
                 </div>
-                <p className="text-xs leading-relaxed text-[#57534E]">
+                <p className="text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
                   Choose whether Lyria 3 sings the dialogue or stays purely
                   instrumental (recommended when layering spoken multi-character
                   voice-overs on Step 4).
                 </p>
-                <div className="grid grid-cols-2 gap-1.5 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-1">
+                <div className="grid grid-cols-2 gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-1">
                   <button
                     type="button"
                     onClick={() => studio.setSingText(false)}
                     className={`rounded py-2 text-xs font-semibold ${
                       !studio.singText
-                        ? "bg-[#1C1917] text-[#FBF9F5]"
-                        : "text-[#57534E]"
+                        ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                        : "text-[var(--ui-ink-secondary)]"
                     }`}
                   >
                     Instrumental Score
@@ -1596,8 +1596,8 @@ export function OrchestrationWizard() {
                     onClick={() => studio.setSingText(true)}
                     className={`rounded py-2 text-xs font-semibold ${
                       studio.singText
-                        ? "bg-[#7C2D36] text-[#FBF9F5]"
-                        : "text-[#57534E]"
+                        ? "bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                        : "text-[var(--ui-ink-secondary)]"
                     }`}
                   >
                     Sung Libretto
@@ -1606,7 +1606,7 @@ export function OrchestrationWizard() {
 
                 {studio.singText && (
                   <div>
-                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                       Vocal Ensemble Style
                     </label>
                     <select
@@ -1614,7 +1614,7 @@ export function OrchestrationWizard() {
                       onChange={(e) =>
                         studio.setVocalStyle(e.target.value as VocalStyle)
                       }
-                      className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917]"
+                      className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs text-[var(--ui-ink)]"
                     >
                       {VOCAL_STYLES.map((vs) => (
                         <option key={vs.id} value={vs.id}>
@@ -1632,12 +1632,12 @@ export function OrchestrationWizard() {
         {step === 4 && (
           <div className="space-y-6">
             {/* Step 4 Header & Inline Scene Selector */}
-            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5DFD3] pb-4">
+            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--ui-border)] pb-4">
               <div>
-                <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+                <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
                   Production Render &amp; Master Score Exports
                 </h2>
-                <p className="mt-1 text-xs text-[#57534E]">
+                <p className="mt-1 text-xs text-[var(--ui-ink-secondary)]">
                   {score.style.name} · {score.keyRoot} {score.mode} ·{" "}
                   {score.tempo} BPM · {score.timeSignature} · {score.barCount}{" "}
                   bars · {score.staves.length} character staves
@@ -1648,7 +1648,7 @@ export function OrchestrationWizard() {
                 <div className="flex items-center gap-2">
                   <label
                     htmlFor="wizard-scene-select"
-                    className="text-xs font-medium text-[#57534E]"
+                    className="text-xs font-medium text-[var(--ui-ink-secondary)]"
                   >
                     Viewing Scene:
                   </label>
@@ -1656,7 +1656,7 @@ export function OrchestrationWizard() {
                     id="wizard-scene-select"
                     value={studio.activeSceneIndex}
                     onChange={(e) => studio.selectScene(Number(e.target.value))}
-                    className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                    className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                   >
                     {suiteMovements.map((mvt) => (
                       <option key={mvt.key} value={mvt.idx}>
@@ -1670,22 +1670,22 @@ export function OrchestrationWizard() {
             </div>
 
             {/* Crystal-Clear 3-Step Production Render Control Deck */}
-            <div className="space-y-4 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-5">
+            <div className="space-y-4 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-5">
               {/* Row 1: Scope + Audio Engine */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5DFD3] pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--ui-border)] pb-4">
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                     1. Select Scope (Scene, Act, or Play)
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex rounded border border-[#E5DFD3] bg-[#FFFFFF] p-0.5">
+                    <div className="inline-flex rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-0.5">
                       <button
                         type="button"
                         onClick={() => setRenderScope("active_scene")}
                         className={`whitespace-nowrap rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
                           effectiveScope === "active_scene"
-                            ? "bg-[#1C1917] text-[#FBF9F5]"
-                            : "text-[#57534E] hover:text-[#1C1917]"
+                            ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                            : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                         }`}
                       >
                         Active Scene
@@ -1696,8 +1696,8 @@ export function OrchestrationWizard() {
                           onClick={() => setRenderScope("single_act")}
                           className={`whitespace-nowrap rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
                             effectiveScope === "single_act"
-                              ? "bg-[#1C1917] text-[#FBF9F5]"
-                              : "text-[#57534E] hover:text-[#1C1917]"
+                              ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                              : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                           }`}
                         >
                           Single Act
@@ -1709,8 +1709,8 @@ export function OrchestrationWizard() {
                           onClick={() => setRenderScope("entire_play")}
                           className={`whitespace-nowrap rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
                             effectiveScope === "entire_play"
-                              ? "bg-[#1C1917] text-[#FBF9F5]"
-                              : "text-[#57534E] hover:text-[#1C1917]"
+                              ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                              : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                           }`}
                         >
                           Entire Play ({studio.scenes.length} Scenes)
@@ -1723,7 +1723,7 @@ export function OrchestrationWizard() {
                         aria-label="Select Act to render"
                         value={effectiveActName}
                         onChange={(e) => setSelectedActOverride(e.target.value)}
-                        className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                        className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                       >
                         {actGroups.map((g) => (
                           <option key={g.actName} value={g.actName}>
@@ -1738,7 +1738,7 @@ export function OrchestrationWizard() {
 
                 <div className="flex flex-wrap items-end gap-3">
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                       Music Engine
                     </label>
                     <select
@@ -1750,7 +1750,7 @@ export function OrchestrationWizard() {
                         )
                       }
                       disabled={renderMode === "voices_only"}
-                      className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs text-[#1C1917] disabled:opacity-45"
+                      className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)] disabled:opacity-45"
                     >
                       <option value="score_exact">
                         Exact Score Audio (Default · Plays Written Notes)
@@ -1765,14 +1765,14 @@ export function OrchestrationWizard() {
                   </div>
 
                   {renderMode === "music_and_voices" && (
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 pb-1.5 text-xs text-[#57534E]">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 pb-1.5 text-xs text-[var(--ui-ink-secondary)]">
                       <input
                         type="checkbox"
                         checked={paceVoiceToFullTrack}
                         onChange={(e) =>
                           setPaceVoiceToFullTrack(e.target.checked)
                         }
-                        className="accent-[#7C2D36]"
+                        className="accent-[var(--ui-accent)]"
                       />
                       <span>Pace Voices Across Full Music</span>
                     </label>
@@ -1782,7 +1782,7 @@ export function OrchestrationWizard() {
 
               {/* Row 2: 3 Unmistakable Output Mode Cards */}
               <div className="space-y-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                   2. Choose What to Render
                 </div>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -1791,19 +1791,19 @@ export function OrchestrationWizard() {
                     onClick={() => setRenderMode("music_and_voices")}
                     className={`rounded border p-3.5 text-left transition-colors ${
                       renderMode === "music_and_voices"
-                        ? "border-[#7C2D36] bg-[#FFFFFF]"
-                        : "border-[#E5DFD3] bg-[#FFFFFF]/60 hover:bg-[#FFFFFF]"
+                        ? "border-[var(--ui-accent)] bg-[var(--ui-surface)]"
+                        : "border-[var(--ui-border)] bg-[var(--ui-surface)]/60 hover:bg-[var(--ui-surface)]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-base font-semibold text-[#1C1917]">
+                      <span className="font-display text-base font-semibold text-[var(--ui-ink)]">
                         Music + All Voices
                       </span>
                       {renderMode === "music_and_voices" && (
-                        <Check className="h-4 w-4 shrink-0 text-[#7C2D36]" />
+                        <Check className="h-4 w-4 shrink-0 text-[var(--ui-accent)]" />
                       )}
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[#57534E]">
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
                       Renders the orchestral score with your character
                       instruments AND every character&apos;s spoken part in
                       exact play order, synced together.
@@ -1815,19 +1815,19 @@ export function OrchestrationWizard() {
                     onClick={() => setRenderMode("music_only")}
                     className={`rounded border p-3.5 text-left transition-colors ${
                       renderMode === "music_only"
-                        ? "border-[#7C2D36] bg-[#FFFFFF]"
-                        : "border-[#E5DFD3] bg-[#FFFFFF]/60 hover:bg-[#FFFFFF]"
+                        ? "border-[var(--ui-accent)] bg-[var(--ui-surface)]"
+                        : "border-[var(--ui-border)] bg-[var(--ui-surface)]/60 hover:bg-[var(--ui-surface)]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-base font-semibold text-[#1C1917]">
+                      <span className="font-display text-base font-semibold text-[var(--ui-ink)]">
                         Music Only
                       </span>
                       {renderMode === "music_only" && (
-                        <Check className="h-4 w-4 shrink-0 text-[#7C2D36]" />
+                        <Check className="h-4 w-4 shrink-0 text-[var(--ui-accent)]" />
                       )}
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[#57534E]">
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
                       Composes and renders only the multi-stave orchestral score
                       using your Step 2 character instrument assignments (no
                       spoken voices).
@@ -1839,19 +1839,19 @@ export function OrchestrationWizard() {
                     onClick={() => setRenderMode("voices_only")}
                     className={`rounded border p-3.5 text-left transition-colors ${
                       renderMode === "voices_only"
-                        ? "border-[#7C2D36] bg-[#FFFFFF]"
-                        : "border-[#E5DFD3] bg-[#FFFFFF]/60 hover:bg-[#FFFFFF]"
+                        ? "border-[var(--ui-accent)] bg-[var(--ui-surface)]"
+                        : "border-[var(--ui-border)] bg-[var(--ui-surface)]/60 hover:bg-[var(--ui-surface)]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-base font-semibold text-[#1C1917]">
+                      <span className="font-display text-base font-semibold text-[var(--ui-ink)]">
                         All Voices Only (All Parts)
                       </span>
                       {renderMode === "voices_only" && (
-                        <Check className="h-4 w-4 shrink-0 text-[#7C2D36]" />
+                        <Check className="h-4 w-4 shrink-0 text-[var(--ui-accent)]" />
                       )}
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[#57534E]">
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
                       Renders every speaking character in exact chronological
                       play order with their Step 2 individual voices (no music
                       render).
@@ -1862,9 +1862,9 @@ export function OrchestrationWizard() {
 
               {/* Row 3: Cast Allocation Verification & Single Primary Action */}
               <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-                <div className="min-w-0 flex-1 space-y-1 text-xs text-[#57534E]">
+                <div className="min-w-0 flex-1 space-y-1 text-xs text-[var(--ui-ink-secondary)]">
                   <div>
-                    <span className="font-semibold text-[#1C1917]">
+                    <span className="font-semibold text-[var(--ui-ink)]">
                       Allocated Instruments &amp; Voices:{" "}
                     </span>
                     {canonicalActors
@@ -1879,7 +1879,7 @@ export function OrchestrationWizard() {
                   <button
                     type="button"
                     onClick={() => setShowPromptInspector((v) => !v)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#7C2D36] hover:underline"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ui-accent)] hover:underline"
                   >
                     <span>
                       {showPromptInspector
@@ -1898,7 +1898,7 @@ export function OrchestrationWizard() {
                   <button
                     type="button"
                     onClick={() => void handleRunProductionRender()}
-                    className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded bg-[#7C2D36] px-5 py-2.5 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#63222A]"
+                    className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded bg-[var(--ui-accent)] px-5 py-2.5 text-xs font-semibold text-[var(--ui-accent-ink)] transition-colors hover:bg-[var(--ui-accent-hover)]"
                   >
                     {renderMode === "voices_only" ? (
                       <Mic2 className="h-4 w-4" />
@@ -1913,7 +1913,7 @@ export function OrchestrationWizard() {
                     onClick={() => {
                       cancelRenderRef.current = true;
                     }}
-                    className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded border border-[#7C2D36] bg-[#7C2D36]/10 px-4 py-2.5 text-xs font-semibold text-[#7C2D36]"
+                    className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-4 py-2.5 text-xs font-semibold text-[var(--ui-accent)]"
                   >
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     <span>Stop Rendering</span>
@@ -1922,25 +1922,25 @@ export function OrchestrationWizard() {
               </div>
 
               {showPromptInspector && (
-                <pre className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded border border-[#E5DFD3] bg-[#FFFFFF] p-3 font-mono text-[11px] leading-relaxed text-[#44403C]">
+                <pre className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 font-mono text-[11px] leading-relaxed text-[var(--ui-ink-body)]">
                   {compiledPromptPreview}
                 </pre>
               )}
             </div>
 
             {isRendering && suiteProgress && (
-              <div className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-4 py-3">
+              <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-4 py-3">
                 <div className="mb-1.5 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#1C1917]">
+                  <span className="font-semibold text-[var(--ui-ink)]">
                     Rendering in Play Order · {suiteProgress.label}
                   </span>
-                  <span className="font-mono-tabular text-[#7C2D36]">
+                  <span className="font-mono-tabular text-[var(--ui-accent)]">
                     Scene {suiteProgress.current} of {suiteProgress.total}
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded bg-[#E5DFD3]">
+                <div className="h-1.5 w-full overflow-hidden rounded bg-[var(--ui-surface-subtle)]">
                   <div
-                    className="h-full bg-[#7C2D36] transition-all duration-300"
+                    className="h-full bg-[var(--ui-accent)] transition-all duration-300"
                     style={{
                       width: `${Math.round(
                         ((suiteProgress.current - 0.4) / suiteProgress.total) *
@@ -1953,13 +1953,13 @@ export function OrchestrationWizard() {
             )}
 
             {renderNotice && (
-              <div className="rounded border border-[#8A692C]/40 bg-[#8A692C]/5 px-3.5 py-2.5 text-xs text-[#6B501E]">
+              <div className="rounded border border-[var(--ui-accent-secondary)]/40 bg-[var(--ui-accent-soft)] px-3.5 py-2.5 text-xs text-[#6B501E]">
                 {renderNotice}
               </div>
             )}
 
             {renderError && (
-              <div className="flex items-start gap-2 rounded border border-[#7C2D36]/40 bg-[#7C2D36]/5 px-3.5 py-2.5 text-xs text-[#7C2D36]">
+              <div className="flex items-start gap-2 rounded border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-soft)] px-3.5 py-2.5 text-xs text-[var(--ui-accent)]">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{renderError}</span>
               </div>
@@ -1967,15 +1967,15 @@ export function OrchestrationWizard() {
 
             {/* Rendered Orchestral Music Player */}
             {studio.renderedAudio && (
-              <div className="space-y-2 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3.5">
+              <div className="space-y-2 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#1C1917]">
+                  <span className="font-semibold text-[var(--ui-ink)]">
                     Orchestral Music ·{" "}
                     {studio.activeScene
                       ? `${studio.activeScene.act}, ${studio.activeScene.sceneNumber}: ${studio.activeScene.title}`
                       : studio.title}
                   </span>
-                  <span className="font-mono-tabular text-[11px] text-[#78716C]">
+                  <span className="font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
                     {studio.renderedAudio.model === "score-exact-wav"
                       ? "Exact Score Audio (1:1 Match)"
                       : `${studio.renderedAudio.model} (Approximate Transcribed Score)`}
@@ -2073,7 +2073,7 @@ export function OrchestrationWizard() {
                       if (audioRef.current.paused) void audioRef.current.play();
                       else audioRef.current.pause();
                     }}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#1C1917]"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink)]"
                   >
                     {audioPlaying ? (
                       <Pause className="h-3.5 w-3.5" />
@@ -2088,16 +2088,16 @@ export function OrchestrationWizard() {
 
             {/* Multi-Character Voice-Over Player & Chronological Turn Verification */}
             {studio.voiceAudition && (
-              <div className="space-y-2.5 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3.5">
+              <div className="space-y-2.5 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#7C2D36]">
+                  <span className="font-semibold text-[var(--ui-accent)]">
                     Individual Cast Voices ({studio.voiceAudition.mode}) ·{" "}
                     {studio.voiceAudition.voiceAssignments
                       .map((v) => `${v.speaker}: ${v.voiceName}`)
                       .join(" · ")}
                   </span>
                   <div className="flex items-center gap-2">
-                    <label className="inline-flex items-center gap-1 text-[11px] text-[#57534E]">
+                    <label className="inline-flex items-center gap-1 text-[11px] text-[var(--ui-ink-secondary)]">
                       <span>Voice Cue +{voiceOffsetSec.toFixed(1)}s</span>
                       <input
                         type="range"
@@ -2116,8 +2116,8 @@ export function OrchestrationWizard() {
                       onClick={() => setSyncVoiceWithMusic((v) => !v)}
                       className={`whitespace-nowrap rounded border px-2 py-0.5 font-mono-tabular text-[10px] font-semibold ${
                         syncVoiceWithMusic
-                          ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                          : "border-[#E5DFD3] bg-[#FFFFFF] text-[#57534E]"
+                          ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                          : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink-secondary)]"
                       }`}
                     >
                       {syncVoiceWithMusic ? "Sync-Locked" : "Independent"}
@@ -2175,7 +2175,7 @@ export function OrchestrationWizard() {
                       if (vEl.paused) void vEl.play().catch(() => {});
                       else vEl.pause();
                     }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#E5DFD3] bg-[#FFFFFF] text-[#1C1917]"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink)]"
                     aria-label={
                       voiceIsSpeaking ? "Pause voice-over" : "Play voice-over"
                     }
@@ -2207,7 +2207,7 @@ export function OrchestrationWizard() {
                     }}
                     className="archival-slider flex-1"
                   />
-                  <span className="font-mono-tabular text-[11px] text-[#57534E]">
+                  <span className="font-mono-tabular text-[11px] text-[var(--ui-ink-secondary)]">
                     {formatClock(voiceCurrentTime)} /{" "}
                     {formatClock(
                       voiceDuration || studio.voiceAudition.durationSec || 0
@@ -2223,7 +2223,7 @@ export function OrchestrationWizard() {
                           void audioRef.current.play().catch(() => {});
                         }
                       }}
-                      className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-[#1C1917] px-3 py-1.5 text-[11px] font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                     >
                       <Play className="h-3 w-3" />
                       <span>Play Synced (Music + Voices)</span>
@@ -2233,8 +2233,8 @@ export function OrchestrationWizard() {
 
                 {studio.voiceAudition.orderedTurns &&
                   studio.voiceAudition.orderedTurns.length > 0 && (
-                    <div className="border-t border-[#E5DFD3] pt-2 text-[11px] text-[#57534E]">
-                      <span className="font-semibold text-[#1C1917]">
+                    <div className="border-t border-[var(--ui-border)] pt-2 text-[11px] text-[var(--ui-ink-secondary)]">
+                      <span className="font-semibold text-[var(--ui-ink)]">
                         Rendered Script Order:{" "}
                       </span>
                       {studio.voiceAudition.orderedTurns
@@ -2249,15 +2249,15 @@ export function OrchestrationWizard() {
 
             {/* Chronological Play Movements Strip */}
             {studio.scenes.length > 1 && (
-              <div className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3.5">
+              <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3.5">
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#1C1917]">
-                    <ListMusic className="h-3.5 w-3.5 text-[#7C2D36]" />
+                  <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink)]">
+                    <ListMusic className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
                     Play Sequence in Order · {renderedSuiteCount}/
                     {studio.scenes.length} Music · {renderedVoiceSuiteCount}/
                     {studio.scenes.length} Voices
                   </span>
-                  <span className="text-[11px] text-[#78716C]">
+                  <span className="text-[11px] text-[var(--ui-ink-muted)]">
                     Select any movement to inspect its live score and audition
                     tracks
                   </span>
@@ -2285,12 +2285,12 @@ export function OrchestrationWizard() {
                         }}
                         className={`flex items-center justify-between gap-2 rounded border px-3 py-2 text-left text-xs transition-colors ${
                           isActive
-                            ? "border-[#7C2D36] bg-[#FFFFFF] text-[#1C1917]"
-                            : "border-[#E5DFD3] bg-[#FFFFFF]/70 text-[#57534E] hover:bg-[#FFFFFF]"
+                            ? "border-[var(--ui-accent)] bg-[var(--ui-surface)] text-[var(--ui-ink)]"
+                            : "border-[var(--ui-border)] bg-[var(--ui-surface)]/70 text-[var(--ui-ink-secondary)] hover:bg-[var(--ui-surface)]"
                         }`}
                       >
                         <span className="truncate font-medium">
-                          <span className="font-mono-tabular mr-1.5 text-[10px] font-semibold text-[#7C2D36]">
+                          <span className="font-mono-tabular mr-1.5 text-[10px] font-semibold text-[var(--ui-accent)]">
                             {mvt.roman}.
                           </span>
                           {mvt.scene.act}, {mvt.scene.sceneNumber} —{" "}
@@ -2300,7 +2300,7 @@ export function OrchestrationWizard() {
                           className={`shrink-0 font-mono-tabular text-[10px] font-medium ${
                             isRendered || hasVoice
                               ? "text-[#1F6F50]"
-                              : "text-[#78716C]"
+                              : "text-[var(--ui-ink-muted)]"
                           }`}
                         >
                           {statusLabel}
@@ -2336,7 +2336,7 @@ export function OrchestrationWizard() {
                       if (notationPos.isPlaying) engineRef.current?.pause();
                       else engineRef.current?.play();
                     }}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
                   >
                     {notationPos.isPlaying ? (
                       <Pause className="h-3.5 w-3.5" />
@@ -2359,7 +2359,7 @@ export function OrchestrationWizard() {
                         setAudioPlaying(false);
                         setAudioCurrentTime(0);
                       }}
-                      className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1.5 text-xs text-[#57534E] hover:text-[#1C1917]"
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1.5 text-xs text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                     >
                       <Square className="h-3 w-3" />
                       <span>Stop</span>
@@ -2368,7 +2368,7 @@ export function OrchestrationWizard() {
                   <button
                     type="button"
                     onClick={() => setScorePopoutOpen(true)}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                   >
                     <Maximize2 className="h-3.5 w-3.5" />
                     <span>Popout Score</span>
@@ -2428,8 +2428,8 @@ export function OrchestrationWizard() {
             </CollapsibleCard>
 
             {/* Clear Master Exports Row */}
-            <div className="space-y-2 border-t border-[#E5DFD3] pt-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+            <div className="space-y-2 border-t border-[var(--ui-border)] pt-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Master Audio &amp; Engraving Exports
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -2438,7 +2438,7 @@ export function OrchestrationWizard() {
                     type="button"
                     disabled={isMixingMaster}
                     onClick={() => void handleDownloadCompleteMixWav()}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3.5 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36] disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-60"
                   >
                     {isMixingMaster ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2458,7 +2458,7 @@ export function OrchestrationWizard() {
                     renderedSuiteCount === 0 && !studio.renderedAudio
                   }
                   onClick={() => void handleDownloadMusicMaster()}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] disabled:opacity-40"
                 >
                   <FileAudio className="h-3.5 w-3.5" />
                   <span>
@@ -2473,7 +2473,7 @@ export function OrchestrationWizard() {
                     renderedVoiceSuiteCount === 0 && !studio.voiceAudition
                   }
                   onClick={handleDownloadVoicesMaster}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] disabled:opacity-40"
                 >
                   <Mic2 className="h-3.5 w-3.5" />
                   <span>
@@ -2485,7 +2485,7 @@ export function OrchestrationWizard() {
                 <button
                   type="button"
                   onClick={handleDownloadMidi}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Export MIDI (.mid)</span>
@@ -2495,7 +2495,7 @@ export function OrchestrationWizard() {
                   onClick={() =>
                     exportScoreToPdf(score, "performer", studio.engravingTier)
                   }
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)]"
                 >
                   <FileText className="h-3.5 w-3.5" />
                   <span>Performer PDF (8.5×11)</span>
@@ -2505,7 +2505,7 @@ export function OrchestrationWizard() {
                   onClick={() =>
                     exportScoreToPdf(score, "conductor", studio.engravingTier)
                   }
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-3 py-2 text-xs font-semibold text-[#FBF9F5]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-ink)]"
                 >
                   <FileText className="h-3.5 w-3.5" />
                   <span>Conductor Podium PDF (11×17)</span>
@@ -2516,12 +2516,12 @@ export function OrchestrationWizard() {
         )}
 
         {/* Step Footer Navigation */}
-        <div className="mt-6 flex items-center justify-between border-t border-[#E5DFD3] pt-4">
+        <div className="mt-6 flex items-center justify-between border-t border-[var(--ui-border)] pt-4">
           <button
             type="button"
             disabled={step === 1}
             onClick={() => setStep((s) => Math.max(1, s - 1))}
-            className="inline-flex items-center gap-1.5 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] disabled:opacity-40"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Previous</span>
@@ -2531,15 +2531,15 @@ export function OrchestrationWizard() {
             <button
               type="button"
               onClick={() => setStep((s) => Math.min(4, s + 1))}
-              className="inline-flex items-center gap-1.5 rounded bg-[#1C1917] px-4 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+              className="inline-flex items-center gap-1.5 rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
             >
               <span>Continue to {STEPS[step].title}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           ) : (
             <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded bg-[#1C1917] px-4 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+              href="/studio"
+              className="inline-flex items-center gap-1.5 rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
             >
               <span>Open Full Conductor Studio</span>
               <ArrowRight className="h-3.5 w-3.5" />

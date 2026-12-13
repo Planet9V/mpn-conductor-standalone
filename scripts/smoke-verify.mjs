@@ -27,9 +27,10 @@ async function checkPage(route) {
 async function main() {
   console.log(`Running Tier 3 Live Smoke Verification against ${BASE_URL}...`);
 
-  // 1. All 7 App Router pages + hydration invariant
+  // 1. All 8 App Router pages + hydration invariant
   const routes = [
     "/",
+    "/studio",
     "/observatory",
     "/mpn-conductor",
     "/scripts",

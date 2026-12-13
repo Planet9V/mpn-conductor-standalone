@@ -24,7 +24,7 @@ const ACCENT_CLASSES: Record<
   NonNullable<PercentageProgressBarProps["accent"]>,
   string
 > = {
-  crimson: "bg-[#7C2D36]",
+  crimson: "bg-[var(--ui-accent)]",
   cyan: "bg-[#06B6D4]",
   amber: "bg-[#F59E0B]",
   emerald: "bg-[#10B981]",
@@ -55,7 +55,7 @@ export function PercentageProgressBar({
       className={`rounded border px-3 py-2.5 ${
         isDark
           ? "border-[#1E293B] bg-[#0B0E17] text-[#E2E8F0]"
-          : "border-[#E5DFD3] bg-[#FBF9F5] text-[#1C1917]"
+          : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)]"
       }`}
     >
       <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -63,7 +63,7 @@ export function PercentageProgressBar({
           {label && (
             <div
               className={`truncate text-xs font-semibold ${
-                isDark ? "text-[#F8FAFC]" : "text-[#1C1917]"
+                isDark ? "text-[#F8FAFC]" : "text-[var(--ui-ink)]"
               }`}
             >
               {label}
@@ -71,7 +71,7 @@ export function PercentageProgressBar({
           )}
           <div
             className={`truncate text-[11px] ${
-              isDark ? "text-[#94A3B8]" : "text-[#57534E]"
+              isDark ? "text-[#94A3B8]" : "text-[var(--ui-ink-secondary)]"
             }`}
           >
             {stage}
@@ -82,7 +82,7 @@ export function PercentageProgressBar({
           {detail && (
             <span
               className={`font-mono text-[11px] tabular-nums ${
-                isDark ? "text-[#94A3B8]" : "text-[#57534E]"
+                isDark ? "text-[#94A3B8]" : "text-[var(--ui-ink-secondary)]"
               }`}
             >
               {detail}
@@ -90,7 +90,7 @@ export function PercentageProgressBar({
           )}
           <span
             className={`font-mono text-sm font-semibold tabular-nums ${
-              isDark ? "text-[#F8FAFC]" : "text-[#1C1917]"
+              isDark ? "text-[#F8FAFC]" : "text-[var(--ui-ink)]"
             }`}
           >
             {clamped}%
@@ -103,7 +103,7 @@ export function PercentageProgressBar({
               className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
                 isDark
                   ? "border-[#334155] text-[#CBD5E1] hover:border-[#F43F5E] hover:text-[#F43F5E]"
-                  : "border-[#D4CBB9] text-[#57534E] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                  : "border-[var(--ui-border-strong)] text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
               }`}
             >
               <X className="h-3 w-3" />
@@ -115,7 +115,7 @@ export function PercentageProgressBar({
 
       <div
         className={`h-2 w-full overflow-hidden rounded-sm ${
-          isDark ? "bg-[#1E293B]" : "bg-[#E5DFD3]"
+          isDark ? "bg-[#1E293B]" : "bg-[var(--ui-surface-subtle)]"
         }`}
       >
         <div

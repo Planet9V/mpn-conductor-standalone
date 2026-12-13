@@ -1,5 +1,5 @@
-import { ConductorWorkspace } from "@/components/ConductorWorkspace";
+import { LandingPortal } from "@/components/LandingPortal";
 
 export default function HomePage() {
-  return <ConductorWorkspace />;
+  return <LandingPortal />;
 }

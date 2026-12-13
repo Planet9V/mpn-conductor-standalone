@@ -1766,20 +1766,20 @@ export function ConductorWorkspace() {
       )}
 
       {/* COMPACT TOP BAR: Play & Scene Selector + Essential Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DFD3] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border)] pb-4">
         <div className="flex flex-wrap items-center gap-3">
           <div>
-            <p className="text-[11px] font-semibold tracking-wide text-[#7C2D36]">
+            <p className="text-[11px] font-semibold tracking-wide text-[var(--ui-accent)]">
               Catastrophe &amp; Cadence
             </p>
-            <h1 className="font-display text-2xl font-semibold leading-tight text-[#1C1917]">
+            <h1 className="font-display text-2xl font-semibold leading-tight text-[var(--ui-ink)]">
               MPN Conservatory: The McKenney–Lacan Engine
             </h1>
-            <p className="mt-0.5 text-xs text-[#57534E]">
+            <p className="mt-0.5 text-xs text-[var(--ui-ink-secondary)]">
               Musical Psychometric Notation, Thom Fold Dynamics, Lacanian
               Discourse Calculus &amp; Multi-Voice Orchestral Synthesis
             </p>
-            <p className="mt-0.5 text-[11px] font-medium text-[#78716C]">
+            <p className="mt-0.5 text-[11px] font-medium text-[var(--ui-ink-muted)]">
               Active Work: {studio.title} · {studio.author}
               {saveNotice ? ` · ${saveNotice}` : ""}
             </p>
@@ -1790,7 +1790,7 @@ export function ConductorWorkspace() {
               aria-label="Select Play"
               value={studio.activeScriptId ?? ""}
               onChange={(e) => handleSelectPlayById(e.target.value)}
-              className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#7C2D36] focus:outline-none"
+              className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
             >
               <optgroup label="Canonical Plays">
                 {SCENARIO_PRESETS.map((p) => (
@@ -1819,7 +1819,7 @@ export function ConductorWorkspace() {
                   stopTransport();
                   studio.selectScene(Number(e.target.value));
                 }}
-                className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#7C2D36] focus:outline-none"
+                className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
               >
                 {actGroups.map((group) => (
                   <optgroup key={group.actName} label={group.actName}>
@@ -1841,7 +1841,7 @@ export function ConductorWorkspace() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/scripts?import=1"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
           >
             <Theater className="h-3.5 w-3.5" />
             <span>Import Play</span>
@@ -1850,7 +1850,7 @@ export function ConductorWorkspace() {
             type="button"
             onClick={() => void handleSaveToFirebase()}
             disabled={isSaving}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)] disabled:opacity-50"
           >
             {isSaving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1869,14 +1869,14 @@ export function ConductorWorkspace() {
                 void studio.clearLocalSessionCache();
               }}
               title="Clear locally cached scores and rendered audio for this play"
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs font-medium text-[#57534E] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
             >
               <span>Clear Local Cache ({studio.cachedSessionCount})</span>
             </button>
           )}
           <Link
             href="/mpn-conductor"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
           >
             <Wand2 className="h-3.5 w-3.5" />
             <span>4-Step Wizard</span>
@@ -1887,12 +1887,12 @@ export function ConductorWorkspace() {
       {/* CLEAN 3-STEP WORKSPACE */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* STEP 1 (LEFT COLUMN): PLAY, GENRE & CAST */}
-        <section className="space-y-4 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4 lg:col-span-4">
-          <div className="border-b border-[#E5DFD3] pb-2.5">
-            <h2 className="font-display text-lg font-semibold text-[#1C1917]">
+        <section className="space-y-4 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 lg:col-span-4">
+          <div className="border-b border-[var(--ui-border)] pb-2.5">
+            <h2 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
               1. Genre, Cast &amp; Script
             </h2>
-            <p className="text-xs text-[#78716C]">
+            <p className="text-xs text-[var(--ui-ink-muted)]">
               Changes here update the Conductor Score immediately.
             </p>
           </div>
@@ -1902,14 +1902,14 @@ export function ConductorWorkspace() {
             <div className="flex items-center justify-between">
               <label
                 htmlFor="studio-genre"
-                className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]"
+                className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]"
               >
                 Musical Genre &amp; Style
               </label>
               <button
                 type="button"
                 onClick={() => studio.applyStyleEnsemble(score.style.id)}
-                className="text-[11px] font-medium text-[#7C2D36] hover:underline"
+                className="text-[11px] font-medium text-[var(--ui-accent)] hover:underline"
               >
                 Apply genre instruments
               </button>
@@ -1918,7 +1918,7 @@ export function ConductorWorkspace() {
               id="studio-genre"
               value={studio.styleId}
               onChange={(e) => studio.setStyleId(e.target.value)}
-              className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-2 text-xs font-medium text-[#1C1917] focus:border-[#7C2D36] focus:outline-none"
+              className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-2 text-xs font-medium text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
             >
               {GENRE_CATEGORY_ORDER.map((category) => (
                 <optgroup key={category} label={category}>
@@ -1932,7 +1932,7 @@ export function ConductorWorkspace() {
                 </optgroup>
               ))}
             </select>
-            <p className="text-[11px] text-[#78716C]">
+            <p className="text-[11px] text-[var(--ui-ink-muted)]">
               {score.style.harmonyFlavor}
             </p>
           </div>
@@ -1940,14 +1940,14 @@ export function ConductorWorkspace() {
           {/* Key, Meter & Bars */}
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Key
               </label>
               <select
                 aria-label="Key"
                 value={studio.keyRoot}
                 onChange={(e) => studio.setKeyRoot(e.target.value)}
-                className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1.5 text-xs text-[#1C1917]"
+                className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1.5 text-xs text-[var(--ui-ink)]"
               >
                 {KEY_ROOTS.map((k) => (
                   <option key={k} value={k}>
@@ -1957,14 +1957,14 @@ export function ConductorWorkspace() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Meter
               </label>
               <select
                 aria-label="Meter"
                 value={studio.timeSignature}
                 onChange={(e) => studio.setTimeSignature(e.target.value)}
-                className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1.5 text-xs text-[#1C1917]"
+                className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1.5 text-xs text-[var(--ui-ink)]"
               >
                 {TIME_SIGNATURES.map((ts) => (
                   <option key={ts} value={ts}>
@@ -1974,14 +1974,14 @@ export function ConductorWorkspace() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Bars
               </label>
               <select
                 aria-label="Bars"
                 value={studio.barCount}
                 onChange={(e) => studio.setBarCount(Number(e.target.value))}
-                className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1.5 text-xs text-[#1C1917]"
+                className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1.5 text-xs text-[var(--ui-ink)]"
               >
                 <option value={8}>8 Bars</option>
                 <option value={12}>12 Bars</option>
@@ -1993,12 +1993,12 @@ export function ConductorWorkspace() {
           </div>
 
           {/* Cast Instruments & Vocal Soloists */}
-          <div className="space-y-2 border-t border-[#E5DFD3] pt-3">
+          <div className="space-y-2 border-t border-[var(--ui-border)] pt-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                 Cast Instruments &amp; Vocal Soloists
               </div>
-              <span className="font-mono-tabular text-[10px] text-[#78716C]">
+              <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
                 Per-character
               </span>
             </div>
@@ -2013,18 +2013,18 @@ export function ConductorWorkspace() {
                 return (
                   <div
                     key={actor.id}
-                    className="space-y-1.5 border-b border-[#F4EFE6] pb-2.5 last:border-b-0 last:pb-0"
+                    className="space-y-1.5 border-b border-[var(--ui-border)] pb-2.5 last:border-b-0 last:pb-0"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate text-xs font-semibold text-[#1C1917]">
+                        <span className="truncate text-xs font-semibold text-[var(--ui-ink)]">
                           {actor.name}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleOpenPsychometricDrawer(actor.id)}
                           title={`Tune ${actor.name} vocal acoustics & psychometrics`}
-                          className="shrink-0 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-0.5 text-[#8A692C] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                          className="shrink-0 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-0.5 text-[var(--ui-accent-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
                         >
                           <SlidersHorizontal className="h-3 w-3" />
                         </button>
@@ -2040,7 +2040,7 @@ export function ConductorWorkspace() {
                             )
                           );
                         }}
-                        className="w-40 shrink-0 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 text-xs text-[#1C1917]"
+                        className="w-40 shrink-0 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-xs text-[var(--ui-ink)]"
                       >
                         {INSTRUMENTS.map((inst) => (
                           <option key={inst.id} value={inst.id}>
@@ -2051,7 +2051,7 @@ export function ConductorWorkspace() {
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium text-[#7C2D36]">
+                      <span className="text-[11px] font-medium text-[var(--ui-accent)]">
                         Vocal Role
                       </span>
                       <select
@@ -2082,7 +2082,7 @@ export function ConductorWorkspace() {
                             })
                           );
                         }}
-                        className="w-40 shrink-0 rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#1C1917]"
+                        className="w-40 shrink-0 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)]"
                       >
                         {VOCAL_PERFORMANCE_MODES.map((mode) => (
                           <option key={mode.id} value={mode.id}>
@@ -2094,7 +2094,7 @@ export function ConductorWorkspace() {
 
                     {resolvedVp.mode !== "spoken" && (
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-[#8A692C]">
+                        <span className="text-[11px] text-[var(--ui-accent-secondary)]">
                           Vocal Fach
                         </span>
                         <select
@@ -2118,7 +2118,7 @@ export function ConductorWorkspace() {
                               })
                             );
                           }}
-                          className="w-40 shrink-0 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 text-[11px] text-[#1C1917]"
+                          className="w-40 shrink-0 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] text-[var(--ui-ink)]"
                         >
                           {VOCAL_FACH_LIST.map((f) => (
                             <option key={f.id} value={f.id}>
@@ -2130,7 +2130,7 @@ export function ConductorWorkspace() {
                     )}
 
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-[#78716C]">
+                      <span className="text-[11px] text-[var(--ui-ink-muted)]">
                         Cast Voice
                       </span>
                       <select
@@ -2144,7 +2144,7 @@ export function ConductorWorkspace() {
                             )
                           );
                         }}
-                        className="w-40 shrink-0 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1 text-[11px] text-[#1C1917]"
+                        className="w-40 shrink-0 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] text-[var(--ui-ink)]"
                       >
                         {DRAMATIC_VOICE_CAST.map((v) => (
                           <option key={v.id} value={v.id}>
@@ -2160,11 +2160,11 @@ export function ConductorWorkspace() {
           </div>
 
           {/* Active Scene Dialogue */}
-          <div className="space-y-1.5 border-t border-[#E5DFD3] pt-3">
+          <div className="space-y-1.5 border-t border-[var(--ui-border)] pt-3">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="studio-script-editor"
-                className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]"
+                className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]"
               >
                 Active Scene Script
               </label>
@@ -2177,7 +2177,7 @@ export function ConductorWorkspace() {
                   studio.setPsychometrics(inferred);
                   studio.setAiComposedStaves(null);
                 }}
-                className="text-[11px] font-medium text-[#7C2D36] hover:underline"
+                className="text-[11px] font-medium text-[var(--ui-accent)] hover:underline"
               >
                 Analyze Emotion
               </button>
@@ -2188,16 +2188,16 @@ export function ConductorWorkspace() {
               value={studio.scriptText}
               onChange={(e) => studio.setScriptText(e.target.value)}
               placeholder="Paste scene dialogue (e.g. HAMLET: To be, or not to be...)"
-              className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] p-2.5 text-xs leading-relaxed text-[#1C1917] focus:border-[#7C2D36] focus:outline-none"
+              className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-2.5 text-xs leading-relaxed text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
             />
           </div>
 
           {/* Single Collapsed Drawer for Advanced Calculus, Libretto & Staging */}
-          <div className="border-t border-[#E5DFD3] pt-3">
+          <div className="border-t border-[var(--ui-border)] pt-3">
             <button
               type="button"
               onClick={() => setShowAdvanced((v) => !v)}
-              className="flex w-full items-center justify-between text-left text-xs font-medium text-[#57534E] hover:text-[#1C1917]"
+              className="flex w-full items-center justify-between text-left text-xs font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
             >
               <span className="inline-flex items-center gap-1.5">
                 <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -2211,11 +2211,11 @@ export function ConductorWorkspace() {
             </button>
 
             {showAdvanced && (
-              <div className="mt-3 space-y-4 border-t border-[#F4EFE6] pt-3 text-xs">
+              <div className="mt-3 space-y-4 border-t border-[var(--ui-border)] pt-3 text-xs">
                 {/* Psychometric Sliders */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold uppercase tracking-wider text-[11px] text-[#57534E]">
+                    <span className="font-semibold uppercase tracking-wider text-[11px] text-[var(--ui-ink-secondary)]">
                       Psychometric Vectors
                     </span>
                     <button
@@ -2224,7 +2224,7 @@ export function ConductorWorkspace() {
                         studio.setPsychometrics(SCENARIO_PRESETS[0].psychometrics);
                         studio.setTempoOverride(undefined);
                       }}
-                      className="inline-flex items-center gap-1 text-[11px] text-[#78716C] hover:text-[#1C1917]"
+                      className="inline-flex items-center gap-1 text-[11px] text-[var(--ui-ink-muted)] hover:text-[var(--ui-ink)]"
                     >
                       <RotateCcw className="h-3 w-3" />
                       <span>Reset</span>
@@ -2255,8 +2255,8 @@ export function ConductorWorkspace() {
                   ].map((s) => (
                     <div key={s.key}>
                       <div className="mb-0.5 flex justify-between text-[11px]">
-                        <span className="text-[#57534E]">{s.label}</span>
-                        <span className="font-mono-tabular font-semibold text-[#1C1917]">
+                        <span className="text-[var(--ui-ink-secondary)]">{s.label}</span>
+                        <span className="font-mono-tabular font-semibold text-[var(--ui-ink)]">
                           {s.val.toFixed(2)}
                         </span>
                       </div>
@@ -2277,13 +2277,13 @@ export function ConductorWorkspace() {
                 </div>
 
                 {/* Optional Sung Libretto (for Lyria 3) */}
-                <div className="space-y-2 border-t border-[#F4EFE6] pt-3">
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#1C1917]">
+                <div className="space-y-2 border-t border-[var(--ui-border)] pt-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--ui-ink)]">
                     <input
                       type="checkbox"
                       checked={studio.singText}
                       onChange={(e) => studio.setSingText(e.target.checked)}
-                      className="accent-[#7C2D36]"
+                      className="accent-[var(--ui-accent)]"
                     />
                     <span>Sing dialogue lyrics (Lyria 3 Vocal Libretto)</span>
                   </label>
@@ -2294,7 +2294,7 @@ export function ConductorWorkspace() {
                       onChange={(e) =>
                         studio.setVocalStyle(e.target.value as VocalStyle)
                       }
-                      className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                      className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                     >
                       {VOCAL_STYLES.map((vs) => (
                         <option key={vs.id} value={vs.id}>
@@ -2306,19 +2306,19 @@ export function ConductorWorkspace() {
                 </div>
 
                 {/* Conductor Direction & Prompt Preview */}
-                <div className="space-y-2 border-t border-[#F4EFE6] pt-3">
+                <div className="space-y-2 border-t border-[var(--ui-border)] pt-3">
                   <input
                     type="text"
                     value={directorNote}
                     onChange={(e) => setDirectorNote(e.target.value)}
                     placeholder="Optional conductor note for Lyria 3"
-                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                    className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                   />
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
                       onClick={() => setShowPromptPreview((v) => !v)}
-                      className="text-[11px] font-medium text-[#7C2D36] hover:underline"
+                      className="text-[11px] font-medium text-[var(--ui-accent)] hover:underline"
                     >
                       {showPromptPreview
                         ? "Hide Lyria Prompt"
@@ -2327,7 +2327,7 @@ export function ConductorWorkspace() {
                     <button
                       type="button"
                       onClick={() => setShowDialectic((v) => !v)}
-                      className="text-[11px] font-medium text-[#57534E] hover:underline"
+                      className="text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:underline"
                     >
                       {showDialectic
                         ? "Hide P57 Dialectic Panel"
@@ -2335,7 +2335,7 @@ export function ConductorWorkspace() {
                     </button>
                   </div>
                   {showPromptPreview && (
-                    <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-[#E5DFD3] bg-[#FBF9F5] p-2.5 font-mono-tabular text-[10px] text-[#57534E]">
+                    <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-2.5 font-mono-tabular text-[10px] text-[var(--ui-ink-secondary)]">
                       {compiledLyriaPrompt}
                     </pre>
                   )}
@@ -2348,20 +2348,20 @@ export function ConductorWorkspace() {
         {/* RIGHT COLUMN: STEP 2 (GENERATE & PLAY) + STEP 3 (LIVE CONDUCTOR SCORE) */}
         <div className="space-y-5 lg:col-span-8">
           {/* STEP 2: GENERATE & PLAY AUDIO */}
-          <section className="space-y-4 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DFD3] pb-3">
+          <section className="space-y-4 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border)] pb-3">
               <div>
-                <h2 className="font-display text-lg font-semibold text-[#1C1917]">
+                <h2 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
                   2. Generate &amp; Play Audio
                 </h2>
-                <p className="text-xs text-[#78716C]">
+                <p className="text-xs text-[var(--ui-ink-muted)]">
                   Choose a Scene, Act, or Entire Play — then generate Music,
                   Voices, or Both.
                 </p>
               </div>
 
               {/* Music Engine Selector */}
-              <div className="inline-flex rounded border border-[#E5DFD3] bg-[#F4EFE6] p-0.5 text-xs">
+              <div className="inline-flex rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => {
@@ -2371,8 +2371,8 @@ export function ConductorWorkspace() {
                   title="Composes real multi-stave music and plays/renders the exact written score notes"
                   className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
                     musicEngine === "score_exact"
-                      ? "bg-[#FFFFFF] text-[#1C1917] shadow-xs"
-                      : "text-[#57534E]"
+                      ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-xs"
+                      : "text-[var(--ui-ink-secondary)]"
                   }`}
                 >
                   Exact Score Audio
@@ -2386,8 +2386,8 @@ export function ConductorWorkspace() {
                   title="Generates a Lyria 3 AI orchestral MP3 and transcribes it onto the Conductor Score"
                   className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
                     musicEngine === "lyria"
-                      ? "bg-[#FFFFFF] text-[#1C1917] shadow-xs"
-                      : "text-[#57534E]"
+                      ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-xs"
+                      : "text-[var(--ui-ink-secondary)]"
                   }`}
                 >
                   Lyria 3 AI Orchestra
@@ -2398,17 +2398,17 @@ export function ConductorWorkspace() {
             {/* Scope Selector Row */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                   Target
                 </span>
-                <div className="inline-flex rounded border border-[#E5DFD3] bg-[#FBF9F5] p-0.5 text-xs">
+                <div className="inline-flex rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => setGenerationScope("active_scene")}
                     className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
                       effectiveScope === "active_scene"
-                        ? "bg-[#1C1917] text-[#FBF9F5]"
-                        : "text-[#57534E] hover:text-[#1C1917]"
+                        ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                        : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                     }`}
                   >
                     Active Scene
@@ -2419,8 +2419,8 @@ export function ConductorWorkspace() {
                       onClick={() => setGenerationScope("single_act")}
                       className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
                         effectiveScope === "single_act"
-                          ? "bg-[#1C1917] text-[#FBF9F5]"
-                          : "text-[#57534E] hover:text-[#1C1917]"
+                          ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                          : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                       }`}
                     >
                       Single Act
@@ -2432,8 +2432,8 @@ export function ConductorWorkspace() {
                       onClick={() => setGenerationScope("entire_play")}
                       className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
                         effectiveScope === "entire_play"
-                          ? "bg-[#1C1917] text-[#FBF9F5]"
-                          : "text-[#57534E] hover:text-[#1C1917]"
+                          ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                          : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                       }`}
                     >
                       Entire Play ({studio.scenes.length} Scenes)
@@ -2446,7 +2446,7 @@ export function ConductorWorkspace() {
                     aria-label="Choose Act"
                     value={effectiveActName}
                     onChange={(e) => setSelectedActOverride(e.target.value)}
-                    className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#1C1917]"
+                    className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ui-ink)]"
                   >
                     {actGroups.map((g) => (
                       <option key={g.actName} value={g.actName}>
@@ -2459,14 +2459,14 @@ export function ConductorWorkspace() {
               </div>
 
               {musicEngine === "lyria" && (
-                <div className="inline-flex rounded border border-[#E5DFD3] bg-[#FBF9F5] p-0.5 text-[11px]">
+                <div className="inline-flex rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-0.5 text-[11px]">
                   <button
                     type="button"
                     onClick={() => setLyriaModel("lyria-3-pro-preview")}
                     className={`whitespace-nowrap rounded px-2 py-0.5 font-medium ${
                       lyriaModel === "lyria-3-pro-preview"
-                        ? "bg-[#FFFFFF] text-[#1C1917]"
-                        : "text-[#57534E]"
+                        ? "bg-[var(--ui-surface)] text-[var(--ui-ink)]"
+                        : "text-[var(--ui-ink-secondary)]"
                     }`}
                   >
                     Full Track (Pro)
@@ -2476,8 +2476,8 @@ export function ConductorWorkspace() {
                     onClick={() => setLyriaModel("lyria-3-clip-preview")}
                     className={`whitespace-nowrap rounded px-2 py-0.5 font-medium ${
                       lyriaModel === "lyria-3-clip-preview"
-                        ? "bg-[#FFFFFF] text-[#1C1917]"
-                        : "text-[#57534E]"
+                        ? "bg-[var(--ui-surface)] text-[var(--ui-ink)]"
+                        : "text-[var(--ui-ink-secondary)]"
                     }`}
                   >
                     30s Clip
@@ -2492,7 +2492,7 @@ export function ConductorWorkspace() {
                 type="button"
                 disabled={isGenerating}
                 onClick={() => void handleGenerate("music")}
-                className="flex flex-col items-start gap-0.5 rounded bg-[#7C2D36] px-3.5 py-2.5 text-left text-[#FBF9F5] transition-colors hover:bg-[#63222A] disabled:opacity-55"
+                className="flex flex-col items-start gap-0.5 rounded bg-[var(--ui-accent)] px-3.5 py-2.5 text-left text-[var(--ui-accent-ink)] transition-colors hover:bg-[var(--ui-accent-hover)] disabled:opacity-55"
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                   {activeGenerationMode === "music" ? (
@@ -2506,7 +2506,7 @@ export function ConductorWorkspace() {
                       : "Compose & Render Music"}
                   </span>
                 </span>
-                <span className="text-[11px] text-[#FBF9F5]/85">
+                <span className="text-[11px] text-[var(--ui-accent-ink)]/85">
                   Music only for {scopeShortLabel}
                 </span>
               </button>
@@ -2519,7 +2519,7 @@ export function ConductorWorkspace() {
                     performanceLibretto.spokenLines.length === 0)
                 }
                 onClick={() => void handleGenerate("voices")}
-                className="flex flex-col items-start gap-0.5 rounded border border-[#1C1917] bg-[#FFFFFF] px-3.5 py-2.5 text-left text-[#1C1917] transition-colors hover:border-[#7C2D36] hover:text-[#7C2D36] disabled:opacity-50"
+                className="flex flex-col items-start gap-0.5 rounded border border-[var(--ui-ink)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-left text-[var(--ui-ink)] transition-colors hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)] disabled:opacity-50"
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                   {activeGenerationMode === "voices" ? (
@@ -2533,7 +2533,7 @@ export function ConductorWorkspace() {
                       : "Generate Voices Only"}
                   </span>
                 </span>
-                <span className="text-[11px] text-[#57534E]">
+                <span className="text-[11px] text-[var(--ui-ink-secondary)]">
                   Spoken cast parts for {scopeShortLabel}
                 </span>
               </button>
@@ -2542,7 +2542,7 @@ export function ConductorWorkspace() {
                 type="button"
                 disabled={isGenerating}
                 onClick={() => void handleGenerate("both")}
-                className="flex flex-col items-start gap-0.5 rounded bg-[#1C1917] px-3.5 py-2.5 text-left text-[#FBF9F5] transition-colors hover:bg-[#7C2D36] disabled:opacity-55"
+                className="flex flex-col items-start gap-0.5 rounded bg-[var(--ui-inverse-bg)] px-3.5 py-2.5 text-left text-[var(--ui-inverse-ink)] transition-colors hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-55"
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                   {activeGenerationMode === "both" ? (
@@ -2556,7 +2556,7 @@ export function ConductorWorkspace() {
                       : "Generate Music + Voices"}
                   </span>
                 </span>
-                <span className="text-[11px] text-[#FBF9F5]/80">
+                <span className="text-[11px] text-[var(--ui-accent-ink)]/80">
                   Music &amp; synced voices for {scopeShortLabel}
                 </span>
               </button>
@@ -2564,22 +2564,22 @@ export function ConductorWorkspace() {
 
             {/* Live Progress, Stop Button, & Notices */}
             {isGenerating && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5DFD3] pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ui-border)] pt-3">
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="truncate font-medium text-[#1C1917]">
+                    <span className="truncate font-medium text-[var(--ui-ink)]">
                       {renderStage || suiteProgress?.label}
                     </span>
                     {suiteProgress && suiteProgress.total > 1 && (
-                      <span className="font-mono-tabular shrink-0 text-[#7C2D36]">
+                      <span className="font-mono-tabular shrink-0 text-[var(--ui-accent)]">
                         Scene {suiteProgress.current} / {suiteProgress.total}
                       </span>
                     )}
                   </div>
                   {suiteProgress && suiteProgress.total > 1 && (
-                    <div className="h-1.5 w-full overflow-hidden rounded bg-[#E5DFD3]">
+                    <div className="h-1.5 w-full overflow-hidden rounded bg-[var(--ui-surface-subtle)]">
                       <div
-                        className="h-full bg-[#7C2D36] transition-all duration-300"
+                        className="h-full bg-[var(--ui-accent)] transition-all duration-300"
                         style={{
                           width: `${Math.round(
                             ((suiteProgress.current - 0.5) /
@@ -2596,7 +2596,7 @@ export function ConductorWorkspace() {
                   onClick={() => {
                     cancelRef.current = true;
                   }}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#7C2D36] bg-[#7C2D36]/10 px-3 py-1.5 text-xs font-semibold text-[#7C2D36]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-accent)]"
                 >
                   <Square className="h-3 w-3" />
                   <span>Stop</span>
@@ -2605,26 +2605,26 @@ export function ConductorWorkspace() {
             )}
 
             {renderNotice && (
-              <div className="rounded border border-[#8A692C]/40 bg-[#8A692C]/5 px-3 py-2 text-xs text-[#6B501E]">
+              <div className="rounded border border-[var(--ui-accent-secondary)]/40 bg-[var(--ui-accent-soft)] px-3 py-2 text-xs text-[#6B501E]">
                 {renderNotice}
               </div>
             )}
 
             {renderError && (
-              <div className="flex items-start gap-2 rounded border border-[#7C2D36]/40 bg-[#7C2D36]/5 px-3 py-2 text-xs text-[#7C2D36]">
+              <div className="flex items-start gap-2 rounded border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-soft)] px-3 py-2 text-xs text-[var(--ui-accent)]">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{renderError}</span>
               </div>
             )}
 
             {/* SINGLE CLEAN PLAYBACK TRANSPORT BAR */}
-            <div className="space-y-2.5 border-t border-[#E5DFD3] pt-3.5">
+            <div className="space-y-2.5 border-t border-[var(--ui-border)] pt-3.5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <button
                     type="button"
                     onClick={toggleTransport}
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1C1917] text-[#FBF9F5] transition-colors hover:bg-[#7C2D36]"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)] transition-colors hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                     aria-label={isAnyPlaying ? "Pause music" : "Play music"}
                   >
                     {isAnyPlaying ? (
@@ -2636,19 +2636,19 @@ export function ConductorWorkspace() {
                   <button
                     type="button"
                     onClick={stopTransport}
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[#E5DFD3] bg-[#FBF9F5] text-[#57534E] hover:text-[#1C1917]"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                     aria-label="Stop music"
                   >
                     <Square className="h-3.5 w-3.5" />
                   </button>
 
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#1C1917]">
+                    <div className="text-xs font-semibold text-[var(--ui-ink)]">
                       {isPlayingLyriaTrack
                         ? "Lyria 3 AI Orchestra (Synced to Transcribed Score)"
                         : "Exact Score Audio (Plays Written Score Note-for-Note)"}
                     </div>
-                    <div className="font-mono-tabular text-[11px] text-[#78716C]">
+                    <div className="font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
                       {score.style.name} · {score.keyRoot} {score.mode} ·{" "}
                       {score.tempo} BPM · Measure {activeVisualMeasure + 1} of{" "}
                       {score.barCount}
@@ -2657,7 +2657,7 @@ export function ConductorWorkspace() {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="font-mono-tabular text-xs text-[#57534E]">
+                  <span className="font-mono-tabular text-xs text-[var(--ui-ink-secondary)]">
                     {formatClock(activeElapsedSec)} /{" "}
                     {formatClock(
                       isPlayingLyriaTrack && audioDuration > 0
@@ -2666,7 +2666,7 @@ export function ConductorWorkspace() {
                     )}
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <Volume2 className="h-3.5 w-3.5 text-[#78716C]" />
+                    <Volume2 className="h-3.5 w-3.5 text-[var(--ui-ink-muted)]" />
                     <input
                       type="range"
                       aria-label="Volume"
@@ -2695,25 +2695,25 @@ export function ConductorWorkspace() {
 
             {/* CHARACTER VOICE TRACK (clean inline row when voices exist) */}
             {voiceAudition && (
-              <div className="space-y-2.5 border-t border-[#E5DFD3] pt-3.5">
+              <div className="space-y-2.5 border-t border-[var(--ui-border)] pt-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="font-semibold text-[#7C2D36]">
+                  <span className="font-semibold text-[var(--ui-accent)]">
                     Character Voices ·{" "}
-                    <span className="font-normal text-[#57534E]">
+                    <span className="font-normal text-[var(--ui-ink-secondary)]">
                       {voiceAudition.voiceAssignments
                         .map((v) => `${v.speaker} (${v.voiceName})`)
                         .join(" · ")}
                     </span>
                   </span>
                   <div className="flex items-center gap-3">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[#57534E]">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--ui-ink-secondary)]">
                       <input
                         type="checkbox"
                         checked={paceVoiceToFullTrack}
                         onChange={(e) =>
                           setPaceVoiceToFullTrack(e.target.checked)
                         }
-                        className="accent-[#7C2D36]"
+                        className="accent-[var(--ui-accent)]"
                       />
                       <span>Pace across track</span>
                     </label>
@@ -2722,8 +2722,8 @@ export function ConductorWorkspace() {
                       onClick={() => setSyncVoiceWithMusic((v) => !v)}
                       className={`whitespace-nowrap rounded border px-2 py-0.5 font-mono-tabular text-[10px] font-semibold ${
                         syncVoiceWithMusic
-                          ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                          : "border-[#E5DFD3] bg-[#FFFFFF] text-[#57534E]"
+                          ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                          : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink-secondary)]"
                       }`}
                     >
                       {syncVoiceWithMusic
@@ -2742,7 +2742,7 @@ export function ConductorWorkspace() {
                       if (vEl.paused) void vEl.play().catch(() => {});
                       else vEl.pause();
                     }}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#E5DFD3] bg-[#FBF9F5] text-[#1C1917] hover:border-[#7C2D36]"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                     aria-label={
                       voiceIsSpeaking ? "Pause voices" : "Play voices"
                     }
@@ -2775,7 +2775,7 @@ export function ConductorWorkspace() {
                     }}
                     className="archival-slider flex-1"
                   />
-                  <span className="font-mono-tabular shrink-0 text-[11px] text-[#57534E]">
+                  <span className="font-mono-tabular shrink-0 text-[11px] text-[var(--ui-ink-secondary)]">
                     {formatClock(voiceCurrentTime)} /{" "}
                     {formatClock(
                       voiceDuration || voiceAudition.durationSec || 0
@@ -2788,7 +2788,7 @@ export function ConductorWorkspace() {
                       stopTransport();
                       setTimeout(() => toggleTransport(), 40);
                     }}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-[#1C1917] px-2.5 py-1.5 text-[11px] font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                   >
                     <Play className="h-3 w-3" />
                     <span>Play Music + Voices</span>
@@ -2797,7 +2797,7 @@ export function ConductorWorkspace() {
                     type="button"
                     disabled={isMixingMaster}
                     onClick={() => void handleDownloadCompleteMixWav()}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#7C2D36]/50 bg-[#FFFFFF] px-2.5 py-1.5 text-[11px] font-semibold text-[#7C2D36] hover:bg-[#7C2D36] hover:text-[#FBF9F5] disabled:opacity-50"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-accent)]/50 bg-[var(--ui-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-50"
                   >
                     {isMixingMaster ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -2811,7 +2811,7 @@ export function ConductorWorkspace() {
                 {syncVoiceWithMusic && (
                   <div className="grid grid-cols-1 gap-3 text-[11px] sm:grid-cols-2">
                     <div className="flex items-center gap-2">
-                      <span className="shrink-0 text-[#57534E]">
+                      <span className="shrink-0 text-[var(--ui-ink-secondary)]">
                         Voice Delay +{voiceOffsetSec.toFixed(1)}s
                       </span>
                       <input
@@ -2828,7 +2828,7 @@ export function ConductorWorkspace() {
                       />
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="shrink-0 text-[#57534E]">
+                      <span className="shrink-0 text-[var(--ui-ink-secondary)]">
                         Music Under Speech {Math.round(musicBedLevel * 100)}%
                       </span>
                       <input
@@ -2851,22 +2851,22 @@ export function ConductorWorkspace() {
 
             {/* PLAY ACTS & SCENES STATUS (shown cleanly when multi-scene) */}
             {studio.scenes.length > 1 && (
-              <div className="space-y-2.5 border-t border-[#E5DFD3] pt-3.5">
+              <div className="space-y-2.5 border-t border-[var(--ui-border)] pt-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-1.5 font-mono-tabular font-semibold uppercase tracking-wider text-[#57534E]">
-                    <ListMusic className="h-3.5 w-3.5 text-[#7C2D36]" />
+                  <span className="inline-flex items-center gap-1.5 font-mono-tabular font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
+                    <ListMusic className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
                     <span>
                       Acts &amp; Scenes · {renderedSuiteCount}/
                       {studio.scenes.length} Music · {renderedVoiceSuiteCount}/
                       {studio.scenes.length} Voices
                     </span>
                   </span>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[#57534E]">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--ui-ink-secondary)]">
                     <input
                       type="checkbox"
                       checked={continuousSuitePlay}
                       onChange={(e) => setContinuousSuitePlay(e.target.checked)}
-                      className="accent-[#7C2D36]"
+                      className="accent-[var(--ui-accent)]"
                     />
                     <span>Auto-advance scenes</span>
                   </label>
@@ -2876,7 +2876,7 @@ export function ConductorWorkspace() {
                   {actGroups.map((group) => (
                     <div key={group.actName} className="space-y-1">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-mono-tabular font-semibold text-[#57534E]">
+                        <span className="font-mono-tabular font-semibold text-[var(--ui-ink-secondary)]">
                           {group.actName}
                         </span>
                         <button
@@ -2885,7 +2885,7 @@ export function ConductorWorkspace() {
                             setGenerationScope("single_act");
                             setSelectedActOverride(group.actName);
                           }}
-                          className="text-[11px] font-medium text-[#7C2D36] hover:underline"
+                          className="text-[11px] font-medium text-[var(--ui-accent)] hover:underline"
                         >
                           Target {group.actName}
                         </button>
@@ -2913,12 +2913,12 @@ export function ConductorWorkspace() {
                               }}
                               className={`flex items-center justify-between gap-2 rounded border px-2.5 py-1.5 text-left text-xs transition-colors ${
                                 isActive
-                                  ? "border-[#7C2D36] bg-[#FBF9F5] text-[#1C1917]"
-                                  : "border-[#E5DFD3] bg-[#FFFFFF] text-[#57534E] hover:border-[#7C2D36]/50"
+                                  ? "border-[var(--ui-accent)] bg-[var(--ui-bg)] text-[var(--ui-ink)]"
+                                  : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)]/50"
                               }`}
                             >
                               <span className="truncate font-medium">
-                                <span className="font-mono-tabular mr-1.5 text-[10px] font-semibold text-[#7C2D36]">
+                                <span className="font-mono-tabular mr-1.5 text-[10px] font-semibold text-[var(--ui-accent)]">
                                   {mvt.roman}.
                                 </span>
                                 {mvt.scene.title}
@@ -2927,7 +2927,7 @@ export function ConductorWorkspace() {
                                 className={`shrink-0 font-mono-tabular text-[10px] ${
                                   mvt.track || mvt.voiceTrack
                                     ? "text-[#1F6F50]"
-                                    : "text-[#78716C]"
+                                    : "text-[var(--ui-ink-muted)]"
                                 }`}
                               >
                                 {status}
@@ -2944,16 +2944,16 @@ export function ConductorWorkspace() {
           </section>
 
           {/* STEP 3: LIVE CONDUCTOR MULTI-STAVE SCORE (REAL, INTERACTIVE, NOTE-FOR-NOTE) */}
-          <section className="space-y-3 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DFD3] pb-3">
+          <section className="space-y-3 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border)] pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <Music className="h-4 w-4 text-[#7C2D36]" />
-                  <h2 className="font-display text-lg font-semibold text-[#1C1917]">
+                  <Music className="h-4 w-4 text-[var(--ui-accent)]" />
+                  <h2 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
                     3. Live Conductor Multi-Stave Score
                   </h2>
                 </div>
-                <p className="text-xs text-[#78716C]">
+                <p className="text-xs text-[var(--ui-ink-muted)]">
                   {score.compositionSource === "ai-symbolic"
                     ? isPlayingLyriaTrack
                       ? "Approximate Reference Score (Transcribed from Lyria 3 AI Orchestra) · Click any measure to seek or any note to audition."
@@ -2965,7 +2965,7 @@ export function ConductorWorkspace() {
               <div className="flex flex-wrap items-center gap-2">
                 {/* 3-Tier McKenney-Lacan Calculus Engraving Switch */}
                 <div
-                  className="inline-flex items-center rounded border border-[#E5DFD3] bg-[#FBF9F5] p-0.5"
+                  className="inline-flex items-center rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-0.5"
                   role="group"
                   aria-label="McKenney-Lacan engraving density"
                 >
@@ -2984,8 +2984,8 @@ export function ConductorWorkspace() {
                       }
                       className={`whitespace-nowrap rounded-sm px-2 py-1 text-[11px] font-medium transition-colors ${
                         studio.engravingTier === tier.id
-                          ? "bg-[#7C2D36] text-[#FBF9F5]"
-                          : "text-[#57534E] hover:text-[#1C1917]"
+                          ? "bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                          : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                       }`}
                     >
                       {tier.label}
@@ -2995,10 +2995,10 @@ export function ConductorWorkspace() {
 
                 {/* Calculus Authority (kappa) Dial */}
                 <div
-                  className="inline-flex items-center gap-2 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1"
+                  className="inline-flex items-center gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1"
                   title="Calculus Authority (κ): 0% preserves pure genre idiom; 50% balances genre and McKenney-Lacan calculus; 100% enforces pure psychometric calculus across notes and sound."
                 >
-                  <span className="font-mono-tabular whitespace-nowrap text-[11px] font-semibold text-[#7C2D36]">
+                  <span className="font-mono-tabular whitespace-nowrap text-[11px] font-semibold text-[var(--ui-accent)]">
                     κ={Math.round(studio.calculusAuthority * 100)}%
                   </span>
                   <input
@@ -3011,9 +3011,9 @@ export function ConductorWorkspace() {
                     onChange={(e) =>
                       studio.setCalculusAuthority(Number(e.target.value))
                     }
-                    className="h-1.5 w-20 cursor-pointer accent-[#7C2D36]"
+                    className="h-1.5 w-20 cursor-pointer accent-[var(--ui-accent)]"
                   />
-                  <span className="hidden font-mono-tabular text-[10px] text-[#57534E] xl:inline">
+                  <span className="hidden font-mono-tabular text-[10px] text-[var(--ui-ink-secondary)] xl:inline">
                     {studio.calculusAuthority <= 0.15
                       ? "Genre Pure"
                       : studio.calculusAuthority >= 0.85
@@ -3031,13 +3031,13 @@ export function ConductorWorkspace() {
                         ""
                     )
                   }
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#7C2D36]" />
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
                   <span>Psychometrics A/B</span>
                 </button>
 
-                <div className="inline-flex items-center gap-1 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-1.5 py-0.5">
+                <div className="inline-flex items-center gap-1 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-1.5 py-0.5">
                   <button
                     type="button"
                     onClick={() =>
@@ -3045,12 +3045,12 @@ export function ConductorWorkspace() {
                         Math.max(0.75, Number((z - 0.1).toFixed(2)))
                       )
                     }
-                    className="p-1 text-[#57534E] hover:text-[#1C1917]"
+                    className="p-1 text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                     aria-label="Zoom out score"
                   >
                     <ZoomOut className="h-3.5 w-3.5" />
                   </button>
-                  <span className="font-mono-tabular w-9 text-center text-xs text-[#57534E]">
+                  <span className="font-mono-tabular w-9 text-center text-xs text-[var(--ui-ink-secondary)]">
                     {Math.round(zoom * 100)}%
                   </span>
                   <button
@@ -3060,7 +3060,7 @@ export function ConductorWorkspace() {
                         Math.min(1.8, Number((z + 0.1).toFixed(2)))
                       )
                     }
-                    className="p-1 text-[#57534E] hover:text-[#1C1917]"
+                    className="p-1 text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                     aria-label="Zoom in score"
                   >
                     <ZoomIn className="h-3.5 w-3.5" />
@@ -3069,7 +3069,7 @@ export function ConductorWorkspace() {
                 <button
                   type="button"
                   onClick={() => setScorePopoutOpen(true)}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                 >
                   <Maximize2 className="h-3.5 w-3.5" />
                   <span>Full-Screen Score</span>
@@ -3115,8 +3115,8 @@ export function ConductorWorkspace() {
             )}
 
             {/* Clean Export Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5DFD3] pt-3">
-              <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)] pt-3">
+              <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-muted)]">
                 Export
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -3125,7 +3125,7 @@ export function ConductorWorkspace() {
                     type="button"
                     disabled={isMixingMaster}
                     onClick={() => void handleDownloadCompleteMixWav()}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36] disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-50"
                   >
                     <Layers className="h-3.5 w-3.5" />
                     <span>Music + Voices (.wav)</span>
@@ -3134,7 +3134,7 @@ export function ConductorWorkspace() {
                 <button
                   type="button"
                   onClick={() => void handleDownloadMusicMaster()}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
                 >
                   <FileAudio className="h-3.5 w-3.5" />
                   <span>
@@ -3147,7 +3147,7 @@ export function ConductorWorkspace() {
                   type="button"
                   disabled={!voiceAudition && renderedVoiceSuiteCount === 0}
                   onClick={handleDownloadVoicesMaster}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36] disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)] disabled:opacity-40"
                 >
                   <Mic2 className="h-3.5 w-3.5" />
                   <span>Voices (.wav)</span>
@@ -3155,7 +3155,7 @@ export function ConductorWorkspace() {
                 <button
                   type="button"
                   onClick={handleDownloadMidi}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>MIDI (.mid)</span>
@@ -3169,7 +3169,7 @@ export function ConductorWorkspace() {
                       studio.engravingTier
                     )
                   }
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                 >
                   <FileText className="h-3.5 w-3.5" />
                   <span>Performer PDF</span>
@@ -3183,7 +3183,7 @@ export function ConductorWorkspace() {
                       studio.engravingTier
                     )
                   }
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-2.5 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
                 >
                   <FileText className="h-3.5 w-3.5" />
                   <span>Conductor PDF</span>
@@ -3191,7 +3191,7 @@ export function ConductorWorkspace() {
                 <button
                   type="button"
                   onClick={handleDownloadJson}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs font-medium text-[#57534E] hover:text-[#1C1917]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                 >
                   <FileCode className="h-3.5 w-3.5" />
                   <span>JSON</span>
@@ -3201,13 +3201,13 @@ export function ConductorWorkspace() {
           </section>
 
           {/* Conservatory Multi-Act Performance, Live Perturbation Podium & Gottman Matrix Deck */}
-          <section className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DFD3] pb-3">
+          <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-3">
               <div>
-                <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+                <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
                   McKenney–Lacan Dialectical Performance &amp; Archive Deck
                 </span>
-                <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+                <h3 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
                   {conservatoryTab === "practicum"
                     ? "Conservatory Practicum Dials & Multi-Pass AI Quality Jury"
                     : conservatoryTab === "timeline"
@@ -3223,8 +3223,8 @@ export function ConductorWorkspace() {
                   onClick={() => setConservatoryTab("practicum")}
                   className={`whitespace-nowrap rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     conservatoryTab === "practicum"
-                      ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                      : "border-[#E5DFD3] bg-[#FBF9F5] text-[#1C1917] hover:border-[#7C2D36]"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                   }`}
                 >
                   Practicum &amp; AI Jury
@@ -3234,8 +3234,8 @@ export function ConductorWorkspace() {
                   onClick={() => setConservatoryTab("timeline")}
                   className={`whitespace-nowrap rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     conservatoryTab === "timeline"
-                      ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                      : "border-[#E5DFD3] bg-[#FBF9F5] text-[#1C1917] hover:border-[#7C2D36]"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                   }`}
                 >
                   Master Timeline ({studio.scenes.length})
@@ -3245,8 +3245,8 @@ export function ConductorWorkspace() {
                   onClick={() => setConservatoryTab("podium")}
                   className={`whitespace-nowrap rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     conservatoryTab === "podium"
-                      ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                      : "border-[#E5DFD3] bg-[#FBF9F5] text-[#1C1917] hover:border-[#7C2D36]"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                   }`}
                 >
                   Live Perturbation &amp; Takes ({studio.perturbations.length}/
@@ -3257,8 +3257,8 @@ export function ConductorWorkspace() {
                   onClick={() => setConservatoryTab("gottman")}
                   className={`whitespace-nowrap rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     conservatoryTab === "gottman"
-                      ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                      : "border-[#E5DFD3] bg-[#FBF9F5] text-[#1C1917] hover:border-[#7C2D36]"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                   }`}
                 >
                   Gottman Dyad Matrix
@@ -3288,15 +3288,15 @@ export function ConductorWorkspace() {
 
           {/* Optional P57 Dialectic Topology (only shown when explicitly enabled in Advanced Settings) */}
           {showDialectic && (
-            <section className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4">
-              <div className="mb-3 flex items-center justify-between border-b border-[#E5DFD3] pb-2">
-                <h3 className="font-display text-base font-semibold text-[#1C1917]">
+            <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
+              <div className="mb-3 flex items-center justify-between border-b border-[var(--ui-border)] pb-2">
+                <h3 className="font-display text-base font-semibold text-[var(--ui-ink)]">
                   P57 Dialectic &amp; Interaction Topology
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowDialectic(false)}
-                  className="text-xs text-[#78716C] hover:text-[#1C1917]"
+                  className="text-xs text-[var(--ui-ink-muted)] hover:text-[var(--ui-ink)]"
                 >
                   Close
                 </button>

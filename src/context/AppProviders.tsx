@@ -8,6 +8,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth, logOut, signInWithGoogle } from "@/lib/firebase";
@@ -57,6 +58,22 @@ import {
   type PracticumConfig,
 } from "@/lib/practicum-musicality";
 import type { MultiTakeSnapshot } from "@/lib/firestore-service";
+import {
+  DEFAULT_UI_THEME,
+  UI_THEME_STORAGE_KEY,
+  getUiThemeDefinition,
+  resolveStoredUiTheme,
+  type UiThemeDefinition,
+  type UiThemeId,
+} from "@/lib/ui-theme";
+
+interface UiThemeContextValue {
+  uiTheme: UiThemeId;
+  themeDef: UiThemeDefinition;
+  setUiTheme: (theme: UiThemeId) => void;
+}
+
+const UiThemeContext = createContext<UiThemeContextValue | null>(null);
 
 interface AuthContextValue {
   user: User | null;
@@ -243,7 +260,62 @@ const StudioContext = createContext<StudioContextValue | null>(null);
 const initialPreset = SCENARIO_PRESETS[0];
 const initialScene = initialPreset.scenes[1] ?? initialPreset.scenes[0];
 
+const UI_THEME_EVENT = "mpn-ui-theme-change";
+
+function subscribeUiTheme(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === UI_THEME_STORAGE_KEY) callback();
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(UI_THEME_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(UI_THEME_EVENT, callback);
+  };
+}
+
+function getClientUiThemeSnapshot(): UiThemeId {
+  if (typeof window === "undefined") return DEFAULT_UI_THEME;
+  try {
+    return resolveStoredUiTheme(window.localStorage.getItem(UI_THEME_STORAGE_KEY));
+  } catch {
+    return DEFAULT_UI_THEME;
+  }
+}
+
+function getServerUiThemeSnapshot(): UiThemeId {
+  return DEFAULT_UI_THEME;
+}
+
 export function AppProviders({ children }: { children: React.ReactNode }) {
+  const uiTheme = useSyncExternalStore(
+    subscribeUiTheme,
+    getClientUiThemeSnapshot,
+    getServerUiThemeSnapshot
+  );
+
+  useEffect(() => {
+    document.documentElement.dataset.uiTheme = uiTheme;
+    document.documentElement.classList.toggle("dark", uiTheme === "obsidian");
+  }, [uiTheme]);
+
+  const setUiTheme = useCallback((nextTheme: UiThemeId) => {
+    const resolved = resolveStoredUiTheme(nextTheme);
+    try {
+      window.localStorage.setItem(UI_THEME_STORAGE_KEY, resolved);
+    } catch {
+      // Ignore storage quota / privacy mode restrictions
+    }
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.uiTheme = resolved;
+      document.documentElement.classList.toggle("dark", resolved === "obsidian");
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(UI_THEME_EVENT));
+    }
+  }, []);
+
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -1269,13 +1341,30 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     ]
   );
 
-  return (
-    <AuthContext.Provider value={authValue}>
-      <StudioContext.Provider value={studioValue}>
-        {children}
-      </StudioContext.Provider>
-    </AuthContext.Provider>
+  const themeValue = useMemo<UiThemeContextValue>(
+    () => ({
+      uiTheme,
+      themeDef: getUiThemeDefinition(uiTheme),
+      setUiTheme,
+    }),
+    [uiTheme, setUiTheme]
   );
+
+  return (
+    <UiThemeContext.Provider value={themeValue}>
+      <AuthContext.Provider value={authValue}>
+        <StudioContext.Provider value={studioValue}>
+          {children}
+        </StudioContext.Provider>
+      </AuthContext.Provider>
+    </UiThemeContext.Provider>
+  );
+}
+
+export function useUiTheme() {
+  const ctx = useContext(UiThemeContext);
+  if (!ctx) throw new Error("useUiTheme must be used inside AppProviders");
+  return ctx;
 }
 
 export function useAuth() {

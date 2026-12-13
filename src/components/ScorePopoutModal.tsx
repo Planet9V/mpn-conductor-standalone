@@ -101,20 +101,20 @@ export function ScorePopoutModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-[#FBF9F5]"
+      className="fixed inset-0 z-50 flex flex-col bg-[var(--ui-bg)]"
       role="dialog"
       aria-modal="true"
       aria-label={`Conductor Podium Popout Score — ${score.title}`}
     >
       {/* Top Podium Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DFD3] bg-[#FFFFFF] px-5 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-5 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <Music className="h-5 w-5 shrink-0 text-[#7C2D36]" />
+          <Music className="h-5 w-5 shrink-0 text-[var(--ui-accent)]" />
           <div className="min-w-0">
-            <h2 className="font-display truncate text-xl font-semibold text-[#1C1917]">
+            <h2 className="font-display truncate text-xl font-semibold text-[var(--ui-ink)]">
               {score.title}
             </h2>
-            <p className="font-mono-tabular truncate text-[11px] text-[#57534E]">
+            <p className="font-mono-tabular truncate text-[11px] text-[var(--ui-ink-secondary)]">
               {score.keyRoot} {score.mode} · {score.tempo} BPM ·{" "}
               {score.timeSignature} · {score.dynamicMarking} · λ=
               {score.lyapunovExponent.toFixed(2)} · m.{currentMeasure + 1}/
@@ -128,7 +128,7 @@ export function ScorePopoutModal({
             <button
               type="button"
               onClick={onTogglePlay}
-              className="inline-flex items-center gap-1.5 rounded bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+              className="inline-flex items-center gap-1.5 rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
             >
               {isPlaying ? (
                 <Pause className="h-3.5 w-3.5" />
@@ -142,7 +142,7 @@ export function ScorePopoutModal({
             <button
               type="button"
               onClick={onStop}
-              className="inline-flex items-center gap-1 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#57534E] hover:text-[#1C1917]"
+              className="inline-flex items-center gap-1 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
               aria-label="Stop"
             >
               <Square className="h-3.5 w-3.5" />
@@ -154,7 +154,7 @@ export function ScorePopoutModal({
               aria-label="Popout bar count"
               value={barCount}
               onChange={(e) => onChangeBarCount(Number(e.target.value))}
-              className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1.5 text-xs text-[#1C1917]"
+              className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1.5 text-xs text-[var(--ui-ink)]"
             >
               <option value={4}>4 Bars</option>
               <option value={8}>8 Bars</option>
@@ -167,18 +167,18 @@ export function ScorePopoutModal({
             </select>
           )}
 
-          <div className="inline-flex items-center gap-1.5 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1">
+          <div className="inline-flex items-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1">
             <button
               type="button"
               onClick={() =>
                 setPopoutZoom((z) => Math.max(0.75, Number((z - 0.15).toFixed(2))))
               }
               aria-label="Zoom out popout score"
-              className="p-0.5 text-[#57534E] hover:text-[#1C1917]"
+              className="p-0.5 text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
-            <span className="font-mono-tabular w-10 text-center text-xs text-[#1C1917]">
+            <span className="font-mono-tabular w-10 text-center text-xs text-[var(--ui-ink)]">
               {Math.round(popoutZoom * 100)}%
             </span>
             <button
@@ -187,7 +187,7 @@ export function ScorePopoutModal({
                 setPopoutZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))))
               }
               aria-label="Zoom in popout score"
-              className="p-0.5 text-[#57534E] hover:text-[#1C1917]"
+              className="p-0.5 text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
@@ -195,7 +195,7 @@ export function ScorePopoutModal({
 
           {onChangeEngravingTier && (
             <div
-              className="inline-flex rounded border border-[#E5DFD3] bg-[#FBF9F5] p-0.5"
+              className="inline-flex rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-0.5"
               role="group"
               aria-label="Calculus engraving tier"
             >
@@ -212,8 +212,8 @@ export function ScorePopoutModal({
                   onClick={() => onChangeEngravingTier(t.id)}
                   className={`whitespace-nowrap rounded-sm px-2 py-1 text-[11px] font-medium transition-colors ${
                     engravingTier === t.id
-                      ? "bg-[#7C2D36] text-[#FBF9F5]"
-                      : "text-[#57534E] hover:text-[#1C1917]"
+                      ? "bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                   }`}
                 >
                   {t.label}
@@ -225,7 +225,7 @@ export function ScorePopoutModal({
           <button
             type="button"
             onClick={() => exportScoreToPdf(score, "conductor", engravingTier)}
-            className="inline-flex items-center gap-1.5 rounded border border-[#7C2D36] bg-[#7C2D36] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A]"
+            className="inline-flex items-center gap-1.5 rounded border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
           >
             <FileText className="h-3.5 w-3.5" />
             <span>11×17 PDF</span>
@@ -234,7 +234,7 @@ export function ScorePopoutModal({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1 rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+            className="inline-flex items-center gap-1 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
           >
             <X className="h-4 w-4" />
             <span>Close (Esc)</span>
@@ -263,8 +263,8 @@ export function ScorePopoutModal({
         />
 
         {score.singText && score.lyricSegments.length > 0 && (
-          <div className="mt-4 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4">
-            <div className="mb-2 font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+          <div className="mt-4 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
+            <div className="mb-2 font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
               Synchronized Sung Libretto
             </div>
             <div className="flex flex-wrap gap-2">
@@ -279,8 +279,8 @@ export function ScorePopoutModal({
                       onClick={() => onSeekRatio?.(seg.startRatio + 0.005)}
                       className={`rounded border px-2.5 py-1 font-display text-base italic transition-colors ${
                         isActive
-                          ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                          : "border-[#E5DFD3] bg-[#FBF9F5] text-[#1C1917] hover:border-[#7C2D36]"
+                          ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                          : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                       }`}
                     >
                       {seg.text}

@@ -1355,15 +1355,15 @@ export function ObservatoryWorkspace() {
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
       {/* Observatory Header & Scope Bar */}
-      <div className="mb-5 flex flex-col gap-4 border-b border-[#E5DFD3] pb-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="mb-5 flex flex-col gap-4 border-b border-[var(--ui-border)] pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-xs font-medium tracking-wide text-[#7C2D36]">
+          <p className="text-xs font-medium tracking-wide text-[var(--ui-accent)]">
             Diagnostic Observatory &amp; Archival Concert Film Engine
           </p>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ui-ink)] sm:text-3xl">
             {studio.title}
           </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--ui-ink-secondary)]">
             <span>{studio.author}</span>
             <span aria-hidden="true">·</span>
             <span>{scopeLabel}</span>
@@ -1380,7 +1380,7 @@ export function ObservatoryWorkspace() {
 
         {/* 4-Scale Scope Segmented Control */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded border border-[#E5DFD3] bg-[#FFFFFF] p-0.5">
+          <div className="inline-flex items-center rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-0.5">
             {(
               [
                 { id: "part", label: "Part" },
@@ -1395,8 +1395,8 @@ export function ObservatoryWorkspace() {
                 onClick={() => setScope(item.id)}
                 className={`whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium transition-colors ${
                   scope === item.id
-                    ? "bg-[#1C1917] text-[#FBF9F5]"
-                    : "text-[#57534E] hover:text-[#1C1917]"
+                    ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                    : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                 }`}
               >
                 {item.label}
@@ -1409,7 +1409,7 @@ export function ObservatoryWorkspace() {
               aria-label="Select character part"
               value={effectiveActorId}
               onChange={(e) => setSelectedActorId(e.target.value)}
-              className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs text-[#1C1917]"
+              className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
             >
               {activeScore.staves.map((st) => (
                 <option key={st.actorId} value={st.actorId}>
@@ -1424,7 +1424,7 @@ export function ObservatoryWorkspace() {
               aria-label="Select active scene"
               value={studio.activeSceneIndex}
               onChange={(e) => studio.selectScene(Number(e.target.value))}
-              className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs text-[#1C1917]"
+              className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
             >
               {studio.scenes.map((sc, idx) => (
                 <option key={sc.id} value={idx}>
@@ -1439,7 +1439,7 @@ export function ObservatoryWorkspace() {
               aria-label="Select active act"
               value={effectiveActName}
               onChange={(e) => setSelectedActName(e.target.value)}
-              className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs text-[#1C1917]"
+              className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
             >
               {uniqueActs.map((act) => (
                 <option key={act} value={act}>
@@ -1450,8 +1450,8 @@ export function ObservatoryWorkspace() {
           )}
 
           <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+            href="/studio"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
           >
             <span>Return to Studio</span>
           </Link>
@@ -1472,12 +1472,12 @@ export function ObservatoryWorkspace() {
         </div>
       )}
       {statusNote && !errorBanner && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3.5 py-2 text-xs text-[#57534E]">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3.5 py-2 text-xs text-[var(--ui-ink-secondary)]">
           <span>{statusNote}</span>
           <button
             type="button"
             onClick={() => setStatusNote(null)}
-            className="shrink-0 text-[#7C2D36] underline"
+            className="shrink-0 text-[var(--ui-accent)] underline"
           >
             Clear
           </button>
@@ -1489,11 +1489,11 @@ export function ObservatoryWorkspace() {
         {/* LEFT CONTROL COLUMN: Library, Decoupled Audio Pipeline & Opt-In Cloud Visuals */}
         <aside className="space-y-4 lg:col-span-4">
           {/* 1. Saved Library Loader with Cached Audio Indicators */}
-          <section className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4">
+          <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <FolderOpen className="h-4 w-4 text-[#7C2D36]" />
-                <h2 className="text-sm font-semibold text-[#1C1917]">
+                <FolderOpen className="h-4 w-4 text-[var(--ui-accent)]" />
+                <h2 className="text-sm font-semibold text-[var(--ui-ink)]">
                   01. Saved Library &amp; Cached Audio
                 </h2>
               </div>
@@ -1501,7 +1501,7 @@ export function ObservatoryWorkspace() {
                 type="button"
                 onClick={() => void refreshLibraryAndVault()}
                 disabled={loadingLibrary}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#57534E] hover:text-[#1C1917]"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
               >
                 <RefreshCw
                   className={`h-3 w-3 ${loadingLibrary ? "animate-spin" : ""}`}
@@ -1510,7 +1510,7 @@ export function ObservatoryWorkspace() {
               </button>
             </div>
 
-            <p className="mb-3 text-xs text-[#57534E]">
+            <p className="mb-3 text-xs text-[var(--ui-ink-secondary)]">
               Load any saved play or repertory score. Plays with cached audio
               can be visualized and rendered into archival film immediately with
               zero audio regeneration cost.
@@ -1528,26 +1528,26 @@ export function ObservatoryWorkspace() {
                     onClick={() => handleSelectSavedPlay(script)}
                     className={`w-full rounded border px-2.5 py-2 text-left transition-colors ${
                       isCurrent
-                        ? "border-[#7C2D36] bg-[#FBF9F5]"
-                        : "border-[#E5DFD3] bg-[#FFFFFF] hover:border-[#D4CBB9]"
+                        ? "border-[var(--ui-accent)] bg-[var(--ui-bg)]"
+                        : "border-[var(--ui-border)] bg-[var(--ui-surface)] hover:border-[var(--ui-border-strong)]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-[#1C1917]">
+                      <span className="truncate text-xs font-semibold text-[var(--ui-ink)]">
                         {script.title}
                       </span>
-                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#57534E]">
+                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--ui-ink-secondary)]">
                         {script.scenes.length} sc
                       </span>
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#57534E]">
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--ui-ink-secondary)]">
                       <span className="truncate">{script.author}</span>
                       <span aria-hidden="true">·</span>
                       <span
                         className={
                           cached && cached.totalTracks > 0
                             ? "font-medium text-[#0F766E]"
-                            : "text-[#78716C]"
+                            : "text-[var(--ui-ink-muted)]"
                         }
                       >
                         {cached && cached.totalTracks > 0
@@ -1571,26 +1571,26 @@ export function ObservatoryWorkspace() {
                     onClick={() => handleSelectPresetPlay(preset.id)}
                     className={`w-full rounded border px-2.5 py-2 text-left transition-colors ${
                       isCurrent
-                        ? "border-[#7C2D36] bg-[#FBF9F5]"
-                        : "border-[#E5DFD3] bg-[#FFFFFF] hover:border-[#D4CBB9]"
+                        ? "border-[var(--ui-accent)] bg-[var(--ui-bg)]"
+                        : "border-[var(--ui-border)] bg-[var(--ui-surface)] hover:border-[var(--ui-border-strong)]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-[#1C1917]">
+                      <span className="truncate text-xs font-semibold text-[var(--ui-ink)]">
                         {preset.title}
                       </span>
-                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#57534E]">
+                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--ui-ink-secondary)]">
                         {preset.scenes.length} sc
                       </span>
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#57534E]">
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--ui-ink-secondary)]">
                       <span className="truncate">Repertory · {preset.author}</span>
                       <span aria-hidden="true">·</span>
                       <span
                         className={
                           cached && cached.totalTracks > 0
                             ? "font-medium text-[#0F766E]"
-                            : "text-[#78716C]"
+                            : "text-[var(--ui-ink-muted)]"
                         }
                       >
                         {cached && cached.totalTracks > 0
@@ -1605,23 +1605,23 @@ export function ObservatoryWorkspace() {
           </section>
 
           {/* 2. Audio Source Selection (Decoupled from Video Generation) */}
-          <section className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4">
+          <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Music className="h-4 w-4 text-[#7C2D36]" />
-                <h2 className="text-sm font-semibold text-[#1C1917]">
+                <Music className="h-4 w-4 text-[var(--ui-accent)]" />
+                <h2 className="text-sm font-semibold text-[var(--ui-ink)]">
                   02. Audio Driver (No Video Cost)
                 </h2>
               </div>
-              <span className="font-mono text-[11px] tabular-nums text-[#57534E]">
+              <span className="font-mono text-[11px] tabular-nums text-[var(--ui-ink-secondary)]">
                 {activeAudio ? formatClock(activeAudio.durationSec) : "No audio"}
               </span>
             </div>
 
             {activeAudio && (
-              <div className="mb-3 rounded border border-[#D4CBB9] bg-[#FBF9F5] px-2.5 py-2 text-xs text-[#1C1917]">
+              <div className="mb-3 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-2 text-xs text-[var(--ui-ink)]">
                 <div className="font-semibold">Active Audio Track</div>
-                <div className="mt-0.5 truncate text-[11px] text-[#57534E]">
+                <div className="mt-0.5 truncate text-[11px] text-[var(--ui-ink-secondary)]">
                   {activeAudio.label}
                 </div>
               </div>
@@ -1630,7 +1630,7 @@ export function ObservatoryWorkspace() {
             {/* Existing Cached Scene Audio from Studio/Library */}
             {(cachedMusicEntries.length > 0 || cachedVoiceEntries.length > 0) && (
               <div className="mb-3 space-y-1.5">
-                <div className="text-[11px] font-medium text-[#57534E]">
+                <div className="text-[11px] font-medium text-[var(--ui-ink-secondary)]">
                   Already Rendered in Library (Instant Load):
                 </div>
                 <div className="max-h-32 space-y-1 overflow-y-auto">
@@ -1646,9 +1646,9 @@ export function ObservatoryWorkspace() {
                           "cached_music"
                         )
                       }
-                      className="flex w-full items-center justify-between rounded border border-[#E5DFD3] px-2.5 py-1.5 text-left text-xs hover:border-[#0F766E]"
+                      className="flex w-full items-center justify-between rounded border border-[var(--ui-border)] px-2.5 py-1.5 text-left text-xs hover:border-[#0F766E]"
                     >
-                      <span className="truncate font-medium text-[#1C1917]">
+                      <span className="truncate font-medium text-[var(--ui-ink)]">
                         {item.label}
                       </span>
                       <span className="shrink-0 font-mono text-[10px] text-[#0F766E]">
@@ -1668,9 +1668,9 @@ export function ObservatoryWorkspace() {
                           "cached_voice"
                         )
                       }
-                      className="flex w-full items-center justify-between rounded border border-[#E5DFD3] px-2.5 py-1.5 text-left text-xs hover:border-[#0F766E]"
+                      className="flex w-full items-center justify-between rounded border border-[var(--ui-border)] px-2.5 py-1.5 text-left text-xs hover:border-[#0F766E]"
                     >
-                      <span className="truncate font-medium text-[#1C1917]">
+                      <span className="truncate font-medium text-[var(--ui-ink)]">
                         {item.label}
                       </span>
                       <span className="shrink-0 font-mono text-[10px] text-[#0F766E]">
@@ -1687,7 +1687,7 @@ export function ObservatoryWorkspace() {
                 type="button"
                 disabled={audioProgress.active}
                 onClick={() => void handleRenderExactScoreWav()}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#1C1917] bg-[#1C1917] px-3 py-2 text-xs font-medium text-[#FBF9F5] transition-colors hover:bg-[#292524] disabled:opacity-50"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[var(--ui-ink)] bg-[var(--ui-inverse-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-inverse-ink)] transition-colors hover:bg-[#292524] disabled:opacity-50"
               >
                 <Music className="h-3.5 w-3.5" />
                 <span>Synthesize Exact Score WAV (Local, Free)</span>
@@ -1697,7 +1697,7 @@ export function ObservatoryWorkspace() {
                 type="button"
                 disabled={audioProgress.active}
                 onClick={() => void handleRenderStitchedScopeAudio()}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] transition-colors hover:border-[#7C2D36] hover:text-[#7C2D36] disabled:opacity-50"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] transition-colors hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)] disabled:opacity-50"
               >
                 <Layers className="h-3.5 w-3.5" />
                 <span>
@@ -1706,7 +1706,7 @@ export function ObservatoryWorkspace() {
                 </span>
               </button>
 
-              <label className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#57534E] transition-colors hover:border-[#D4CBB9] hover:text-[#1C1917]">
+              <label className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] transition-colors hover:border-[var(--ui-border-strong)] hover:text-[var(--ui-ink)]">
                 <Upload className="h-3.5 w-3.5" />
                 <span>Import Local Audio File (.wav / .mp3)</span>
                 <input
@@ -1731,26 +1731,26 @@ export function ObservatoryWorkspace() {
           </section>
 
           {/* 3. Phase B: Strictly Opt-In Cloud Visual Synthesis */}
-          <section className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4">
+          <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[#7C2D36]" />
-                <h2 className="text-sm font-semibold text-[#1C1917]">
+                <Sparkles className="h-4 w-4 text-[var(--ui-accent)]" />
+                <h2 className="text-sm font-semibold text-[var(--ui-ink)]">
                   03. Cloud Cinema Backdrop (Opt-In)
                 </h2>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[#1C1917]">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[var(--ui-ink)]">
                 <input
                   type="checkbox"
                   checked={cloudVisualOptIn}
                   onChange={(e) => setCloudVisualOptIn(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[#7C2D36]"
+                  className="h-3.5 w-3.5 accent-[var(--ui-accent)]"
                 />
                 <span>{cloudVisualOptIn ? "Enabled" : "Off"}</span>
               </label>
             </div>
 
-            <div className="mb-3 flex items-start gap-2 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-2.5 text-[11px] text-[#57534E]">
+            <div className="mb-3 flex items-start gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-2.5 text-[11px] text-[var(--ui-ink-secondary)]">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
               <span>
                 Cost Guard active: Gemini image and video models are never
@@ -1762,7 +1762,7 @@ export function ObservatoryWorkspace() {
             {cloudVisualOptIn && (
               <div className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[#57534E]">
+                  <label className="mb-1 block text-[11px] font-medium text-[var(--ui-ink-secondary)]">
                     Optional Curatorial Art Direction
                   </label>
                   <input
@@ -1770,7 +1770,7 @@ export function ObservatoryWorkspace() {
                     value={artDirection}
                     onChange={(e) => setArtDirection(e.target.value)}
                     placeholder="e.g. Dark obsidian cathedral shafts, suspended brass rings"
-                    className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                    className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                   />
                 </div>
 
@@ -1779,7 +1779,7 @@ export function ObservatoryWorkspace() {
                   type="button"
                   disabled={plateProgress.active || cinemaProgress.active}
                   onClick={() => void handleSynthesizeKeyframePlate()}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#1C1917] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#1C1917] hover:bg-[#FBF9F5] disabled:opacity-50"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[var(--ui-ink)] bg-[var(--ui-surface)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:bg-[var(--ui-bg)] disabled:opacity-50"
                 >
                   <ImageIcon className="h-3.5 w-3.5" />
                   <span>Synthesize 16:9 Keyframe Plate (Nano Banana 3)</span>
@@ -1795,10 +1795,10 @@ export function ObservatoryWorkspace() {
                 )}
 
                 {/* Omni Flash Cinema Video */}
-                <div className="border-t border-[#E5DFD3] pt-3">
+                <div className="border-t border-[var(--ui-border)] pt-3">
                   <div className="mb-2 grid grid-cols-2 gap-2">
                     <div>
-                      <label className="mb-1 block text-[11px] text-[#57534E]">
+                      <label className="mb-1 block text-[11px] text-[var(--ui-ink-secondary)]">
                         Clip Duration
                       </label>
                       <select
@@ -1808,7 +1808,7 @@ export function ObservatoryWorkspace() {
                             e.target.value as "5s" | "8s" | "10s"
                           )
                         }
-                        className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2 py-1 text-xs text-[#1C1917]"
+                        className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-xs text-[var(--ui-ink)]"
                       >
                         <option value="5s">5 seconds (Lowest cost)</option>
                         <option value="8s">8 seconds (Standard)</option>
@@ -1816,7 +1816,7 @@ export function ObservatoryWorkspace() {
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] text-[#57534E]">
+                      <label className="mb-1 block text-[11px] text-[var(--ui-ink-secondary)]">
                         Resolution
                       </label>
                       <select
@@ -1826,7 +1826,7 @@ export function ObservatoryWorkspace() {
                             e.target.value as "720p" | "1080p"
                           )
                         }
-                        className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2 py-1 text-xs text-[#1C1917]"
+                        className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-xs text-[var(--ui-ink)]"
                       >
                         <option value="720p">720p HD (Fast)</option>
                         <option value="1080p">1080p Full HD</option>
@@ -1835,14 +1835,14 @@ export function ObservatoryWorkspace() {
                   </div>
 
                   {activePlate && (
-                    <label className="mb-2 flex cursor-pointer items-center gap-2 text-[11px] text-[#57534E]">
+                    <label className="mb-2 flex cursor-pointer items-center gap-2 text-[11px] text-[var(--ui-ink-secondary)]">
                       <input
                         type="checkbox"
                         checked={animateFromKeyframe}
                         onChange={(e) =>
                           setAnimateFromKeyframe(e.target.checked)
                         }
-                        className="h-3.5 w-3.5 accent-[#7C2D36]"
+                        className="h-3.5 w-3.5 accent-[var(--ui-accent)]"
                       />
                       <span>
                         Animate active Keyframe Plate ({activePlate.name.slice(0, 28)})
@@ -1855,7 +1855,7 @@ export function ObservatoryWorkspace() {
                       type="button"
                       disabled={cinemaProgress.active || plateProgress.active}
                       onClick={() => void handleSynthesizeCinemaClip(false)}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-[#7C2D36] px-3 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A] disabled:opacity-50"
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-[var(--ui-accent)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
                     >
                       <Video className="h-3.5 w-3.5" />
                       <span>
@@ -1868,7 +1868,7 @@ export function ObservatoryWorkspace() {
                         type="button"
                         disabled={cinemaProgress.active || plateProgress.active}
                         onClick={() => void handleSynthesizeCinemaClip(true)}
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] disabled:opacity-50"
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] disabled:opacity-50"
                       >
                         <Film className="h-3.5 w-3.5" />
                         <span>Extend Active Cinema Clip (+{cinemaDuration})</span>
@@ -2057,13 +2057,13 @@ export function ObservatoryWorkspace() {
           </section>
 
           {/* FULL COMBINED AUDIO + VISUAL ARCHIVAL CONCERT FILM RENDERER */}
-          <section className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4">
+          <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-[#1C1917]">
+                <h2 className="text-sm font-semibold text-[var(--ui-ink)]">
                   Full Combined Audio + Visual Archival Film Export
                 </h2>
-                <p className="mt-0.5 text-xs text-[#57534E]">
+                <p className="mt-0.5 text-xs text-[var(--ui-ink-secondary)]">
                   Captures the live 1280×720 McKenney–Lacan diagnostic canvas
                   (plus any selected Keyframe or Omni Cinema backdrop) locked
                   frame-for-frame with your active stereo audio into a
@@ -2078,7 +2078,7 @@ export function ObservatoryWorkspace() {
                     setMonitorAudioDuringExport((prev) => !prev)
                   }
                   title="Toggle speaker monitoring during capture"
-                  className="inline-flex items-center gap-1 rounded border border-[#E5DFD3] px-2.5 py-2 text-xs text-[#57534E] hover:text-[#1C1917]"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--ui-border)] px-2.5 py-2 text-xs text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                 >
                   {monitorAudioDuringExport ? (
                     <Volume2 className="h-3.5 w-3.5" />
@@ -2096,7 +2096,7 @@ export function ObservatoryWorkspace() {
                     cinemaProgress.active
                   }
                   onClick={() => void handleRenderCombinedArchivalFilm()}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-4 py-2 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#63222A] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-4 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] transition-colors hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
                 >
                   <Film className="h-3.5 w-3.5" />
                   <span>Render Combined Archival Film</span>
@@ -2162,19 +2162,19 @@ export function ObservatoryWorkspace() {
           </section>
 
           {/* ARCHIVAL MEDIA & FILM VAULT (Full Management: Play, Load, Rename, Download, Delete) */}
-          <section className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DFD3] pb-2.5">
+          <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-2.5">
               <div>
-                <h2 className="text-sm font-semibold text-[#1C1917]">
+                <h2 className="text-sm font-semibold text-[var(--ui-ink)]">
                   Archival Media &amp; Concert Film Vault
                 </h2>
-                <div className="text-[11px] text-[#57534E]">
+                <div className="text-[11px] text-[var(--ui-ink-secondary)]">
                   Manage combined films, opt-in visual plates, Omni cinema
                   clips, and cached play audio independently.
                 </div>
               </div>
 
-              <div className="inline-flex items-center rounded border border-[#E5DFD3] bg-[#FBF9F5] p-0.5">
+              <div className="inline-flex items-center rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-0.5">
                 {(
                   [
                     {
@@ -2203,8 +2203,8 @@ export function ObservatoryWorkspace() {
                     onClick={() => setVaultTab(t.id)}
                     className={`whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                       vaultTab === t.id
-                        ? "bg-[#1C1917] text-[#FBF9F5]"
-                        : "text-[#57534E] hover:text-[#1C1917]"
+                        ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                        : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                     }`}
                   >
                     {t.label}
@@ -2217,7 +2217,7 @@ export function ObservatoryWorkspace() {
             {vaultTab === "films" && (
               <div className="space-y-2">
                 {concertFilms.length === 0 ? (
-                  <p className="py-6 text-center text-xs text-[#78716C]">
+                  <p className="py-6 text-center text-xs text-[var(--ui-ink-muted)]">
                     No combined concert films archived yet. Load audio and click
                     &ldquo;Render Combined Archival Film&rdquo; above to capture
                     your first synchronized film.
@@ -2226,7 +2226,7 @@ export function ObservatoryWorkspace() {
                   concertFilms.map((film) => (
                     <div
                       key={film.key}
-                      className="flex flex-col gap-2 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0 flex-1">
                         {renamingKey === film.key ? (
@@ -2235,7 +2235,7 @@ export function ObservatoryWorkspace() {
                               type="text"
                               value={renameDraft}
                               onChange={(e) => setRenameDraft(e.target.value)}
-                              className="w-full max-w-xs rounded border border-[#7C2D36] bg-[#FFFFFF] px-2 py-1 text-xs"
+                              className="w-full max-w-xs rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
                             />
                             <button
                               type="button"
@@ -2244,17 +2244,17 @@ export function ObservatoryWorkspace() {
                                 setRenamingKey(null);
                                 await refreshLibraryAndVault();
                               }}
-                              className="rounded bg-[#1C1917] px-2 py-1 text-[11px] font-medium text-[#FBF9F5]"
+                              className="rounded bg-[var(--ui-inverse-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-inverse-ink)]"
                             >
                               Save
                             </button>
                           </div>
                         ) : (
-                          <div className="truncate text-xs font-semibold text-[#1C1917]">
+                          <div className="truncate text-xs font-semibold text-[var(--ui-ink)]">
                             {film.name}
                           </div>
                         )}
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#57534E]">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ui-ink-secondary)]">
                           <span>{film.scope.toUpperCase()}</span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums">
@@ -2282,7 +2282,7 @@ export function ObservatoryWorkspace() {
                               url: URL.createObjectURL(film.blob),
                             });
                           }}
-                          className="inline-flex items-center gap-1 rounded bg-[#1C1917] px-2.5 py-1 text-[11px] font-medium text-[#FBF9F5]"
+                          className="inline-flex items-center gap-1 rounded bg-[var(--ui-inverse-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--ui-inverse-ink)]"
                         >
                           <Play className="h-3 w-3" />
                           <span>Play</span>
@@ -2299,7 +2299,7 @@ export function ObservatoryWorkspace() {
                             );
                             setTimeout(() => URL.revokeObjectURL(url), 4000);
                           }}
-                          className="inline-flex items-center gap-1 rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2 py-1 text-[11px] text-[#1C1917]"
+                          className="inline-flex items-center gap-1 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-[11px] text-[var(--ui-ink)]"
                         >
                           <Download className="h-3 w-3" />
                           <span>Export</span>
@@ -2311,7 +2311,7 @@ export function ObservatoryWorkspace() {
                             setRenameDraft(film.name);
                           }}
                           title="Rename film"
-                          className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-1 text-[#57534E] hover:text-[#1C1917]"
+                          className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-1 text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
@@ -2326,7 +2326,7 @@ export function ObservatoryWorkspace() {
                             await refreshLibraryAndVault();
                           }}
                           title="Delete film"
-                          className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-1 text-[#57534E] hover:text-[#991B1B]"
+                          className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-1 text-[var(--ui-ink-secondary)] hover:text-[#991B1B]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -2342,7 +2342,7 @@ export function ObservatoryWorkspace() {
               <div className="space-y-2">
                 {(vaultTab === "plates" ? platesList : cinemaList).length ===
                 0 ? (
-                  <p className="py-6 text-center text-xs text-[#78716C]">
+                  <p className="py-6 text-center text-xs text-[var(--ui-ink-muted)]">
                     No{" "}
                     {vaultTab === "plates"
                       ? "keyframe plates"
@@ -2355,7 +2355,7 @@ export function ObservatoryWorkspace() {
                     (asset) => (
                       <div
                         key={asset.key}
-                        className="flex flex-col gap-2 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           {asset.kind === "keyframe_plate" ? (
@@ -2363,7 +2363,7 @@ export function ObservatoryWorkspace() {
                             <img
                               src={asset.dataUrl}
                               alt={asset.name}
-                              className="h-12 w-20 shrink-0 rounded border border-[#D4CBB9] object-cover"
+                              className="h-12 w-20 shrink-0 rounded border border-[var(--ui-border-strong)] object-cover"
                             />
                           ) : (
                             <div className="flex h-12 w-20 shrink-0 items-center justify-center rounded border border-[#1E293B] bg-[#07090E] text-[#06B6D4]">
@@ -2379,7 +2379,7 @@ export function ObservatoryWorkspace() {
                                   onChange={(e) =>
                                     setRenameDraft(e.target.value)
                                   }
-                                  className="w-full max-w-xs rounded border border-[#7C2D36] bg-[#FFFFFF] px-2 py-1 text-xs"
+                                  className="w-full max-w-xs rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
                                 />
                                 <button
                                   type="button"
@@ -2391,17 +2391,17 @@ export function ObservatoryWorkspace() {
                                     setRenamingKey(null);
                                     await refreshLibraryAndVault();
                                   }}
-                                  className="rounded bg-[#1C1917] px-2 py-1 text-[11px] font-medium text-[#FBF9F5]"
+                                  className="rounded bg-[var(--ui-inverse-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-inverse-ink)]"
                                 >
                                   Save
                                 </button>
                               </div>
                             ) : (
-                              <div className="truncate text-xs font-semibold text-[#1C1917]">
+                              <div className="truncate text-xs font-semibold text-[var(--ui-ink)]">
                                 {asset.name}
                               </div>
                             )}
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#57534E]">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ui-ink-secondary)]">
                               <span>{asset.model}</span>
                               <span aria-hidden="true">·</span>
                               <span className="font-mono tabular-nums">
@@ -2429,7 +2429,7 @@ export function ObservatoryWorkspace() {
                                 `Loaded "${asset.name}" onto Observatory backdrop.`
                               );
                             }}
-                            className="rounded bg-[#1C1917] px-2.5 py-1 text-[11px] font-medium text-[#FBF9F5]"
+                            className="rounded bg-[var(--ui-inverse-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--ui-inverse-ink)]"
                           >
                             Load on Stage
                           </button>
@@ -2445,7 +2445,7 @@ export function ObservatoryWorkspace() {
                                 }`
                               )
                             }
-                            className="inline-flex items-center gap-1 rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2 py-1 text-[11px] text-[#1C1917]"
+                            className="inline-flex items-center gap-1 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-[11px] text-[var(--ui-ink)]"
                           >
                             <Download className="h-3 w-3" />
                             <span>Save</span>
@@ -2457,7 +2457,7 @@ export function ObservatoryWorkspace() {
                               setRenameDraft(asset.name);
                             }}
                             title="Rename asset"
-                            className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-1 text-[#57534E] hover:text-[#1C1917]"
+                            className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-1 text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
                           </button>
@@ -2472,7 +2472,7 @@ export function ObservatoryWorkspace() {
                               await refreshLibraryAndVault();
                             }}
                             title="Delete asset"
-                            className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-1 text-[#57534E] hover:text-[#991B1B]"
+                            className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-1 text-[var(--ui-ink-secondary)] hover:text-[#991B1B]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -2489,7 +2489,7 @@ export function ObservatoryWorkspace() {
               <div className="space-y-2">
                 {cachedMusicEntries.length === 0 &&
                 cachedVoiceEntries.length === 0 ? (
-                  <p className="py-6 text-center text-xs text-[#78716C]">
+                  <p className="py-6 text-center text-xs text-[var(--ui-ink-muted)]">
                     No cached Studio music or voice renders found for &ldquo;
                     {studio.title}&rdquo;. Render audio in Studio or click
                     &ldquo;Synthesize Exact Score WAV&rdquo; on the left.
@@ -2499,13 +2499,13 @@ export function ObservatoryWorkspace() {
                     {cachedMusicEntries.map((item) => (
                       <div
                         key={`vault-m-${item.sceneKey}`}
-                        className="flex items-center justify-between gap-2 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-2.5 text-xs"
+                        className="flex items-center justify-between gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-2.5 text-xs"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="truncate font-semibold text-[#1C1917]">
+                          <div className="truncate font-semibold text-[var(--ui-ink)]">
                             {item.label}
                           </div>
-                          <div className="text-[11px] text-[#57534E]">
+                          <div className="text-[11px] text-[var(--ui-ink-secondary)]">
                             Music Render · {item.track.model} ·{" "}
                             {formatBytes(item.track.byteLength)}
                           </div>
@@ -2521,7 +2521,7 @@ export function ObservatoryWorkspace() {
                                 "cached_music"
                               )
                             }
-                            className="rounded bg-[#1C1917] px-2.5 py-1 text-[11px] font-medium text-[#FBF9F5]"
+                            className="rounded bg-[var(--ui-inverse-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--ui-inverse-ink)]"
                           >
                             Process in Observatory
                           </button>
@@ -2537,7 +2537,7 @@ export function ObservatoryWorkspace() {
                                 }`
                               )
                             }
-                            className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2 py-1 text-[11px]"
+                            className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-[11px]"
                           >
                             Download
                           </button>
@@ -2547,13 +2547,13 @@ export function ObservatoryWorkspace() {
                     {cachedVoiceEntries.map((item) => (
                       <div
                         key={`vault-v-${item.sceneKey}`}
-                        className="flex items-center justify-between gap-2 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-2.5 text-xs"
+                        className="flex items-center justify-between gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-2.5 text-xs"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="truncate font-semibold text-[#1C1917]">
+                          <div className="truncate font-semibold text-[var(--ui-ink)]">
                             {item.label}
                           </div>
-                          <div className="text-[11px] text-[#57534E]">
+                          <div className="text-[11px] text-[var(--ui-ink-secondary)]">
                             Dramatic Voices · {item.track.mode}
                           </div>
                         </div>
@@ -2568,7 +2568,7 @@ export function ObservatoryWorkspace() {
                                 "cached_voice"
                               )
                             }
-                            className="rounded bg-[#1C1917] px-2.5 py-1 text-[11px] font-medium text-[#FBF9F5]"
+                            className="rounded bg-[var(--ui-inverse-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--ui-inverse-ink)]"
                           >
                             Process in Observatory
                           </button>
@@ -2580,7 +2580,7 @@ export function ObservatoryWorkspace() {
                                 `${item.sceneKey}-voices.wav`
                               )
                             }
-                            className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2 py-1 text-[11px]"
+                            className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-[11px]"
                           >
                             Download
                           </button>
