@@ -1,0 +1,2578 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileAudio,
+  FileText,
+  Layers,
+  ListMusic,
+  Loader2,
+  Maximize2,
+  Mic2,
+  Music,
+  Pause,
+  Play,
+  Shuffle,
+  Sparkles,
+  Square,
+} from "lucide-react";
+import { useStudio } from "@/context/AppProviders";
+import {
+  DRAMATIC_VOICE_CAST,
+  INSTRUMENTS,
+  KEY_ROOTS,
+  ORCHESTRATION_STYLES,
+  SCENARIO_PRESETS,
+  TIME_SIGNATURES,
+  VOCAL_FACH_LIST,
+  VOCAL_PERFORMANCE_MODES,
+  VOCAL_STYLES,
+  applyAiComposedMeasures,
+  buildDefaultVocalProfileForMode,
+  compileLyriaOrchestrationPrompt,
+  exportScoreToMidi,
+  findMatchingActor,
+  generateOrchestratedScore,
+  recommendVocalFachForActor,
+  recommendVoiceForActor,
+  resolveActorVocalProfile,
+  type AiComposedStavePayload,
+  type Articulation,
+  type DramaticVoiceName,
+  type GenreCategory,
+  type LyriaModelId,
+  type VocalFach,
+  type VocalPerformanceMode,
+  type VocalStyle,
+} from "@/lib/psychometric-calculus";
+import {
+  extractPerformanceLibretto,
+  formatSceneForDisplay,
+} from "@/lib/play-script-parser";
+import {
+  MPNPlaybackEngine,
+  renderScoreToWavDataUrl,
+  type PlaybackPosition,
+} from "@/lib/playback-engine";
+import { exportScoreToPdf } from "@/lib/pdf-exporter";
+import { postJsonWithRetry, runAsyncAudioJob } from "@/lib/safe-fetch";
+import {
+  buildSceneMovementSpec,
+  concatenateMusicTracksToMasterBlob,
+  concatenateSuiteWavTracksToWavBlob,
+  mixMusicAndVoiceScenesToWavBlob,
+  toRomanNumeral,
+} from "@/lib/suite-audio";
+import { ScoreCanvas } from "./ScoreCanvas";
+import { CollapsibleCard } from "./CollapsibleCard";
+import { ScorePopoutModal } from "./ScorePopoutModal";
+
+type RenderScope = "entire_play" | "single_act" | "active_scene";
+type RenderOutputMode = "music_and_voices" | "music_only" | "voices_only";
+type MusicEngineChoice =
+  | "score_exact"
+  | "lyria-3-pro-preview"
+  | "lyria-3-clip-preview";
+
+function formatClock(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function probeAudioDurationSec(dataUrl: string): Promise<number> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") {
+      resolve(0);
+      return;
+    }
+    const probe = new Audio();
+    probe.preload = "metadata";
+    const done = (val: number) => {
+      probe.onloadedmetadata = null;
+      probe.onerror = null;
+      resolve(Number.isFinite(val) && val > 0 ? val : 0);
+    };
+    probe.onloadedmetadata = () => done(probe.duration);
+    probe.onerror = () => done(0);
+    probe.src = dataUrl;
+  });
+}
+
+const GENRE_FILTERS: Array<"All" | GenreCategory> = [
+  "All",
+  "Classical & Symphonic",
+  "Theatrical & Choral",
+  "Jazz & Noir",
+  "Folk & Acoustic",
+  "Electronic & Ambient",
+  "Art Rock & Avant-Garde",
+];
+
+const STEPS = [
+  { num: 1, title: "Style & Idiom", subtitle: "Select orchestral aesthetic" },
+  {
+    num: 2,
+    title: "Cast, Voices & Instruments",
+    subtitle: "Assign each character an instrument & voice",
+  },
+  {
+    num: 3,
+    title: "Parameters & Libretto",
+    subtitle: "Tune key, meter, length & vocal setting",
+  },
+  {
+    num: 4,
+    title: "Render & Export",
+    subtitle: "Full play, music-only, or voices-only",
+  },
+];
+
+export function OrchestrationWizard() {
+  const studio = useStudio();
+  const [step, setStep] = useState(1);
+  const [genreFilter, setGenreFilter] = useState<"All" | GenreCategory>("All");
+  const [musicEngineChoice, setMusicEngineChoice] =
+    useState<MusicEngineChoice>("score_exact");
+  const isScoreExactEngine = musicEngineChoice === "score_exact";
+  const lyriaModel: LyriaModelId =
+    musicEngineChoice === "lyria-3-clip-preview"
+      ? "lyria-3-clip-preview"
+      : "lyria-3-pro-preview";
+
+  // Explicit Render Scope & Output Mode controls for Step 4
+  const [renderScope, setRenderScope] = useState<RenderScope>(
+    studio.scenes.length > 1 ? "entire_play" : "active_scene"
+  );
+  const [selectedActOverride, setSelectedActOverride] = useState<string>("");
+  const [renderMode, setRenderMode] =
+    useState<RenderOutputMode>("music_and_voices");
+
+  const [isRendering, setIsRendering] = useState(false);
+  const [isMixingMaster, setIsMixingMaster] = useState(false);
+  const [paceVoiceToFullTrack, setPaceVoiceToFullTrack] = useState(true);
+  const [syncVoiceWithMusic, setSyncVoiceWithMusic] = useState(true);
+  const [voiceOffsetSec, setVoiceOffsetSec] = useState(2.0);
+  const [voiceIsSpeaking, setVoiceIsSpeaking] = useState(false);
+  const [voiceCurrentTime, setVoiceCurrentTime] = useState(0);
+  const [voiceDuration, setVoiceDuration] = useState(0);
+  const [showPromptInspector, setShowPromptInspector] = useState(false);
+  const [suiteProgress, setSuiteProgress] = useState<{
+    current: number;
+    total: number;
+    label: string;
+  } | null>(null);
+  const cancelRenderRef = useRef(false);
+  const pendingAutoPlayRef = useRef(false);
+  const [renderError, setRenderError] = useState<string | null>(null);
+  const [renderNotice, setRenderNotice] = useState<string | null>(null);
+  const [scorePopoutOpen, setScorePopoutOpen] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [audioCurrentTime, setAudioCurrentTime] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Live Web Audio Notation Audition engine wired directly to Wizard Step 4 Score
+  const engineRef = useRef<MPNPlaybackEngine | null>(null);
+  const [notationPos, setNotationPos] = useState<PlaybackPosition>({
+    isPlaying: false,
+    currentMeasure: 0,
+    currentBeat: 0,
+    totalBeats: 32,
+    progress: 0,
+  });
+  const [mutedActors, setMutedActors] = useState<Set<string>>(new Set());
+  const [soloActorId, setSoloActorId] = useState<string | null>(null);
+
+  const actGroups = useMemo(() => {
+    const groups: Array<{ actName: string; sceneIndices: number[] }> = [];
+    studio.scenes.forEach((sc, idx) => {
+      const actName = sc.act?.trim() || "Act I";
+      const existing = groups.find((g) => g.actName === actName);
+      if (existing) existing.sceneIndices.push(idx);
+      else groups.push({ actName, sceneIndices: [idx] });
+    });
+    return groups;
+  }, [studio.scenes]);
+
+  const effectiveActName = useMemo(() => {
+    if (
+      selectedActOverride &&
+      actGroups.some((g) => g.actName === selectedActOverride)
+    ) {
+      return selectedActOverride;
+    }
+    return studio.activeScene?.act?.trim() || actGroups[0]?.actName || "Act I";
+  }, [selectedActOverride, actGroups, studio.activeScene]);
+
+  const effectiveScope: RenderScope =
+    studio.scenes.length > 1 ? renderScope : "active_scene";
+
+  const targetSceneIndices = useMemo(() => {
+    if (effectiveScope === "entire_play" && studio.scenes.length > 1) {
+      return studio.scenes.map((_, idx) => idx);
+    }
+    if (effectiveScope === "single_act" && studio.scenes.length > 1) {
+      const grp = actGroups.find((g) => g.actName === effectiveActName);
+      return grp && grp.sceneIndices.length > 0
+        ? grp.sceneIndices
+        : [studio.activeSceneIndex];
+    }
+    return [studio.activeSceneIndex];
+  }, [
+    effectiveScope,
+    studio.scenes,
+    actGroups,
+    effectiveActName,
+    studio.activeSceneIndex,
+  ]);
+
+  // Canonical cast list with every actor carrying an explicit locked DramaticVoiceName
+  // so characters NEVER change voices between Scene 1, Scene 2, Scene 3...
+  const canonicalActors = useMemo(() => {
+    const used = new Set<DramaticVoiceName>();
+    return studio.actors.map((actor, idx) => {
+      const voice = recommendVoiceForActor(actor, idx, used);
+      used.add(voice);
+      return {
+        ...actor,
+        voiceName: voice,
+      };
+    });
+  }, [studio.actors]);
+
+  // Calculate how many scenes & spoken lines each character has across the ENTIRE play
+  const characterSpeakStats = useMemo(() => {
+    const stats = new Map<string, { scenes: number; lines: number }>();
+    for (const actor of canonicalActors) {
+      stats.set(actor.id, { scenes: 0, lines: 0 });
+    }
+    for (const sc of studio.scenes) {
+      const seenInScene = new Set<string>();
+      for (const ln of sc.dialogueLines ?? []) {
+        const matched = findMatchingActor(canonicalActors, ln.speaker);
+        if (!matched) continue;
+        const entry = stats.get(matched.id) ?? { scenes: 0, lines: 0 };
+        entry.lines += 1;
+        if (!seenInScene.has(matched.id)) {
+          entry.scenes += 1;
+          seenInScene.add(matched.id);
+        }
+        stats.set(matched.id, entry);
+      }
+    }
+    return stats;
+  }, [canonicalActors, studio.scenes]);
+
+  // Live engraved score — applies AI-composed or transcribed staves for the active scene
+  const score = useMemo(() => {
+    const sceneLabel = studio.activeScene
+      ? ` — ${studio.activeScene.act}, ${studio.activeScene.sceneNumber}: ${studio.activeScene.title}`
+      : "";
+    const base = generateOrchestratedScore({
+      title: `${studio.title}${sceneLabel}`,
+      psychometrics: studio.psychometrics,
+      styleId: studio.styleId,
+      actors: canonicalActors,
+      keyRoot: studio.keyRoot,
+      timeSignature: studio.timeSignature,
+      tempoOverride: studio.tempoOverride,
+      articulationOverride: studio.articulationOverride,
+      barCount: studio.barCount,
+      singText: studio.singText,
+      vocalStyle: studio.vocalStyle,
+      lyricText: studio.scriptText,
+      stagingContext: studio.stagingContext,
+      sceneIndex: studio.activeSceneIndex,
+      totalScenes: Math.max(1, studio.scenes.length),
+      calculusAuthority: studio.calculusAuthority,
+    });
+    return studio.aiComposedStaves
+      ? applyAiComposedMeasures(base, studio.aiComposedStaves)
+      : base;
+  }, [
+    studio.title,
+    studio.activeScene,
+    studio.activeSceneIndex,
+    studio.scenes.length,
+    studio.psychometrics,
+    studio.styleId,
+    canonicalActors,
+    studio.keyRoot,
+    studio.timeSignature,
+    studio.tempoOverride,
+    studio.articulationOverride,
+    studio.barCount,
+    studio.singText,
+    studio.vocalStyle,
+    studio.scriptText,
+    studio.stagingContext,
+    studio.aiComposedStaves,
+    studio.calculusAuthority,
+  ]);
+
+  const compiledPromptPreview = useMemo(
+    () => compileLyriaOrchestrationPrompt(score, { model: lyriaModel }),
+    [score, lyriaModel]
+  );
+
+  // Initialize Web Audio Notation Audition engine
+  useEffect(() => {
+    const engine = new MPNPlaybackEngine();
+    engineRef.current = engine;
+    const unsub = engine.subscribe((pos) => setNotationPos(pos));
+    return () => {
+      unsub();
+      engine.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    engineRef.current?.loadScore(score);
+  }, [score]);
+
+  useEffect(() => {
+    const effectiveMuted = new Set<string>(mutedActors);
+    if (soloActorId) {
+      for (const a of canonicalActors) {
+        if (a.id !== soloActorId) effectiveMuted.add(a.id);
+      }
+    }
+    engineRef.current?.setMutedActors(effectiveMuted);
+  }, [mutedActors, soloActorId, canonicalActors]);
+
+  const toggleMuteActor = (actorId: string) => {
+    setMutedActors((prev) => {
+      const next = new Set(prev);
+      if (next.has(actorId)) next.delete(actorId);
+      else next.add(actorId);
+      return next;
+    });
+  };
+
+  const toggleSoloActor = (actorId: string) => {
+    setSoloActorId((prev) => (prev === actorId ? null : actorId));
+  };
+
+  const suiteMovements = useMemo(() => {
+    return studio.scenes.map((scene, idx) => {
+      const key = scene.id ?? `scene-${idx}`;
+      return {
+        idx,
+        scene,
+        key,
+        roman: toRomanNumeral(idx + 1),
+        track: studio.renderedSuite[key] ?? null,
+        voiceTrack: studio.renderedVoiceSuite[key] ?? null,
+      };
+    });
+  }, [studio.scenes, studio.renderedSuite, studio.renderedVoiceSuite]);
+
+  const renderedSuiteCount = useMemo(
+    () => suiteMovements.filter((m) => m.track !== null).length,
+    [suiteMovements]
+  );
+
+  const renderedVoiceSuiteCount = useMemo(
+    () => suiteMovements.filter((m) => m.voiceTrack !== null).length,
+    [suiteMovements]
+  );
+
+  const hasAnyCombinedPair = useMemo(
+    () =>
+      suiteMovements.some((m) => m.track !== null && m.voiceTrack !== null) ||
+      Boolean(studio.renderedAudio && studio.voiceAudition),
+    [suiteMovements, studio.renderedAudio, studio.voiceAudition]
+  );
+
+  const handleAutoAssignCast = () => {
+    const usedInst = new Set<string>();
+    const usedVoices = new Set<DramaticVoiceName>();
+    studio.setActors((prev) =>
+      prev.map((actor, idx) => {
+        // Choose best unused instrument matching DISC affinity first, else next unused
+        const preferred =
+          INSTRUMENTS.find(
+            (inst) =>
+              !usedInst.has(inst.id) &&
+              ((actor.disc.D >= 0.7 && inst.discAffinity === "D") ||
+                (actor.disc.I >= 0.65 && inst.discAffinity === "I") ||
+                (actor.disc.S >= 0.65 && inst.discAffinity === "S") ||
+                (actor.disc.C >= 0.65 && inst.discAffinity === "C"))
+          ) ??
+          INSTRUMENTS.find((inst) => !usedInst.has(inst.id)) ??
+          INSTRUMENTS[idx % INSTRUMENTS.length];
+        usedInst.add(preferred.id);
+
+        const voice = recommendVoiceForActor(
+          { ...actor, voiceName: undefined },
+          idx,
+          usedVoices
+        );
+        usedVoices.add(voice);
+        return {
+          ...actor,
+          instrumentId: preferred.id,
+          voiceName: voice,
+        };
+      })
+    );
+  };
+
+  const synthesizeVoiceForScene = async (params: {
+    sceneKey: string;
+    rawText: string;
+    stagingContext: typeof studio.stagingContext;
+    psychometrics: typeof studio.psychometrics;
+    targetDurationSec?: number;
+    onStage?: (stage: string) => void;
+  }) => {
+    const result = await runAsyncAudioJob<{
+      audioDataUrl?: string;
+      mode?: string;
+      lineCount?: number;
+      durationSec?: number;
+      voiceAssignments?: Array<{ speaker: string; voiceName: string }>;
+      orderedTurns?: Array<{
+        order: number;
+        speaker: string;
+        voiceName: string;
+        lineCount: number;
+        preview: string;
+      }>;
+      error?: string;
+    }>(
+      "/api/voice/perform",
+      {
+        rawText: params.rawText,
+        stagingContext: params.stagingContext,
+        actors: canonicalActors,
+        psychometrics: params.psychometrics,
+        targetDurationSec: params.targetDurationSec,
+      },
+      { onStage: params.onStage }
+    );
+    if (!result.ok || !result.data.audioDataUrl) {
+      throw new Error(
+        result.data.error || "Multi-character voice synthesis failed."
+      );
+    }
+    return {
+      audioDataUrl: result.data.audioDataUrl,
+      mode: result.data.mode || "ensemble",
+      voiceAssignments: result.data.voiceAssignments || [],
+      orderedTurns: result.data.orderedTurns,
+      sceneId: params.sceneKey,
+      lineCount: result.data.lineCount,
+      durationSec: result.data.durationSec,
+    };
+  };
+
+  /**
+   * Unified, crystal-clear Step 4 Production Renderer:
+   * Executes strictly in chronological scene order (0 -> N-1 for Entire Play, or active scene only)
+   * for any of the 3 chosen modes:
+   *  - music_and_voices
+   *  - music_only
+   *  - voices_only
+   */
+  const handleRunProductionRender = async () => {
+    setRenderError(null);
+    setRenderNotice(null);
+    setIsRendering(true);
+    cancelRenderRef.current = false;
+
+    const wantsMusic =
+      renderMode === "music_and_voices" || renderMode === "music_only";
+    const wantsVoices =
+      renderMode === "music_and_voices" || renderMode === "voices_only";
+
+    const sceneIndices = targetSceneIndices;
+
+    const total = sceneIndices.length;
+    let musicRendered = 0;
+    let voicesRendered = 0;
+
+    try {
+      for (let stepIdx = 0; stepIdx < sceneIndices.length; stepIdx++) {
+        if (cancelRenderRef.current) break;
+        const i = sceneIndices[stepIdx];
+        const sc = studio.scenes[i];
+        const sceneKey = sc?.id ?? `scene-${i}`;
+        const isCurrentActive = i === studio.activeSceneIndex;
+
+        const spec = buildSceneMovementSpec({
+          playTitle: studio.title,
+          playIntro: studio.playIntro,
+          playSetting: studio.playSetting,
+          scenes: studio.scenes,
+          sceneIndex: i,
+          fallbackStyleId: studio.styleId,
+          fallbackKeyRoot: studio.keyRoot,
+          fallbackTimeSignature: studio.timeSignature,
+          fallbackPsychometrics: studio.psychometrics,
+          actors: canonicalActors,
+          barCount: studio.barCount,
+          singText: studio.singText,
+          vocalStyle: studio.vocalStyle,
+          tempoOverride: studio.tempoOverride,
+          articulationOverride: studio.articulationOverride,
+          calculusAuthority: studio.calculusAuthority,
+          model: lyriaModel,
+        });
+
+        const sceneBaseScore = isCurrentActive
+          ? generateOrchestratedScore({
+              title: `${studio.title}${
+                studio.activeScene
+                  ? ` — ${studio.activeScene.act}, ${studio.activeScene.sceneNumber}: ${studio.activeScene.title}`
+                  : ""
+              }`,
+              psychometrics: studio.psychometrics,
+              styleId: studio.styleId,
+              actors: canonicalActors,
+              keyRoot: studio.keyRoot,
+              timeSignature: studio.timeSignature,
+              tempoOverride: studio.tempoOverride,
+              articulationOverride: studio.articulationOverride,
+              barCount: studio.barCount,
+              singText: studio.singText,
+              vocalStyle: studio.vocalStyle,
+              lyricText: studio.scriptText,
+              stagingContext: studio.stagingContext,
+              sceneIndex: studio.activeSceneIndex,
+              totalScenes: Math.max(1, studio.scenes.length),
+              calculusAuthority: studio.calculusAuthority,
+            })
+          : spec.score;
+
+        let musicTrackUrl: string | undefined =
+          studio.renderedSuite[sceneKey]?.audioDataUrl;
+
+        // 1. Render Music (Exact Score Audio OR Lyria 3 AI Orchestra + Score Transcription)
+        if (wantsMusic && !cancelRenderRef.current) {
+          if (isScoreExactEngine) {
+            setSuiteProgress({
+              current: stepIdx + 1,
+              total,
+              label: `Composing Real Multi-Stave Score · Mvt. ${toRomanNumeral(
+                i + 1
+              )} (${spec.movementLabel})`,
+            });
+
+            const sceneScriptExcerpt = isCurrentActive
+              ? studio.scriptText
+              : sc
+              ? formatSceneForDisplay(sc)
+              : "";
+
+            const composeRes = await postJsonWithRetry<{
+              staves?: AiComposedStavePayload[];
+              error?: string;
+            }>("/api/score/compose", {
+              title: sceneBaseScore.title,
+              styleName: sceneBaseScore.style.name,
+              genreCategory: sceneBaseScore.style.genreCategory,
+              harmonyFlavor: sceneBaseScore.style.harmonyFlavor,
+              rhythmicSignature: sceneBaseScore.style.rhythmProfile,
+              orchestrationPrompt: sceneBaseScore.style.lyriaIdiom,
+              swingRatio: sceneBaseScore.style.swingRatio,
+              keyRoot: sceneBaseScore.keyRoot,
+              mode: sceneBaseScore.mode,
+              tempo: sceneBaseScore.tempo,
+              timeSignature: sceneBaseScore.timeSignature,
+              beatsPerMeasure: sceneBaseScore.beatsPerMeasure,
+              barCount: sceneBaseScore.barCount,
+              dynamicMarking: sceneBaseScore.dynamicMarking,
+              psychometrics: sceneBaseScore.psychometrics,
+              calculusAuthority: sceneBaseScore.calculusAuthority,
+              dialecticTelemetry: sceneBaseScore.dialecticTelemetry,
+              progression: sceneBaseScore.progression,
+              singText: sceneBaseScore.singText,
+              lyricText: sceneScriptExcerpt.slice(0, 1400),
+              stagingContext: sceneBaseScore.stagingContext,
+              actors: sceneBaseScore.staves.map((st) => ({
+                actorId: st.actorId,
+                actorName: st.actorName,
+                role: st.role,
+                instrumentName: st.instrument.name,
+                clef: st.instrument.clef,
+                minMidi: st.instrument.minMidi,
+                maxMidi: st.instrument.maxMidi,
+                discourse: st.psychometricDossier?.discourse,
+                matheme: st.psychometricDossier?.discourseSpec.matheme,
+                disc: st.psychometricDossier?.disc,
+                ocean: st.psychometricDossier?.ocean,
+                darkTriad: st.psychometricDossier?.darkTriad,
+                dominantBias: st.psychometricDossier?.dominantBias?.name,
+                gruResetGate: st.psychometricDossier?.gruResetGate,
+                gruUpdateGate: st.psychometricDossier?.gruUpdateGate,
+                scansionMeasures: st.measures
+                  .filter((m) => m.calculus?.isScansion)
+                  .map((m) => m.measureIndex),
+                vocalMode: st.vocalProfile?.mode,
+                vocalFach: st.vocalProfile?.fach,
+                vocalTuningCents: st.vocalProfile?.tuningCents,
+                vocalBrightness: st.vocalProfile?.timbreBrightness,
+              })),
+            });
+
+            if (
+              !composeRes.ok ||
+              !Array.isArray(composeRes.data.staves) ||
+              composeRes.data.staves.length === 0
+            ) {
+              throw new Error(
+                `Score composition failed on Movement ${i + 1} (${spec.movementLabel}): ${
+                  composeRes.data.error ||
+                  "The symbolic composer did not return valid staves. Please retry."
+                }`
+              );
+            }
+
+            studio.setComposedStavesForScene(
+              sceneKey,
+              composeRes.data.staves
+            );
+            const finalScore = applyAiComposedMeasures(
+              sceneBaseScore,
+              composeRes.data.staves
+            );
+
+            setSuiteProgress({
+              current: stepIdx + 1,
+              total,
+              label: `Rendering Exact Written Score Audio · Mvt. ${toRomanNumeral(
+                i + 1
+              )}`,
+            });
+
+            const wavRender = await renderScoreToWavDataUrl(finalScore, {
+              mutedActors,
+              soloActorId,
+            });
+
+            const track = {
+              audioDataUrl: wavRender.audioDataUrl,
+              mimeType: wavRender.mimeType,
+              model: "score-exact-wav" as const,
+              lyrics: "",
+              compiledPrompt: `Exact Score Audio · ${finalScore.style.name} (${finalScore.keyRoot} ${finalScore.mode}, ${finalScore.tempo} BPM, ${finalScore.barCount} bars)`,
+              singText: finalScore.singText,
+              vocalStyle: finalScore.vocalStyle,
+              byteLength: wavRender.byteLength,
+              createdAtIso: new Date().toISOString(),
+              sceneId: sceneKey,
+            };
+            studio.setSuiteTrackForScene(sceneKey, track);
+            if (isCurrentActive) {
+              studio.setRenderedAudio(track);
+            }
+            musicTrackUrl = track.audioDataUrl;
+            musicRendered += 1;
+          } else {
+            setSuiteProgress({
+              current: stepIdx + 1,
+              total,
+              label: `Lyria 3 Orchestra · Mvt. ${toRomanNumeral(i + 1)} (${
+                spec.movementLabel
+              })`,
+            });
+
+            const musicPrompt = isCurrentActive
+              ? compileLyriaOrchestrationPrompt(score, { model: lyriaModel })
+              : spec.prompt;
+
+            const res = await runAsyncAudioJob<{
+              audioDataUrl?: string;
+              mimeType?: string;
+              lyrics?: string;
+              model?: LyriaModelId;
+              compiledPrompt?: string;
+              byteLength?: number;
+              notice?: string;
+              error?: string;
+            }>(
+              "/api/music/render",
+              {
+                prompt: musicPrompt,
+                model: lyriaModel,
+              },
+              {
+                onStage: (stageMsg) =>
+                  setSuiteProgress({
+                    current: stepIdx + 1,
+                    total,
+                    label: `Lyria 3 · Mvt. ${toRomanNumeral(
+                      i + 1
+                    )} — ${stageMsg}`,
+                  }),
+              }
+            );
+
+            if (!res.ok || !res.data.audioDataUrl) {
+              throw new Error(
+                `Music failed on Movement ${i + 1} (${spec.movementLabel}): ${
+                  res.data.error || "Lyria 3 rendering failed."
+                }`
+              );
+            }
+
+            const track = {
+              audioDataUrl: res.data.audioDataUrl,
+              mimeType: res.data.mimeType || "audio/mpeg",
+              model: res.data.model || lyriaModel,
+              lyrics: res.data.lyrics || "",
+              compiledPrompt: res.data.compiledPrompt || musicPrompt,
+              singText: spec.score.singText,
+              vocalStyle: spec.score.vocalStyle,
+              byteLength: res.data.byteLength || 0,
+              createdAtIso: new Date().toISOString(),
+              sceneId: sceneKey,
+            };
+            studio.setSuiteTrackForScene(sceneKey, track);
+            if (isCurrentActive) {
+              studio.setRenderedAudio(track);
+            }
+            musicTrackUrl = track.audioDataUrl;
+            musicRendered += 1;
+
+            // Transcribe Lyria 3 audio onto the Conductor Multi-Stave Score
+            setSuiteProgress({
+              current: stepIdx + 1,
+              total,
+              label: `Transcribing Lyria 3 Audio to Score · Mvt. ${toRomanNumeral(
+                i + 1
+              )}`,
+            });
+            const transcribeRes = await postJsonWithRetry<{
+              staves?: AiComposedStavePayload[];
+              error?: string;
+            }>("/api/score/transcribe", {
+              audioDataUrl: track.audioDataUrl,
+              title: sceneBaseScore.title,
+              styleName: sceneBaseScore.style.name,
+              keyRoot: sceneBaseScore.keyRoot,
+              mode: sceneBaseScore.mode,
+              tempo: sceneBaseScore.tempo,
+              timeSignature: sceneBaseScore.timeSignature,
+              beatsPerMeasure: sceneBaseScore.beatsPerMeasure,
+              barCount: sceneBaseScore.barCount,
+              actors: sceneBaseScore.staves.map((st) => ({
+                actorId: st.actorId,
+                actorName: st.actorName,
+                role: st.role,
+                instrumentName: st.instrument.name,
+                clef: st.instrument.clef,
+                minMidi: st.instrument.minMidi,
+                maxMidi: st.instrument.maxMidi,
+              })),
+            }).catch((err: unknown) => ({
+              ok: false,
+              status: 0,
+              data: {
+                staves: undefined as AiComposedStavePayload[] | undefined,
+                error:
+                  err instanceof Error
+                    ? err.message
+                    : "Audio transcription failed.",
+              },
+            }));
+            if (
+              transcribeRes.ok &&
+              Array.isArray(transcribeRes.data.staves) &&
+              transcribeRes.data.staves.length > 0
+            ) {
+              studio.setComposedStavesForScene(
+                sceneKey,
+                transcribeRes.data.staves
+              );
+            } else {
+              setRenderNotice(
+                `Movement ${i + 1}: Lyria 3 audio rendered, but approximate score transcription could not be completed (${
+                  transcribeRes.data.error || "retry transcription"
+                }).`
+              );
+            }
+          }
+        }
+
+        // 2. Render All Character Voices in Exact Play Order (if selected)
+        if (wantsVoices && !cancelRenderRef.current) {
+          const sceneText = isCurrentActive
+            ? studio.scriptText
+            : sc
+            ? formatSceneForDisplay(sc)
+            : "";
+          const sceneStaging = isCurrentActive
+            ? studio.stagingContext
+            : sc
+            ? {
+                playIntro: studio.playIntro,
+                playSetting: studio.playSetting,
+                sceneLabel: `${sc.act}, ${sc.sceneNumber} — ${sc.title}`,
+                sceneIntro: sc.intro,
+                sceneSetting: sc.setting,
+                stageDirections: sc.stageDirections,
+                dialogueLines: sc.dialogueLines,
+                interactions: sc.interactions,
+              }
+            : null;
+
+          const perf = extractPerformanceLibretto({
+            rawText: sceneText,
+            staging: sceneStaging,
+          });
+
+          if (perf.spokenLines.length > 0) {
+            setSuiteProgress({
+              current: stepIdx + 1,
+              total,
+              label: `All Voices · Mvt. ${toRomanNumeral(i + 1)} (${spec.movementLabel})`,
+            });
+
+            let targetDurationSec: number | undefined;
+            if (paceVoiceToFullTrack && wantsMusic && musicTrackUrl) {
+              const measuredSec = await probeAudioDurationSec(musicTrackUrl);
+              if (measuredSec > 12) {
+                targetDurationSec = Math.max(15, measuredSec - voiceOffsetSec);
+              }
+            }
+
+            const vTrack = await synthesizeVoiceForScene({
+              sceneKey,
+              rawText: sceneText,
+              stagingContext: sceneStaging,
+              psychometrics: sc?.psychometrics ?? studio.psychometrics,
+              targetDurationSec,
+              onStage: (stageMsg) =>
+                setSuiteProgress({
+                  current: stepIdx + 1,
+                  total,
+                  label: `All Voices · Mvt. ${toRomanNumeral(i + 1)} — ${stageMsg}`,
+                }),
+            });
+            studio.setVoiceTrackForScene(sceneKey, vTrack);
+            if (isCurrentActive) {
+              studio.setVoiceAudition(vTrack);
+            }
+            voicesRendered += 1;
+          }
+        }
+      }
+
+      // Jump cleanly to the first rendered scene in scope so the user can audition from the start
+      if (
+        sceneIndices.length > 1 &&
+        !cancelRenderRef.current &&
+        (musicRendered > 0 || voicesRendered > 0)
+      ) {
+        studio.selectScene(sceneIndices[0]);
+      }
+
+      const partsSummary: string[] = [];
+      if (musicRendered > 0) {
+        partsSummary.push(
+          `${musicRendered} ${
+            isScoreExactEngine ? "exact-score" : "Lyria 3"
+          } ${musicRendered === 1 ? "movement" : "movements"}`
+        );
+      }
+      if (voicesRendered > 0) {
+        partsSummary.push(
+          `${voicesRendered} chronological multi-voice ${
+            voicesRendered === 1 ? "scene" : "scenes"
+          }`
+        );
+      }
+
+      if (partsSummary.length > 0) {
+        setRenderNotice(
+          cancelRenderRef.current
+            ? `Rendering paused after completing ${partsSummary.join(" and ")}.`
+            : `Completed ${partsSummary.join(" and ")} in exact play order for "${studio.title}". The Conductor Multi-Stave Score and audio exports are updated below.`
+        );
+      }
+    } catch (err) {
+      setRenderError(
+        err instanceof Error ? err.message : "Production rendering failed."
+      );
+    } finally {
+      setIsRendering(false);
+      setSuiteProgress(null);
+    }
+  };
+
+  const handleDownloadMidi = () => {
+    const bytes = exportScoreToMidi(score);
+    const buffer = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength
+    ) as ArrayBuffer;
+    const blob = new Blob([buffer], { type: "audio/midi" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${score.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.mid`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadMusicMaster = async () => {
+    const suiteTracks = suiteMovements
+      .map((m) =>
+        m.track
+          ? { audioDataUrl: m.track.audioDataUrl, mimeType: m.track.mimeType }
+          : null
+      )
+      .filter((t): t is { audioDataUrl: string; mimeType: string } =>
+        Boolean(t)
+      );
+    const slug = studio.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+    if (suiteTracks.length >= 2) {
+      const { blob, ext } = await concatenateMusicTracksToMasterBlob(
+        suiteTracks
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${slug}-music-${suiteTracks.length}-scenes.${ext}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    if (!studio.renderedAudio?.audioDataUrl) return;
+    const ext = studio.renderedAudio.mimeType.includes("wav") ? "wav" : "mp3";
+    const a = document.createElement("a");
+    a.href = studio.renderedAudio.audioDataUrl;
+    a.download = `${score.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")}-music.${ext}`;
+    a.click();
+  };
+
+  const handleDownloadVoicesMaster = () => {
+    const voiceUrls = suiteMovements
+      .map((m) => m.voiceTrack?.audioDataUrl)
+      .filter((u): u is string => Boolean(u));
+    const slug = studio.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+    if (voiceUrls.length >= 2) {
+      const blob = concatenateSuiteWavTracksToWavBlob(voiceUrls);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${slug}-full-play-all-voices-${voiceUrls.length}-scenes.wav`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    if (!studio.voiceAudition?.audioDataUrl) return;
+    const a = document.createElement("a");
+    a.href = studio.voiceAudition.audioDataUrl;
+    a.download = `${score.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-voices.wav`;
+    a.click();
+  };
+
+  const handleDownloadCompleteMixWav = async () => {
+    setRenderError(null);
+    setIsMixingMaster(true);
+    try {
+      const orderedScenes =
+        suiteMovements.length > 1
+          ? suiteMovements
+              .filter((m) => m.track !== null || m.voiceTrack !== null)
+              .map((m) => ({
+                musicDataUrl: m.track?.audioDataUrl ?? null,
+                voiceDataUrl: m.voiceTrack?.audioDataUrl ?? null,
+              }))
+          : [
+              {
+                musicDataUrl: studio.renderedAudio?.audioDataUrl ?? null,
+                voiceDataUrl: studio.voiceAudition?.audioDataUrl ?? null,
+              },
+            ];
+
+      const blob = await mixMusicAndVoiceScenesToWavBlob({
+        scenes: orderedScenes,
+        voiceOffsetSec,
+        musicDuckGain: 0.4,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const slug = studio.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      a.download = `${slug}-complete-play-music-and-voices.wav`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setRenderError(
+        err instanceof Error
+          ? err.message
+          : "Unable to mix Music + Voices master WAV."
+      );
+    } finally {
+      setIsMixingMaster(false);
+    }
+  };
+
+  const primaryRenderLabel = useMemo(() => {
+    const scopeText =
+      effectiveScope === "entire_play" && studio.scenes.length > 1
+        ? `Entire Play (${studio.scenes.length} Scenes)`
+        : effectiveScope === "single_act" && studio.scenes.length > 1
+        ? `${effectiveActName} (${targetSceneIndices.length} ${
+            targetSceneIndices.length === 1 ? "Scene" : "Scenes"
+          })`
+        : `Active Scene (${studio.activeScene?.sceneNumber ?? "Current"})`;
+    if (renderMode === "music_and_voices") {
+      return `Generate ${scopeText}: Music + All Voices`;
+    }
+    if (renderMode === "music_only") {
+      return `Generate ${scopeText}: Music Only`;
+    }
+    return `Generate ${scopeText}: All Voices Only`;
+  }, [
+    effectiveScope,
+    effectiveActName,
+    targetSceneIndices.length,
+    renderMode,
+    studio.scenes.length,
+    studio.activeScene,
+  ]);
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5DFD3] pb-4">
+        <div>
+          <span className="font-mono-tabular text-[11px] uppercase tracking-wider text-[#7C2D36]">
+            4-Step Orchestration Workflow
+          </span>
+          <h1 className="font-display mt-1 text-3xl font-semibold text-[#1C1917]">
+            Conductor Orchestration Wizard
+          </h1>
+          <p className="mt-1 text-sm text-[#57534E]">
+            Active Play: <strong className="text-[#1C1917]">{studio.title}</strong>
+            {studio.activeScene
+              ? ` · ${studio.activeScene.act}, ${studio.activeScene.sceneNumber}: ${studio.activeScene.title}`
+              : ""}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Quick load play"
+            value={studio.activeScriptId ?? ""}
+            onChange={(e) => {
+              const p = SCENARIO_PRESETS.find((x) => x.id === e.target.value);
+              if (p) {
+                studio.loadPlayIntoStudio({
+                  id: p.id,
+                  title: p.title,
+                  author: p.author,
+                  theme: p.theme,
+                  playIntro: p.playIntro,
+                  playSetting: p.playSetting,
+                  scenes: p.scenes,
+                  initialSceneIndex: 0,
+                  styleId: p.styleId,
+                  keyRoot: p.keyRoot,
+                  timeSignature: p.timeSignature,
+                  singText: p.singText,
+                  vocalStyle: p.vocalStyle,
+                  psychometrics: p.psychometrics,
+                  actors: p.actors,
+                });
+              }
+            }}
+            className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-1.5 text-xs text-[#1C1917]"
+          >
+            {SCENARIO_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+          <Link
+            href="/"
+            className="whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#57534E] hover:text-[#1C1917]"
+          >
+            Return to Studio
+          </Link>
+        </div>
+      </div>
+
+      {/* Step Indicator */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {STEPS.map((s) => {
+          const active = step === s.num;
+          const completed = step > s.num;
+          return (
+            <button
+              key={s.num}
+              type="button"
+              onClick={() => setStep(s.num)}
+              className={`rounded border p-3 text-left transition-colors ${
+                active
+                  ? "border-[#7C2D36] bg-[#FFFFFF]"
+                  : "border-[#E5DFD3] bg-[#F4EFE6]/60 hover:bg-[#FFFFFF]"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-mono-tabular text-[11px] font-semibold uppercase text-[#7C2D36]">
+                  Step {s.num}
+                </span>
+                {completed && <Check className="h-3.5 w-3.5 text-[#7C2D36]" />}
+              </div>
+              <div className="font-display mt-1 text-lg font-semibold text-[#1C1917]">
+                {s.title}
+              </div>
+              <div className="text-xs text-[#78716C]">{s.subtitle}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Step Body */}
+      <div className="rounded border border-[#E5DFD3] bg-[#FFFFFF] p-6">
+        {step === 1 && (
+          <div className="space-y-4">
+            <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+              Select Musical Genre &amp; Orchestration Idiom
+            </h2>
+            <p className="text-sm text-[#57534E]">
+              Choose from 17 distinct musical genres spanning classical, opera,
+              jazz noir, chamber folk, modular ambient, and art rock. Selecting
+              an idiom immediately updates the Conductor Multi-Stave Score and
+              governs every movement rendered by Lyria 3.
+            </p>
+
+            <div className="flex flex-wrap gap-1.5 border-b border-[#E5DFD3] pb-3">
+              {GENRE_FILTERS.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setGenreFilter(cat)}
+                  className={`whitespace-nowrap rounded border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    genreFilter === cat
+                      ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
+                      : "border-[#E5DFD3] bg-[#FBF9F5] text-[#57534E] hover:text-[#1C1917]"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            {/* Active Genre Signature Summary & Optional Idiomatic Ensemble Loader */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DFD3] pb-3 text-xs">
+              <div className="space-y-0.5">
+                <div className="font-semibold text-[#1C1917]">
+                  Active Genre: {score.style.name} ({score.style.defaultTimeSignature} ·{" "}
+                  {score.style.baseTempo} BPM · {score.style.preferredArticulation}
+                  {score.style.swingRatio > 0 ? " · Swung" : ""})
+                </div>
+                <div className="text-[#57534E]">
+                  {score.style.harmonyFlavor} · Recommended ensemble:{" "}
+                  {score.style.recommendedInstruments
+                    .map(
+                      (id) =>
+                        INSTRUMENTS.find((x) => x.id === id)?.name ?? id
+                    )
+                    .join(", ")}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => studio.applyStyleEnsemble(score.style.id)}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[#7C2D36] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#7C2D36] hover:bg-[#7C2D36] hover:text-[#FBF9F5]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Apply {score.style.name} Ensemble to Cast</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {ORCHESTRATION_STYLES.filter(
+                (st) =>
+                  genreFilter === "All" || st.genreCategory === genreFilter
+              ).map((st) => {
+                const selected = studio.styleId === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => studio.setStyleId(st.id)}
+                    className={`rounded border p-4 text-left transition-colors ${
+                      selected
+                        ? "border-[#7C2D36] bg-[#7C2D36]/5"
+                        : "border-[#E5DFD3] bg-[#FBF9F5] hover:border-[#D4CBB9]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-tabular text-[10px] uppercase tracking-wider text-[#8A692C]">
+                        {st.genreCategory}
+                      </span>
+                      <span className="font-mono-tabular text-[10px] text-[#78716C]">
+                        {st.defaultTimeSignature} · {st.baseTempo} BPM
+                        {st.swingRatio > 0 ? " · Swing" : ""}
+                      </span>
+                    </div>
+                    <div className="mt-1 font-display text-lg font-semibold text-[#1C1917]">
+                      {st.name}
+                    </div>
+                    <div className="mt-0.5 text-xs font-medium text-[#7C2D36]">
+                      {st.subtitle}
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-[#57534E]">
+                      {st.description}
+                    </p>
+                    <div className="mt-2.5 border-t border-[#E5DFD3]/70 pt-2 text-[11px] text-[#78716C]">
+                      <span className="font-medium text-[#1C1917]">Idiom:</span>{" "}
+                      {st.harmonyFlavor}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+                  Allocate Each Character&apos;s Instrument &amp; Individual Voice
+                </h2>
+                <p className="mt-1 text-sm text-[#57534E]">
+                  Every character receives a dedicated orchestral stave in the
+                  Conductor Score, an explicit ensemble role in Lyria 3, and one
+                  consistent spoken voice carried across every scene of the play.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleAutoAssignCast}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                <span>Auto-Assign Distinct Instruments &amp; Voices</span>
+              </button>
+            </div>
+
+            {/* Live Allocation Ledger */}
+            <div className="border-y border-[#E5DFD3] py-2.5 text-xs text-[#57534E]">
+              <span className="font-semibold text-[#1C1917]">
+                Active Cast Allocation ({canonicalActors.length} parts):{" "}
+              </span>
+              {canonicalActors
+                .map((actor) => {
+                  const inst =
+                    INSTRUMENTS.find((x) => x.id === actor.instrumentId)?.name ??
+                    actor.instrumentId;
+                  return `${actor.name} → ${inst} / ${actor.voiceName}`;
+                })
+                .join(" · ")}
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {canonicalActors.map((actor, idx) => {
+                const stat = characterSpeakStats.get(actor.id) ?? {
+                  scenes: 0,
+                  lines: 0,
+                };
+                const instObj = INSTRUMENTS.find(
+                  (x) => x.id === actor.instrumentId
+                );
+                return (
+                  <div
+                    key={actor.id}
+                    className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-display text-lg font-semibold text-[#1C1917]">
+                          {actor.name}
+                        </div>
+                        <div className="text-xs text-[#78716C]">
+                          {actor.role}
+                          {stat.lines > 0
+                            ? ` · Speaks in ${stat.scenes} ${
+                                stat.scenes === 1 ? "scene" : "scenes"
+                              } (${stat.lines} ${
+                                stat.lines === 1 ? "line" : "lines"
+                              })`
+                            : " · Orchestral ensemble voice"}
+                        </div>
+                      </div>
+                      <span className="font-mono-tabular shrink-0 text-[11px] text-[#57534E]">
+                        Stave {idx + 1} · {instObj?.clef === "bass" ? "Bass" : "Treble"}
+                      </span>
+                    </div>
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                          Assigned Orchestral Instrument
+                        </label>
+                        <select
+                          aria-label={`Instrument for ${actor.name}`}
+                          value={actor.instrumentId}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            studio.setActors((prev) =>
+                              prev.map((a, i) =>
+                                i === idx ? { ...a, instrumentId: val } : a
+                              )
+                            );
+                          }}
+                          className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917]"
+                        >
+                          {INSTRUMENTS.map((inst) => (
+                            <option key={inst.id} value={inst.id}>
+                              {inst.name} ({inst.family} · DISC {inst.discAffinity})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+                          Individual Cast Voice (All Scenes)
+                        </label>
+                        <select
+                          aria-label={`Spoken voice for ${actor.name}`}
+                          value={actor.voiceName}
+                          onChange={(e) => {
+                            const val = e.target.value as DramaticVoiceName;
+                            studio.setActors((prev) =>
+                              prev.map((a, i) =>
+                                i === idx ? { ...a, voiceName: val } : a
+                              )
+                            );
+                          }}
+                          className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917]"
+                        >
+                          {DRAMATIC_VOICE_CAST.map((v) => (
+                            <option key={v.id} value={v.id}>
+                              {v.label} — {v.timbre}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Per-Character Vocal Soloist Mode & Fach Register */}
+                    {(() => {
+                      const resolvedVp = resolveActorVocalProfile(
+                        actor,
+                        idx,
+                        studio.singText,
+                        studio.vocalStyle
+                      );
+                      return (
+                        <div className="mt-2.5 grid grid-cols-1 gap-3 border-t border-[#E5DFD3] pt-2.5 sm:grid-cols-2">
+                          <div>
+                            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#8A692C]">
+                              Vocal Performance Mode
+                            </label>
+                            <select
+                              aria-label={`Vocal performance mode for ${actor.name}`}
+                              value={resolvedVp.mode}
+                              onChange={(e) => {
+                                const nextMode = e.target
+                                  .value as VocalPerformanceMode;
+                                studio.setActors((prev) =>
+                                  prev.map((a, i) => {
+                                    if (i !== idx) return a;
+                                    const fach =
+                                      a.vocalProfile?.fach ??
+                                      recommendVocalFachForActor(a, i);
+                                    const defaults =
+                                      buildDefaultVocalProfileForMode(
+                                        nextMode,
+                                        fach
+                                      );
+                                    return {
+                                      ...a,
+                                      vocalProfile: defaults,
+                                    };
+                                  })
+                                );
+                              }}
+                              className="w-full rounded border border-[#D4CBB9] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917]"
+                            >
+                              {VOCAL_PERFORMANCE_MODES.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                  {m.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                              Vocal Fach / Register
+                            </label>
+                            <select
+                              aria-label={`Vocal fach for ${actor.name}`}
+                              disabled={resolvedVp.mode === "spoken"}
+                              value={resolvedVp.fach}
+                              onChange={(e) => {
+                                const nextFach = e.target.value as VocalFach;
+                                studio.setActors((prev) =>
+                                  prev.map((a, i) => {
+                                    if (i !== idx) return a;
+                                    const base = resolveActorVocalProfile(
+                                      a,
+                                      idx,
+                                      studio.singText,
+                                      studio.vocalStyle
+                                    );
+                                    return {
+                                      ...a,
+                                      vocalProfile: { ...base, fach: nextFach },
+                                    };
+                                  })
+                                );
+                              }}
+                              className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917] disabled:bg-[#F4EFE6] disabled:text-[#A8A29E]"
+                            >
+                              {VOCAL_FACH_LIST.map((f) => (
+                                <option key={f.id} value={f.id}>
+                                  {f.label} ({f.rangeLabel})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    <div className="mt-2.5">
+                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
+                        Optional Character Vocal Direction (applies to every line spoken by {actor.name})
+                      </label>
+                      <input
+                        type="text"
+                        value={actor.voicePersona ?? ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          studio.setActors((prev) =>
+                            prev.map((a, i) =>
+                              i === idx ? { ...a, voicePersona: val } : a
+                            )
+                          );
+                        }}
+                        placeholder={`e.g., "measured aristocratic baritone, restrained grief" or "urgent whispered warning"`}
+                        className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs text-[#1C1917] focus:border-[#7C2D36] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="space-y-6">
+            <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+              Musical Parameters &amp; Sung Libretto Setting
+            </h2>
+
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                    Tonal Center
+                  </label>
+                  <select
+                    value={studio.keyRoot}
+                    onChange={(e) => studio.setKeyRoot(e.target.value)}
+                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-sm text-[#1C1917]"
+                  >
+                    {KEY_ROOTS.map((k) => (
+                      <option key={k} value={k}>
+                        {k}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                    Time Signature
+                  </label>
+                  <select
+                    value={studio.timeSignature}
+                    onChange={(e) => studio.setTimeSignature(e.target.value)}
+                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-sm text-[#1C1917]"
+                  >
+                    {TIME_SIGNATURES.map((ts) => (
+                      <option key={ts} value={ts}>
+                        {ts}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                    Articulation
+                  </label>
+                  <select
+                    value={studio.articulationOverride ?? score.articulation}
+                    onChange={(e) =>
+                      studio.setArticulationOverride(
+                        e.target.value as Articulation
+                      )
+                    }
+                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-sm text-[#1C1917]"
+                  >
+                    <option value="legato">Legato (Sustained)</option>
+                    <option value="tenuto">Tenuto (Weighted)</option>
+                    <option value="staccato">Staccato (Detached)</option>
+                    <option value="marcato">Marcato (Accented)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                    Score Length (Measures)
+                  </label>
+                  <select
+                    value={studio.barCount}
+                    onChange={(e) => studio.setBarCount(Number(e.target.value))}
+                    className="w-full rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-sm text-[#1C1917]"
+                  >
+                    <option value={4}>4 Bars (Motif)</option>
+                    <option value={8}>8 Bars (Period)</option>
+                    <option value={12}>12 Bars (Extended)</option>
+                    <option value={16}>16 Bars (Section)</option>
+                    <option value={24}>24 Bars (A–B–A&apos;)</option>
+                    <option value={32}>32 Bars (Full Scene)</option>
+                    <option value={48}>48 Bars (Symphonic)</option>
+                    <option value={64}>64 Bars (Full Movement)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-4 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-4">
+                <div className="font-display text-lg font-semibold text-[#1C1917]">
+                  Vocal Libretto Toggle (For Lyria 3 Singing)
+                </div>
+                <p className="text-xs leading-relaxed text-[#57534E]">
+                  Choose whether Lyria 3 sings the dialogue or stays purely
+                  instrumental (recommended when layering spoken multi-character
+                  voice-overs on Step 4).
+                </p>
+                <div className="grid grid-cols-2 gap-1.5 rounded border border-[#E5DFD3] bg-[#FFFFFF] p-1">
+                  <button
+                    type="button"
+                    onClick={() => studio.setSingText(false)}
+                    className={`rounded py-2 text-xs font-semibold ${
+                      !studio.singText
+                        ? "bg-[#1C1917] text-[#FBF9F5]"
+                        : "text-[#57534E]"
+                    }`}
+                  >
+                    Instrumental Score
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => studio.setSingText(true)}
+                    className={`rounded py-2 text-xs font-semibold ${
+                      studio.singText
+                        ? "bg-[#7C2D36] text-[#FBF9F5]"
+                        : "text-[#57534E]"
+                    }`}
+                  >
+                    Sung Libretto
+                  </button>
+                </div>
+
+                {studio.singText && (
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                      Vocal Ensemble Style
+                    </label>
+                    <select
+                      value={studio.vocalStyle}
+                      onChange={(e) =>
+                        studio.setVocalStyle(e.target.value as VocalStyle)
+                      }
+                      className="w-full rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917]"
+                    >
+                      {VOCAL_STYLES.map((vs) => (
+                        <option key={vs.id} value={vs.id}>
+                          {vs.name} — {vs.registerHint}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="space-y-6">
+            {/* Step 4 Header & Inline Scene Selector */}
+            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5DFD3] pb-4">
+              <div>
+                <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+                  Production Render &amp; Master Score Exports
+                </h2>
+                <p className="mt-1 text-xs text-[#57534E]">
+                  {score.style.name} · {score.keyRoot} {score.mode} ·{" "}
+                  {score.tempo} BPM · {score.timeSignature} · {score.barCount}{" "}
+                  bars · {score.staves.length} character staves
+                </p>
+              </div>
+
+              {studio.scenes.length > 1 && (
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="wizard-scene-select"
+                    className="text-xs font-medium text-[#57534E]"
+                  >
+                    Viewing Scene:
+                  </label>
+                  <select
+                    id="wizard-scene-select"
+                    value={studio.activeSceneIndex}
+                    onChange={(e) => studio.selectScene(Number(e.target.value))}
+                    className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                  >
+                    {suiteMovements.map((mvt) => (
+                      <option key={mvt.key} value={mvt.idx}>
+                        {mvt.roman}. {mvt.scene.act}, {mvt.scene.sceneNumber} —{" "}
+                        {mvt.scene.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {/* Crystal-Clear 3-Step Production Render Control Deck */}
+            <div className="space-y-4 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-5">
+              {/* Row 1: Scope + Audio Engine */}
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5DFD3] pb-4">
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                    1. Select Scope (Scene, Act, or Play)
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded border border-[#E5DFD3] bg-[#FFFFFF] p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setRenderScope("active_scene")}
+                        className={`whitespace-nowrap rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          effectiveScope === "active_scene"
+                            ? "bg-[#1C1917] text-[#FBF9F5]"
+                            : "text-[#57534E] hover:text-[#1C1917]"
+                        }`}
+                      >
+                        Active Scene
+                      </button>
+                      {studio.scenes.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setRenderScope("single_act")}
+                          className={`whitespace-nowrap rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            effectiveScope === "single_act"
+                              ? "bg-[#1C1917] text-[#FBF9F5]"
+                              : "text-[#57534E] hover:text-[#1C1917]"
+                          }`}
+                        >
+                          Single Act
+                        </button>
+                      )}
+                      {studio.scenes.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setRenderScope("entire_play")}
+                          className={`whitespace-nowrap rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            effectiveScope === "entire_play"
+                              ? "bg-[#1C1917] text-[#FBF9F5]"
+                              : "text-[#57534E] hover:text-[#1C1917]"
+                          }`}
+                        >
+                          Entire Play ({studio.scenes.length} Scenes)
+                        </button>
+                      )}
+                    </div>
+
+                    {effectiveScope === "single_act" && actGroups.length > 0 && (
+                      <select
+                        aria-label="Select Act to render"
+                        value={effectiveActName}
+                        onChange={(e) => setSelectedActOverride(e.target.value)}
+                        className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs text-[#1C1917]"
+                      >
+                        {actGroups.map((g) => (
+                          <option key={g.actName} value={g.actName}>
+                            {g.actName} ({g.sceneIndices.length}{" "}
+                            {g.sceneIndices.length === 1 ? "Scene" : "Scenes"})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                      Music Engine
+                    </label>
+                    <select
+                      aria-label="Music engine"
+                      value={musicEngineChoice}
+                      onChange={(e) =>
+                        setMusicEngineChoice(
+                          e.target.value as MusicEngineChoice
+                        )
+                      }
+                      disabled={renderMode === "voices_only"}
+                      className="rounded border border-[#E5DFD3] bg-[#FFFFFF] px-2.5 py-1.5 text-xs text-[#1C1917] disabled:opacity-45"
+                    >
+                      <option value="score_exact">
+                        Exact Score Audio (Default · Plays Written Notes)
+                      </option>
+                      <option value="lyria-3-pro-preview">
+                        Lyria 3 Pro (AI Orchestra · Transcribed to Score)
+                      </option>
+                      <option value="lyria-3-clip-preview">
+                        Lyria 3 Clip (AI Orchestra 30s · Transcribed to Score)
+                      </option>
+                    </select>
+                  </div>
+
+                  {renderMode === "music_and_voices" && (
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 pb-1.5 text-xs text-[#57534E]">
+                      <input
+                        type="checkbox"
+                        checked={paceVoiceToFullTrack}
+                        onChange={(e) =>
+                          setPaceVoiceToFullTrack(e.target.checked)
+                        }
+                        className="accent-[#7C2D36]"
+                      />
+                      <span>Pace Voices Across Full Music</span>
+                    </label>
+                  )}
+                </div>
+              </div>
+
+              {/* Row 2: 3 Unmistakable Output Mode Cards */}
+              <div className="space-y-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                  2. Choose What to Render
+                </div>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => setRenderMode("music_and_voices")}
+                    className={`rounded border p-3.5 text-left transition-colors ${
+                      renderMode === "music_and_voices"
+                        ? "border-[#7C2D36] bg-[#FFFFFF]"
+                        : "border-[#E5DFD3] bg-[#FFFFFF]/60 hover:bg-[#FFFFFF]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-base font-semibold text-[#1C1917]">
+                        Music + All Voices
+                      </span>
+                      {renderMode === "music_and_voices" && (
+                        <Check className="h-4 w-4 shrink-0 text-[#7C2D36]" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[#57534E]">
+                      Renders the orchestral score with your character
+                      instruments AND every character&apos;s spoken part in
+                      exact play order, synced together.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRenderMode("music_only")}
+                    className={`rounded border p-3.5 text-left transition-colors ${
+                      renderMode === "music_only"
+                        ? "border-[#7C2D36] bg-[#FFFFFF]"
+                        : "border-[#E5DFD3] bg-[#FFFFFF]/60 hover:bg-[#FFFFFF]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-base font-semibold text-[#1C1917]">
+                        Music Only
+                      </span>
+                      {renderMode === "music_only" && (
+                        <Check className="h-4 w-4 shrink-0 text-[#7C2D36]" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[#57534E]">
+                      Composes and renders only the multi-stave orchestral score
+                      using your Step 2 character instrument assignments (no
+                      spoken voices).
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRenderMode("voices_only")}
+                    className={`rounded border p-3.5 text-left transition-colors ${
+                      renderMode === "voices_only"
+                        ? "border-[#7C2D36] bg-[#FFFFFF]"
+                        : "border-[#E5DFD3] bg-[#FFFFFF]/60 hover:bg-[#FFFFFF]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-base font-semibold text-[#1C1917]">
+                        All Voices Only (All Parts)
+                      </span>
+                      {renderMode === "voices_only" && (
+                        <Check className="h-4 w-4 shrink-0 text-[#7C2D36]" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[#57534E]">
+                      Renders every speaking character in exact chronological
+                      play order with their Step 2 individual voices (no music
+                      render).
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              {/* Row 3: Cast Allocation Verification & Single Primary Action */}
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                <div className="min-w-0 flex-1 space-y-1 text-xs text-[#57534E]">
+                  <div>
+                    <span className="font-semibold text-[#1C1917]">
+                      Allocated Instruments &amp; Voices:{" "}
+                    </span>
+                    {canonicalActors
+                      .map((a) => {
+                        const inst =
+                          INSTRUMENTS.find((x) => x.id === a.instrumentId)
+                            ?.name ?? a.instrumentId;
+                        return `${a.name} (${inst} · ${a.voiceName})`;
+                      })
+                      .join(" · ")}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowPromptInspector((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#7C2D36] hover:underline"
+                  >
+                    <span>
+                      {showPromptInspector
+                        ? "Hide Lyria 3 Orchestration Prompt"
+                        : "Verify Allocated Instruments in Lyria 3 Prompt"}
+                    </span>
+                    {showPromptInspector ? (
+                      <ChevronUp className="h-3 w-3" />
+                    ) : (
+                      <ChevronDown className="h-3 w-3" />
+                    )}
+                  </button>
+                </div>
+
+                {!isRendering ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleRunProductionRender()}
+                    className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded bg-[#7C2D36] px-5 py-2.5 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#63222A]"
+                  >
+                    {renderMode === "voices_only" ? (
+                      <Mic2 className="h-4 w-4" />
+                    ) : (
+                      <Sparkles className="h-4 w-4" />
+                    )}
+                    <span>{primaryRenderLabel}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cancelRenderRef.current = true;
+                    }}
+                    className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded border border-[#7C2D36] bg-[#7C2D36]/10 px-4 py-2.5 text-xs font-semibold text-[#7C2D36]"
+                  >
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Stop Rendering</span>
+                  </button>
+                )}
+              </div>
+
+              {showPromptInspector && (
+                <pre className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded border border-[#E5DFD3] bg-[#FFFFFF] p-3 font-mono text-[11px] leading-relaxed text-[#44403C]">
+                  {compiledPromptPreview}
+                </pre>
+              )}
+            </div>
+
+            {isRendering && suiteProgress && (
+              <div className="rounded border border-[#E5DFD3] bg-[#FBF9F5] px-4 py-3">
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#1C1917]">
+                    Rendering in Play Order · {suiteProgress.label}
+                  </span>
+                  <span className="font-mono-tabular text-[#7C2D36]">
+                    Scene {suiteProgress.current} of {suiteProgress.total}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded bg-[#E5DFD3]">
+                  <div
+                    className="h-full bg-[#7C2D36] transition-all duration-300"
+                    style={{
+                      width: `${Math.round(
+                        ((suiteProgress.current - 0.4) / suiteProgress.total) *
+                          100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {renderNotice && (
+              <div className="rounded border border-[#8A692C]/40 bg-[#8A692C]/5 px-3.5 py-2.5 text-xs text-[#6B501E]">
+                {renderNotice}
+              </div>
+            )}
+
+            {renderError && (
+              <div className="flex items-start gap-2 rounded border border-[#7C2D36]/40 bg-[#7C2D36]/5 px-3.5 py-2.5 text-xs text-[#7C2D36]">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{renderError}</span>
+              </div>
+            )}
+
+            {/* Rendered Orchestral Music Player */}
+            {studio.renderedAudio && (
+              <div className="space-y-2 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#1C1917]">
+                    Orchestral Music ·{" "}
+                    {studio.activeScene
+                      ? `${studio.activeScene.act}, ${studio.activeScene.sceneNumber}: ${studio.activeScene.title}`
+                      : studio.title}
+                  </span>
+                  <span className="font-mono-tabular text-[11px] text-[#78716C]">
+                    {studio.renderedAudio.model === "score-exact-wav"
+                      ? "Exact Score Audio (1:1 Match)"
+                      : `${studio.renderedAudio.model} (Approximate Transcribed Score)`}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <audio
+                    ref={audioRef}
+                    src={studio.renderedAudio.audioDataUrl}
+                    onLoadStart={() => {
+                      setAudioPlaying(false);
+                      setAudioCurrentTime(0);
+                      setAudioDuration(0);
+                    }}
+                    onPlay={() => {
+                      engineRef.current?.pause();
+                      setAudioPlaying(true);
+                      if (
+                        syncVoiceWithMusic &&
+                        voiceAudioRef.current &&
+                        audioRef.current
+                      ) {
+                        const desired =
+                          audioRef.current.currentTime - voiceOffsetSec;
+                        if (desired >= 0) {
+                          voiceAudioRef.current.currentTime = desired;
+                          void voiceAudioRef.current.play().catch(() => {});
+                        }
+                      }
+                    }}
+                    onPause={() => {
+                      setAudioPlaying(false);
+                      if (syncVoiceWithMusic && voiceAudioRef.current) {
+                        voiceAudioRef.current.pause();
+                      }
+                    }}
+                    onTimeUpdate={(e) => {
+                      const t = e.currentTarget.currentTime;
+                      setAudioCurrentTime(t);
+                      const vEl = voiceAudioRef.current;
+                      if (
+                        !syncVoiceWithMusic ||
+                        !vEl ||
+                        !studio.voiceAudition
+                      )
+                        return;
+                      const desired = t - voiceOffsetSec;
+                      if (desired < 0) {
+                        if (!vEl.paused) vEl.pause();
+                        return;
+                      }
+                      if (
+                        Number.isFinite(vEl.duration) &&
+                        vEl.duration > 0 &&
+                        desired >= vEl.duration - 0.05
+                      ) {
+                        if (!vEl.paused) vEl.pause();
+                        e.currentTarget.volume = 0.85;
+                        return;
+                      }
+                      if (Math.abs(vEl.currentTime - desired) > 0.4) {
+                        vEl.currentTime = desired;
+                      }
+                      if (!e.currentTarget.paused && vEl.paused) {
+                        void vEl.play().catch(() => {});
+                      }
+                      e.currentTarget.volume = voiceIsSpeaking ? 0.4 : 0.85;
+                    }}
+                    onLoadedMetadata={(e) => {
+                      setAudioDuration(e.currentTarget.duration || 0);
+                      if (pendingAutoPlayRef.current) {
+                        pendingAutoPlayRef.current = false;
+                        void e.currentTarget.play().catch(() => {});
+                      }
+                    }}
+                    onEnded={() => {
+                      setAudioPlaying(false);
+                      setAudioCurrentTime(0);
+                      if (voiceAudioRef.current) voiceAudioRef.current.pause();
+                      const nextMvt = suiteMovements.find(
+                        (m) => m.idx > studio.activeSceneIndex && m.track !== null
+                      );
+                      if (nextMvt) {
+                        pendingAutoPlayRef.current = true;
+                        studio.selectScene(nextMvt.idx);
+                      }
+                    }}
+                    controls
+                    className="h-9 flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!audioRef.current) return;
+                      if (audioRef.current.paused) void audioRef.current.play();
+                      else audioRef.current.pause();
+                    }}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#1C1917]"
+                  >
+                    {audioPlaying ? (
+                      <Pause className="h-3.5 w-3.5" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5" />
+                    )}
+                    <span>{audioPlaying ? "Pause" : "Audition Music"}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Multi-Character Voice-Over Player & Chronological Turn Verification */}
+            {studio.voiceAudition && (
+              <div className="space-y-2.5 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#7C2D36]">
+                    Individual Cast Voices ({studio.voiceAudition.mode}) ·{" "}
+                    {studio.voiceAudition.voiceAssignments
+                      .map((v) => `${v.speaker}: ${v.voiceName}`)
+                      .join(" · ")}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex items-center gap-1 text-[11px] text-[#57534E]">
+                      <span>Voice Cue +{voiceOffsetSec.toFixed(1)}s</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={8}
+                        step={0.5}
+                        value={voiceOffsetSec}
+                        onChange={(e) =>
+                          setVoiceOffsetSec(Number(e.target.value))
+                        }
+                        className="archival-slider w-16"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setSyncVoiceWithMusic((v) => !v)}
+                      className={`whitespace-nowrap rounded border px-2 py-0.5 font-mono-tabular text-[10px] font-semibold ${
+                        syncVoiceWithMusic
+                          ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
+                          : "border-[#E5DFD3] bg-[#FFFFFF] text-[#57534E]"
+                      }`}
+                    >
+                      {syncVoiceWithMusic ? "Sync-Locked" : "Independent"}
+                    </button>
+                  </div>
+                </div>
+                <audio
+                  ref={voiceAudioRef}
+                  src={studio.voiceAudition.audioDataUrl}
+                  onPlay={() => setVoiceIsSpeaking(true)}
+                  onPause={() => setVoiceIsSpeaking(false)}
+                  onEnded={() => {
+                    setVoiceIsSpeaking(false);
+                    // In Voices-Only mode, auto-advance to next voiced scene in exact play order!
+                    if (!studio.renderedAudio) {
+                      const nextVoiceMvt = suiteMovements.find(
+                        (m) =>
+                          m.idx > studio.activeSceneIndex &&
+                          m.voiceTrack !== null
+                      );
+                      if (nextVoiceMvt) {
+                        studio.selectScene(nextVoiceMvt.idx);
+                      }
+                    }
+                  }}
+                  onTimeUpdate={(e) =>
+                    setVoiceCurrentTime(e.currentTarget.currentTime)
+                  }
+                  onLoadedMetadata={(e) => {
+                    setVoiceDuration(e.currentTarget.duration || 0);
+                    if (
+                      syncVoiceWithMusic &&
+                      audioRef.current &&
+                      !audioRef.current.paused
+                    ) {
+                      const desired =
+                        audioRef.current.currentTime - voiceOffsetSec;
+                      if (
+                        desired >= 0 &&
+                        desired < (e.currentTarget.duration || Infinity)
+                      ) {
+                        e.currentTarget.currentTime = desired;
+                        void e.currentTarget.play().catch(() => {});
+                      }
+                    }
+                  }}
+                  className="hidden"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const vEl = voiceAudioRef.current;
+                      if (!vEl) return;
+                      if (vEl.paused) void vEl.play().catch(() => {});
+                      else vEl.pause();
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#E5DFD3] bg-[#FFFFFF] text-[#1C1917]"
+                    aria-label={
+                      voiceIsSpeaking ? "Pause voice-over" : "Play voice-over"
+                    }
+                  >
+                    {voiceIsSpeaking ? (
+                      <Pause className="h-3.5 w-3.5" />
+                    ) : (
+                      <Play className="ml-0.5 h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <input
+                    type="range"
+                    aria-label="Wizard voice-over timeline"
+                    min={0}
+                    max={Math.max(
+                      0.1,
+                      voiceDuration || studio.voiceAudition.durationSec || 1
+                    )}
+                    step={0.1}
+                    value={Math.min(
+                      voiceCurrentTime,
+                      voiceDuration || studio.voiceAudition.durationSec || 1
+                    )}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      setVoiceCurrentTime(next);
+                      if (voiceAudioRef.current)
+                        voiceAudioRef.current.currentTime = next;
+                    }}
+                    className="archival-slider flex-1"
+                  />
+                  <span className="font-mono-tabular text-[11px] text-[#57534E]">
+                    {formatClock(voiceCurrentTime)} /{" "}
+                    {formatClock(
+                      voiceDuration || studio.voiceAudition.durationSec || 0
+                    )}
+                  </span>
+                  {studio.renderedAudio && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSyncVoiceWithMusic(true);
+                        if (audioRef.current) {
+                          audioRef.current.currentTime = 0;
+                          void audioRef.current.play().catch(() => {});
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-[#1C1917] px-3 py-1.5 text-[11px] font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+                    >
+                      <Play className="h-3 w-3" />
+                      <span>Play Synced (Music + Voices)</span>
+                    </button>
+                  )}
+                </div>
+
+                {studio.voiceAudition.orderedTurns &&
+                  studio.voiceAudition.orderedTurns.length > 0 && (
+                    <div className="border-t border-[#E5DFD3] pt-2 text-[11px] text-[#57534E]">
+                      <span className="font-semibold text-[#1C1917]">
+                        Rendered Script Order:{" "}
+                      </span>
+                      {studio.voiceAudition.orderedTurns
+                        .map(
+                          (t) => `${t.order}. ${t.speaker} (${t.voiceName})`
+                        )
+                        .join(" → ")}
+                    </div>
+                  )}
+              </div>
+            )}
+
+            {/* Chronological Play Movements Strip */}
+            {studio.scenes.length > 1 && (
+              <div className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3.5">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#1C1917]">
+                    <ListMusic className="h-3.5 w-3.5 text-[#7C2D36]" />
+                    Play Sequence in Order · {renderedSuiteCount}/
+                    {studio.scenes.length} Music · {renderedVoiceSuiteCount}/
+                    {studio.scenes.length} Voices
+                  </span>
+                  <span className="text-[11px] text-[#78716C]">
+                    Select any movement to inspect its live score and audition
+                    tracks
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {suiteMovements.map((mvt) => {
+                    const isActive = mvt.idx === studio.activeSceneIndex;
+                    const isRendered = mvt.track !== null;
+                    const hasVoice = mvt.voiceTrack !== null;
+                    const statusLabel =
+                      isRendered && hasVoice
+                        ? "Music + Voices"
+                        : isRendered
+                        ? "Music Only"
+                        : hasVoice
+                        ? "Voices Only"
+                        : "Pending";
+                    return (
+                      <button
+                        key={mvt.key}
+                        type="button"
+                        onClick={() => {
+                          pendingAutoPlayRef.current = isRendered;
+                          studio.selectScene(mvt.idx);
+                        }}
+                        className={`flex items-center justify-between gap-2 rounded border px-3 py-2 text-left text-xs transition-colors ${
+                          isActive
+                            ? "border-[#7C2D36] bg-[#FFFFFF] text-[#1C1917]"
+                            : "border-[#E5DFD3] bg-[#FFFFFF]/70 text-[#57534E] hover:bg-[#FFFFFF]"
+                        }`}
+                      >
+                        <span className="truncate font-medium">
+                          <span className="font-mono-tabular mr-1.5 text-[10px] font-semibold text-[#7C2D36]">
+                            {mvt.roman}.
+                          </span>
+                          {mvt.scene.act}, {mvt.scene.sceneNumber} —{" "}
+                          {mvt.scene.title}
+                        </span>
+                        <span
+                          className={`shrink-0 font-mono-tabular text-[10px] font-medium ${
+                            isRendered || hasVoice
+                              ? "text-[#1F6F50]"
+                              : "text-[#78716C]"
+                          }`}
+                        >
+                          {statusLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Live Updating & Auditionable Multi-Stave Conductor Score */}
+            <CollapsibleCard
+              title="Conductor Multi-Stave Score (Live Updated)"
+              summary={`${score.keyRoot} ${score.mode} · ${score.barCount} bars · ${
+                studio.renderedAudio &&
+                studio.renderedAudio.model !== "score-exact-wav"
+                  ? "Approximate Lyria 3 Transcription"
+                  : "Exact 1:1 Score Audio"
+              } · ${score.staves
+                .map((s) => `${s.actorName}: ${s.instrument.name}`)
+                .join(", ")}`}
+              icon={<Music className="h-4 w-4" />}
+              defaultOpen={true}
+              headerActions={
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (audioRef.current && !audioRef.current.paused) {
+                        audioRef.current.pause();
+                      }
+                      if (notationPos.isPlaying) engineRef.current?.pause();
+                      else engineRef.current?.play();
+                    }}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                  >
+                    {notationPos.isPlaying ? (
+                      <Pause className="h-3.5 w-3.5" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {notationPos.isPlaying ? "Pause Score" : "Play Score"}
+                    </span>
+                  </button>
+                  {(notationPos.isPlaying || audioPlaying) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        engineRef.current?.stop();
+                        if (audioRef.current) {
+                          audioRef.current.pause();
+                          audioRef.current.currentTime = 0;
+                        }
+                        setAudioPlaying(false);
+                        setAudioCurrentTime(0);
+                      }}
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-2 py-1.5 text-xs text-[#57534E] hover:text-[#1C1917]"
+                    >
+                      <Square className="h-3 w-3" />
+                      <span>Stop</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setScorePopoutOpen(true)}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    <span>Popout Score</span>
+                  </button>
+                </div>
+              }
+            >
+              {(() => {
+                const usingRenderedAudio =
+                  audioPlaying && audioDuration > 0 && !notationPos.isPlaying;
+                const audioRatio = usingRenderedAudio
+                  ? Math.min(0.999, audioCurrentTime / audioDuration)
+                  : 0;
+                const totalBeats = score.barCount * score.beatsPerMeasure;
+                const syncedMeasure = usingRenderedAudio
+                  ? Math.min(
+                      score.barCount - 1,
+                      Math.floor(audioRatio * score.barCount)
+                    )
+                  : notationPos.currentMeasure;
+                const syncedBeat = usingRenderedAudio
+                  ? (audioRatio * totalBeats) % score.beatsPerMeasure
+                  : notationPos.currentBeat % score.beatsPerMeasure;
+                return (
+                  <ScoreCanvas
+                    score={score}
+                    currentMeasure={syncedMeasure}
+                    currentBeat={syncedBeat}
+                    isPlaying={notationPos.isPlaying || audioPlaying}
+                    mutedActorIds={mutedActors}
+                    soloActorId={soloActorId}
+                    onToggleMute={toggleMuteActor}
+                    onToggleSolo={toggleSoloActor}
+                    onSeekMeasure={(mIdx) => {
+                      if (audioPlaying && audioRef.current && audioDuration > 0) {
+                        const targetSec =
+                          (mIdx / Math.max(1, score.barCount)) * audioDuration;
+                        audioRef.current.currentTime = targetSec;
+                        setAudioCurrentTime(targetSec);
+                      } else {
+                        engineRef.current?.seekToMeasure(mIdx);
+                      }
+                    }}
+                    onAuditionNote={(midi, family, instrumentId, audioMod) =>
+                      engineRef.current?.auditionNote(
+                        midi,
+                        family,
+                        instrumentId,
+                        audioMod
+                      )
+                    }
+                    engravingTier={studio.engravingTier}
+                    zoom={1.1}
+                  />
+                );
+              })()}
+            </CollapsibleCard>
+
+            {/* Clear Master Exports Row */}
+            <div className="space-y-2 border-t border-[#E5DFD3] pt-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                Master Audio &amp; Engraving Exports
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {hasAnyCombinedPair && (
+                  <button
+                    type="button"
+                    disabled={isMixingMaster}
+                    onClick={() => void handleDownloadCompleteMixWav()}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3.5 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36] disabled:opacity-60"
+                  >
+                    {isMixingMaster ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Layers className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {isMixingMaster
+                        ? "Mixing Master WAV…"
+                        : "Download Combined Music + All Voices (.wav)"}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={
+                    renderedSuiteCount === 0 && !studio.renderedAudio
+                  }
+                  onClick={() => void handleDownloadMusicMaster()}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] disabled:opacity-40"
+                >
+                  <FileAudio className="h-3.5 w-3.5" />
+                  <span>
+                    {renderedSuiteCount >= 2
+                      ? `Download Music Master (${renderedSuiteCount} Scenes)`
+                      : "Download Music"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    renderedVoiceSuiteCount === 0 && !studio.voiceAudition
+                  }
+                  onClick={handleDownloadVoicesMaster}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] disabled:opacity-40"
+                >
+                  <Mic2 className="h-3.5 w-3.5" />
+                  <span>
+                    {renderedVoiceSuiteCount >= 2
+                      ? `Download All Voices (${renderedVoiceSuiteCount} Scenes .wav)`
+                      : "Download Voices (.wav)"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadMidi}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export MIDI (.mid)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportScoreToPdf(score, "performer", studio.engravingTier)
+                  }
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917]"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  <span>Performer PDF (8.5×11)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportScoreToPdf(score, "conductor", studio.engravingTier)
+                  }
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-3 py-2 text-xs font-semibold text-[#FBF9F5]"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  <span>Conductor Podium PDF (11×17)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Step Footer Navigation */}
+        <div className="mt-6 flex items-center justify-between border-t border-[#E5DFD3] pt-4">
+          <button
+            type="button"
+            disabled={step === 1}
+            onClick={() => setStep((s) => Math.max(1, s - 1))}
+            className="inline-flex items-center gap-1.5 rounded border border-[#E5DFD3] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] disabled:opacity-40"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Previous</span>
+          </button>
+
+          {step < 4 ? (
+            <button
+              type="button"
+              onClick={() => setStep((s) => Math.min(4, s + 1))}
+              className="inline-flex items-center gap-1.5 rounded bg-[#1C1917] px-4 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+            >
+              <span>Continue to {STEPS[step].title}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded bg-[#1C1917] px-4 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36]"
+            >
+              <span>Open Full Conductor Studio</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
+        </div>
+      </div>
+
+      <ScorePopoutModal
+        open={scorePopoutOpen}
+        onClose={() => setScorePopoutOpen(false)}
+        score={score}
+        currentMeasure={notationPos.currentMeasure}
+        currentBeat={notationPos.currentBeat % score.beatsPerMeasure}
+        isPlaying={notationPos.isPlaying}
+        mutedActorIds={mutedActors}
+        soloActorId={soloActorId}
+        onToggleMute={toggleMuteActor}
+        onToggleSolo={toggleSoloActor}
+        onTogglePlay={() => {
+          if (notationPos.isPlaying) engineRef.current?.pause();
+          else engineRef.current?.play();
+        }}
+        onStop={() => engineRef.current?.stop()}
+        onSeekMeasure={(mIdx) => engineRef.current?.seekToMeasure(mIdx)}
+        onAuditionNote={(midi, family, instrumentId, audioMod) =>
+          engineRef.current?.auditionNote(midi, family, instrumentId, audioMod)
+        }
+        engravingTier={studio.engravingTier}
+        onChangeEngravingTier={(tier) => studio.setEngravingTier(tier)}
+        barCount={studio.barCount}
+        onChangeBarCount={(bars) => studio.setBarCount(bars)}
+      />
+    </div>
+  );
+}

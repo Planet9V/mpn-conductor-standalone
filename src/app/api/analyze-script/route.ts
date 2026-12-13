@@ -1,448 +1,662 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
+import { Type } from "@google/genai";
+import {
+  FLAGSHIP_GEMINI_MODELS,
+  formatGeminiError,
+  getGeminiClient,
+} from "@/lib/server/gemini-client";
+import {
+  INSTRUMENTS,
+  KEY_ROOTS,
+  ORCHESTRATION_STYLES,
+  TIME_SIGNATURES,
+  VOCAL_STYLES,
+  reconcileActorsWithScenes,
+  type CognitiveBiasProfile,
+  type DarkTriadProfile,
+  type LacanianDiscourse,
+  type OCEANProfile,
+  type PsychometricState,
+  type VocalStyle,
+} from "@/lib/psychometric-calculus";
+import {
+  parseRawPlayText,
+  sanitizeSpokenLine,
+  type DialecticalInteraction,
+  type DialogueTurn,
+  type PlayScene,
+} from "@/lib/play-script-parser";
+import {
+  deriveDefaultBiases,
+  deriveDefaultDarkTriad,
+  deriveDefaultOceanFromDisc,
+} from "@/lib/p57-dialectic";
 
-/**
- * AI Script Analysis API
- * 
- * Uses OpenRouter/Gemini-3-Flash to analyze uploaded play scripts and extract:
- * - Format (Shakespeare, modern play, screenplay)
- * - Structure (acts, scenes)
- * - Characters
- * - Dialogue vs stage directions
- */
+export const maxDuration = 120;
 
-interface AnalysisRequest {
-    playId: string;
-    rawText: string;
-}
+const VALID_DISCOURSES: LacanianDiscourse[] = [
+  "Master",
+  "University",
+  "Hysteric",
+  "Analyst",
+];
 
-interface DetectedStructure {
-    format: 'shakespeare' | 'modern_play' | 'screenplay' | 'unknown';
-    confidence: number;
-    acts: Act[];
-    characters: Character[];
-    metadata: {
-        title?: string;
-        author?: string;
-        year?: string;
-        frontMatter?: string;
-        estimatedLineCount: number;
-    };
-}
+const VALID_PACES = ["largo", "adagio", "andante", "allegro", "presto"] as const;
+const VALID_RELATIONS = [
+  "explicit_address",
+  "implicit_reference",
+  "tension_bond",
+] as const;
 
-interface Act {
-    actNumber: number;
-    title?: string;
-    scenes: Scene[];
-}
+const clamp01 = (v: unknown, fallback = 0.5): number => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Number(Math.max(0, Math.min(1, n)).toFixed(2));
+};
 
-interface Scene {
-    sceneNumber: number;
-    location?: string;
-    lines: ScriptLine[];
-}
-
-interface ScriptLine {
-    lineNumber: number;
-    type: 'dialogue' | 'stage_direction' | 'character_name' | 'scene_header';
-    character?: string;
-    text: string;
-    confidence: number;
-}
-
-interface Character {
-    name: string;
-    aliases: string[];
-    estimatedLines: number;
+function normalizePsychometrics(
+  raw: Record<string, unknown> | undefined
+): PsychometricState {
+  const rsi = (raw?.rsi as Record<string, unknown>) ?? {};
+  const disc = (raw?.disc as Record<string, unknown>) ?? {};
+  return {
+    trauma: clamp01(raw?.trauma, 0.55),
+    entropy: clamp01(raw?.entropy, 0.48),
+    stability: clamp01(raw?.stability, 0.45),
+    rsi: {
+      real: clamp01(rsi.real, 0.55),
+      symbolic: clamp01(rsi.symbolic, 0.55),
+      imaginary: clamp01(rsi.imaginary, 0.45),
+    },
+    disc: {
+      D: clamp01(disc.D, 0.5),
+      I: clamp01(disc.I, 0.5),
+      S: clamp01(disc.S, 0.5),
+      C: clamp01(disc.C, 0.5),
+    },
+  };
 }
 
 export async function POST(req: NextRequest) {
-    try {
-        const { playId, rawText }: AnalysisRequest = await req.json();
-
-        if (!rawText) {
-            return NextResponse.json(
-                { error: 'No text provided' },
-                { status: 400 }
-            );
-        }
-
-        // Call OpenRouter for AI analysis
-        const openRouterKey = process.env.OPENROUTER_API_KEY;
-
-        if (!openRouterKey) {
-            console.warn('OPENROUTER_API_KEY not set, using fallback parser');
-            return NextResponse.json(fallbackParse(rawText));
-        }
-
-
-        const prompt = buildAnalysisPrompt(rawText);
-
-        const systemPrompt = `You are a MASTER CLASS theatrical script parser.
-Your GOAL is to convert a raw script text into a structured JSON representation, strictly adhering to the **Standard Script Format (SSF)**.
-
-### 1. STANDARDIZED SCRIPT FORMAT (SSF) - MANDATORY OUTPUT
-You must analyze the script while keeping this EXACT output format in mind:
-- Title: # [Title] (H1 header)
-- Author: **Author:** [Name]
-- Year: **Year:** [Year]
-- Acts: ## ACT [Number] - [Optional Title]
-- Scenes: ### Scene [Number] - [Optional Location]
-- Dialogue: **[CHARACTER NAME]:** [Dialogue text]
-- Directions: *[Stage direction text]* (Single asterisk, square brackets inside)
-
-### 2. METADATA EXTRACTION (ABSOLUTE ISOLATION)
-- **Title**: Extract the play title.
-- **Author**: Extract the author name.
-- **Year**: Extract the publication or writing year.
-- **CRITICAL RULE**: Once Title, Author, or Year are extracted into the metadata object, they MUST be COMPLETELY REMOVED from the "frontMatter" and the "lines" array. The frontMatter should NOT contain "Title: X", "Author: Y", or "Year: Z". 
-
-### 3. STRUCTURAL RULES
-- **DEDUPLICATION**: DO NOT include "ACT I" or "SCENE 1" as text in the "lines" array. Use the structural fields instead.
-- **FRONT MATTER**: Contains context, mood, or character lists that are NOT metadata and NOT dialogue.
-- **CHARACTER LIST**: MUST capture every unique speaking name found in the text.
-
-### 4. OUTPUT FORMAT
-You MUST return ONLY valid JSON matching the requested structure. NO conversational filler. NO markdown code blocks in the response itself.
-`;
-
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${openRouterKey}`,
-                'Content-Type': 'application/json',
-                'HTTP-Referer': process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3002',
-            },
-            body: JSON.stringify({
-                model: 'google/gemini-3-flash-preview',
-                messages: [
-                    {
-                        role: 'system',
-                        content: systemPrompt
-                    },
-                    {
-                        role: 'user',
-                        content: prompt
-                    }
-                ],
-                temperature: 0.1, // Lower temperature for more consistent extraction
-                max_tokens: 16000
-            })
-        });
-
-        if (!response.ok) {
-            throw new Error(`OpenRouter API error: ${response.statusText}`);
-        }
-
-        const data = await response.json();
-        const aiResult = data.choices[0].message.content;
-
-        // Parse AI response
-        const structure = parseAIResponse(aiResult, rawText);
-
-        return NextResponse.json(structure);
-
-    } catch (error) {
-        console.error('Script analysis error:', error);
-
-        // Fallback to regex-based parsing if AI fails
-        const { rawText } = await req.json();
-        return NextResponse.json(fallbackParse(rawText));
-    }
-}
-
-function buildAnalysisPrompt(rawText: string): string {
-    // Take first 15000 characters to stay within token limits
-    const preview = rawText.slice(0, 15000);
-
-    return `ANALYZE THIS SCRIPT:
-
-PHASE 1: EXTRACT METADATA
-- Identify Title, Author, and Year.
-- Identify frontmatter (intro text).
-
-PHASE 2: MAP STRUCTURE
-- Identify Acts and Scenes.
-- Identify every character who speaks.
-
-PHASE 3: BUILD JSON
-Return this EXACT structure:
-{
-  "format": "modern_play",
-  "confidence": 0.98,
-  "acts": [
-    {
-      "actNumber": 1,
-      "title": "Optional Title",
-      "scenes": [
-        {
-          "sceneNumber": 1,
-          "location": "Optional Location",
-          "lines": [
-            {"lineNumber": 1, "type": "stage_direction", "text": "...", "confidence": 1.0},
-            {"lineNumber": 2, "type": "dialogue", "character": "NAME", "text": "...", "confidence": 1.0}
-          ]
-        }
-      ]
-    }
-  ],
-  "characters": [{"name": "NAME", "aliases": [], "estimatedLines": 10}],
-  "metadata": {
-    "title": "PLAY TITLE",
-    "author": "AUTHOR NAME",
-    "year": "YEAR",
-    "frontMatter": "CONTEXT/DESCRIPTION (SCRUB TITLE/AUTHOR FROM HERE)",
-    "estimatedLineCount": 100
-  }
-}
-
----
-ALIGNMENT GUIDE (SSF MARKDOWN):
-# Play Title
-**Author:** Author Name
-**Year:** 2024
----
-## ACT 1 - Act Title
-### Scene 1 - Location
-**CHARACTER:** Dialogue text...
-*[Stage direction]*
----
-
-CRITICAL: 
-- Metadata (Title, Author, Year) MUST BE ISOLATED in the metadata object.
-- DO NOT repeat Title/Author inside the frontMatter or lines.
-- Results must be in English.
-
----SCRIPT TEXT---
-${preview}
----END SCRIPT---`;
-}
-
-
-function parseAIResponse(aiResult: string, rawText: string): DetectedStructure {
-    try {
-        // Remove markdown code blocks if present
-        const cleaned = aiResult.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-        const parsed = JSON.parse(cleaned) as DetectedStructure;
-
-        // AGGRESSIVE METADATA SCRUBBING from frontMatter
-        if (parsed.metadata) {
-            let fm = parsed.metadata.frontMatter || '';
-            const title = (parsed.metadata.title || '').toLowerCase().trim();
-            const author = (parsed.metadata.author || '').toLowerCase().trim();
-            const year = (parsed.metadata.year || '').toLowerCase().trim();
-
-            // Multi-pattern scrubbing
-            fm = fm.split('\n')
-                .filter(line => {
-                    const l = line.trim().toLowerCase();
-                    const lRaw = line.trim();
-
-                    // Remove explicit metadata labels
-                    if (l.match(/^(title|author|by|written by|year|date|published|year published|copyright)[:\s]/i)) return false;
-
-                    // Remove ACT and SCENE headers from frontMatter
-                    if (l.match(/^act\s+[ivx\d]+/i)) return false;
-                    if (l.match(/^scene\s+[ivx\d]+/i)) return false;
-
-                    // Remove lines that exactly match extracted metadata
-                    if (title && (l === title || l.includes(title))) return false;
-                    if (author && (l === author || l.includes(author))) return false;
-                    if (year && l.includes(year)) return false;
-
-                    // Remove standalone year patterns (4-digit years)
-                    if (lRaw.match(/^\s*\d{4}\s*$/)) return false;
-
-                    return true;
-                })
-                .join('\n').trim();
-
-            parsed.metadata.frontMatter = fm;
-        }
-
-        // Also scrub metadata from the first scene's lines if it leaked there
-        if (parsed.acts && parsed.acts.length > 0 && parsed.acts[0].scenes && parsed.acts[0].scenes.length > 0) {
-            const firstScene = parsed.acts[0].scenes[0];
-            const title = (parsed.metadata?.title || '').toLowerCase().trim();
-            const author = (parsed.metadata?.author || '').toLowerCase().trim();
-
-            firstScene.lines = firstScene.lines.filter(line => {
-                const l = line.text.toLowerCase().trim();
-                if (l.match(/^(title|author|by|written by|year|date|published)[:\s]/i)) return false;
-                if (title && l === title) return false;
-                if (author && l === author) return false;
-                return true;
-            });
-        }
-
-        // Validate structure
-        if (!parsed.format || !parsed.acts || !parsed.characters) {
-            throw new Error('Invalid AI response structure');
-        }
-
-        return parsed;
-    } catch (error) {
-        console.error('Failed to parse AI response, using fallback:', error);
-        return fallbackParse(rawText);
-    }
-}
-
-function fallbackParse(text: string): DetectedStructure {
-    const lines = text.split('\n');
-    const scriptLines: ScriptLine[] = [];
-    const characters = new Map<string, number>();
-    const detectedActs: Act[] = [];
-    let currentAct: Act | null = null;
-    let currentScene: Scene | null = null;
-
-    // First, scan for metadata to skip in body
-    let metadataTitle = '';
-    let metadataAuthor = '';
-    let metadataYear = '';
-    const metadataLines = new Set<number>();
-
-    lines.slice(0, 20).forEach((l, idx) => {
-        const t = l.trim();
-        if (t.toLowerCase().startsWith('title:')) {
-            metadataTitle = t.replace(/title:/i, '').trim();
-            metadataLines.add(idx);
-        } else if (t.toLowerCase().startsWith('author:')) {
-            metadataAuthor = t.replace(/author:/i, '').trim();
-            metadataLines.add(idx);
-        } else if (t.toLowerCase().match(/^(by|written by)/i)) {
-            metadataAuthor = t.replace(/^(by|written by):?/i, '').trim();
-            metadataLines.add(idx);
-        } else if (t.toLowerCase().match(/^(year|date|published)/i)) {
-            metadataYear = t.replace(/^(year|date|published):?/i, '').trim();
-            metadataLines.add(idx);
-        }
-    });
-
-    lines.forEach((line, idx) => {
-        const trimmed = line.trim();
-        if (!trimmed) return;
-        if (metadataLines.has(idx)) return; // SKIP METADATA IN BODY
-
-        // Detect structural headers (SKIP IN DIALOGUE)
-        if (trimmed.match(/^ACT\s+[IVX\d]+/i) || trimmed.match(/^(##|###)\s+ACT/i)) {
-            if (currentAct) {
-                if (currentScene) currentAct.scenes.push(currentScene);
-                detectedActs.push(currentAct);
-            }
-            currentAct = {
-                actNumber: detectedActs.length + 1,
-                scenes: []
-            };
-            currentScene = null;
-            return;
-        }
-
-        if (trimmed.match(/^SCENE\s+[IVX\d]+/i) || trimmed.match(/^(###|####)\s+SCENE/i)) {
-            if (!currentAct) {
-                currentAct = {
-                    actNumber: 1,
-                    scenes: []
-                };
-            }
-            if (currentAct && currentScene) {
-                currentAct.scenes.push(currentScene);
-            }
-            currentScene = {
-                sceneNumber: currentAct.scenes.length + 1,
-                location: trimmed.replace(/^SCENE\s+[IVX\d]+[:.-]?\s*/i, '').trim(),
-                lines: []
-            };
-            return;
-        }
-
-        // Initialize first act/scene if none exists
-        if (!currentAct) {
-            currentAct = { actNumber: 1, scenes: [] };
-        }
-        if (!currentScene) {
-            currentScene = { sceneNumber: 1, lines: [] };
-        }
-
-        // SHAW FORMAT: "CHARACTER NAME. Dialogue" or "CHARACTER NAME [direction]. Dialogue"
-        const shawMatch = trimmed.match(/^([A-Z][A-Z\s\-']+)(?:\s*\[[^\]]+\])?\.\s*(.*)$/);
-        if (shawMatch) {
-            const charName = shawMatch[1].trim();
-            characters.set(charName, (characters.get(charName) || 0) + 1);
-            const line: ScriptLine = {
-                lineNumber: idx,
-                type: 'dialogue',
-                character: charName,
-                text: shawMatch[2].trim(),
-                confidence: 0.8
-            };
-            currentScene.lines.push(line);
-            return;
-        }
-
-        // Stage direction (brackets or parentheses)
-        if (trimmed.startsWith('[') || trimmed.startsWith('(')) {
-            currentScene.lines.push({
-                lineNumber: idx,
-                type: 'stage_direction',
-                text: trimmed.replace(/[\[\]\(\)]/g, '').trim(),
-                confidence: 0.8
-            });
-            return;
-        }
-
-        // Assume dialogue for remaining
-        const splitLine = trimmed.match(/^([A-Z\s]+):\s*(.*)$/);
-        if (splitLine) {
-            const charName = splitLine[1].trim();
-            characters.set(charName, (characters.get(charName) || 0) + 1);
-            currentScene.lines.push({
-                lineNumber: idx,
-                type: 'dialogue',
-                character: charName,
-                text: splitLine[2].trim(),
-                confidence: 0.8
-            });
-        } else {
-            // General dialogue fallback
-            currentScene.lines.push({
-                lineNumber: idx,
-                type: 'dialogue',
-                text: trimmed,
-                confidence: 0.5
-            });
-        }
-    });
-
-    // Close
-    if (currentScene && currentAct) currentAct.scenes.push(currentScene);
-    if (currentAct) detectedActs.push(currentAct);
-
-    // Calculate total lines from processed scenes
-    let totalProcessedLines = 0;
-    detectedActs.forEach(act => {
-        act.scenes.forEach(scene => {
-            totalProcessedLines += scene.lines.length;
-        });
-    });
-
-    return {
-        format: 'modern_play',
-        confidence: 0.5,
-        acts: detectedActs.length > 0 ? detectedActs : [{
-            actNumber: 1,
-            scenes: [{
-                sceneNumber: 1,
-                lines: scriptLines // This will be empty now, as lines are pushed directly to currentScene.lines
-            }]
-        }],
-        characters: Array.from(characters.entries()).map(([name, count]) => ({
-            name, aliases: [], estimatedLines: count
-        })),
-        metadata: {
-            title: metadataTitle || (lines[0].length < 50 ? lines[0].trim() : 'Unknown Title'),
-            author: metadataAuthor || 'Unknown Author',
-            year: metadataYear,
-            frontMatter: '', // Logic simplified to prevent leakage
-            estimatedLineCount: totalProcessedLines
-        }
+  try {
+    const body = (await req.json()) as {
+      rawText?: string;
+      fileName?: string;
     };
+
+    const rawText = typeof body.rawText === "string" ? body.rawText.trim() : "";
+    if (!rawText || rawText.length < 15) {
+      return NextResponse.json(
+        {
+          error:
+            "Please provide a dramatic script, play text, or scene excerpt (at least 15 characters).",
+        },
+        { status: 400 }
+      );
+    }
+
+    const structural = parseRawPlayText(rawText);
+
+    const validStyleIds = ORCHESTRATION_STYLES.map((s) => s.id);
+    const validInstrumentIds = INSTRUMENTS.map((i) => i.id);
+    const validKeyRoots = [...KEY_ROOTS];
+    const validTimeSigs = [...TIME_SIGNATURES];
+    const validVocalStyles = VOCAL_STYLES.map((v) => v.id);
+
+    const ai = getGeminiClient();
+    const scriptExcerptForModel = rawText.slice(0, 48000);
+
+    const prompt = [
+      `You are a senior dramaturge and McKenney-Lacan P57 psychometric musicologist analyzing an entire dramatic play for professional theatrical & musical realization.`,
+      body.fileName ? `Uploaded source file: ${body.fileName}` : "",
+      `CRITICAL THEATRICAL PARSING & PSYCHOMETRIC RULES:`,
+      `1. Extract the overarching play introduction (playIntro) and physical setting (playSetting). These inform orchestral mood ONLY and are NEVER spoken or sung aloud.`,
+      `2. Segment the entire script into ALL distinct scenes in order (up to 25 scenes). For EACH scene extract:`,
+      `   - act, sceneNumber, title, intro (silent), setting (silent), stageDirections (array of silent blocking/lighting/entrance/exit cues — NEVER voiced)`,
+      `   - dialogueLines: array of { speaker, targetSpeaker, cueDirection, tone, pace, activeBiases, text } where:`,
+      `       * speaker = assigned role/character name ONLY (never inside text)`,
+      `       * targetSpeaker = who the line is addressed to or directed against (optional)`,
+      `       * cueDirection = any parenthetical delivery cue (never inside text)`,
+      `       * tone = concise dramatic emotional/rhetorical tone (e.g. "suspicious interrogation", "pleading lament", "commanding edict")`,
+      `       * pace = one of ["largo", "adagio", "andante", "allegro", "presto"]`,
+      `       * activeBiases = up to 3 Kahneman-Tversky cognitive biases active in that utterance (e.g. "Authority Bias", "Confirmation Bias", "Anchoring", "Scarcity Bias", "Sunk Cost", "Optimism Bias", "Affect Heuristic")`,
+      `       * text = ONLY the pure words actually spoken or sung aloud in a professional performance. ZERO character names, ZERO colons, ZERO [brackets], ZERO (parentheses), ZERO stage directions!`,
+      `   - interactions: array of 1 to 6 directed dialectical interactions in that scene ({ source, target, relationType, dissonance, tone, pace, biasesExploited, summary }) where relationType is one of ["explicit_address", "implicit_reference", "tension_bond"] and dissonance is 0..1.`,
+      `   - psychometrics: scene-specific McKenney-Lacan vector (trauma, entropy, stability, rsi, disc in 0..1).`,
+      `3. Extract the cast roster (actors, 1 to 12 characters) with:`,
+      `   - role description and best-fit instrumentId from: ${validInstrumentIds.join(", ")}`,
+      `   - disc (D, I, S, C in 0..1)`,
+      `   - ocean (Big Five O, C, E, A, N in 0..1)`,
+      `   - darkTriad (machiavellianism, narcissism, psychopathy in 0..1 per RSCH-33)`,
+      `   - biases (authority, scarcity, confirmation, anchoring, optimism, sunkCost, affectHeuristic in 0..1 per RSCH-34)`,
+      `   - discourse: Lacanian Discourse structure from ["Master", "University", "Hysteric", "Analyst"] per RSCH-37.`,
+      `4. Recommend overall styleId from [${validStyleIds.join(", ")}] (choose the musical genre that truly fits the play's aesthetic — classical, opera, jazz noir, folk ballad, electronic ambient, art rock, etc.), keyRoot from [${validKeyRoots.join(", ")}], timeSignature from [${validTimeSigs.join(", ")}], singText (boolean), and vocalStyle from [${validVocalStyles.join(", ")}].`,
+      `DRAMATIC SCRIPT TEXT:\n"""\n${scriptExcerptForModel}\n"""`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    const psychometricSchema = {
+      type: Type.OBJECT,
+      properties: {
+        trauma: { type: Type.NUMBER },
+        entropy: { type: Type.NUMBER },
+        stability: { type: Type.NUMBER },
+        rsi: {
+          type: Type.OBJECT,
+          properties: {
+            real: { type: Type.NUMBER },
+            symbolic: { type: Type.NUMBER },
+            imaginary: { type: Type.NUMBER },
+          },
+          required: ["real", "symbolic", "imaginary"],
+        },
+        disc: {
+          type: Type.OBJECT,
+          properties: {
+            D: { type: Type.NUMBER },
+            I: { type: Type.NUMBER },
+            S: { type: Type.NUMBER },
+            C: { type: Type.NUMBER },
+          },
+          required: ["D", "I", "S", "C"],
+        },
+      },
+      required: ["trauma", "entropy", "stability", "rsi", "disc"],
+    };
+
+    const response = await ai.models.generateContent({
+      model: FLAGSHIP_GEMINI_MODELS.deepAnalysis,
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING },
+            author: { type: Type.STRING },
+            theme: { type: Type.STRING },
+            playIntro: { type: Type.STRING },
+            playSetting: { type: Type.STRING },
+            rationale: { type: Type.STRING },
+            styleId: { type: Type.STRING },
+            keyRoot: { type: Type.STRING },
+            timeSignature: { type: Type.STRING },
+            singText: { type: Type.BOOLEAN },
+            vocalStyle: { type: Type.STRING },
+            psychometrics: psychometricSchema,
+            actors: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  name: { type: Type.STRING },
+                  role: { type: Type.STRING },
+                  instrumentId: { type: Type.STRING },
+                  discourse: { type: Type.STRING },
+                  disc: {
+                    type: Type.OBJECT,
+                    properties: {
+                      D: { type: Type.NUMBER },
+                      I: { type: Type.NUMBER },
+                      S: { type: Type.NUMBER },
+                      C: { type: Type.NUMBER },
+                    },
+                    required: ["D", "I", "S", "C"],
+                  },
+                  ocean: {
+                    type: Type.OBJECT,
+                    properties: {
+                      O: { type: Type.NUMBER },
+                      C: { type: Type.NUMBER },
+                      E: { type: Type.NUMBER },
+                      A: { type: Type.NUMBER },
+                      N: { type: Type.NUMBER },
+                    },
+                    required: ["O", "C", "E", "A", "N"],
+                  },
+                  darkTriad: {
+                    type: Type.OBJECT,
+                    properties: {
+                      machiavellianism: { type: Type.NUMBER },
+                      narcissism: { type: Type.NUMBER },
+                      psychopathy: { type: Type.NUMBER },
+                    },
+                    required: ["machiavellianism", "narcissism", "psychopathy"],
+                  },
+                  biases: {
+                    type: Type.OBJECT,
+                    properties: {
+                      authority: { type: Type.NUMBER },
+                      scarcity: { type: Type.NUMBER },
+                      confirmation: { type: Type.NUMBER },
+                      anchoring: { type: Type.NUMBER },
+                      optimism: { type: Type.NUMBER },
+                      sunkCost: { type: Type.NUMBER },
+                      affectHeuristic: { type: Type.NUMBER },
+                    },
+                    required: [
+                      "authority",
+                      "scarcity",
+                      "confirmation",
+                      "anchoring",
+                      "optimism",
+                      "sunkCost",
+                      "affectHeuristic",
+                    ],
+                  },
+                },
+                required: [
+                  "name",
+                  "role",
+                  "instrumentId",
+                  "disc",
+                  "ocean",
+                  "darkTriad",
+                  "biases",
+                  "discourse",
+                ],
+              },
+            },
+            scenes: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  act: { type: Type.STRING },
+                  sceneNumber: { type: Type.STRING },
+                  title: { type: Type.STRING },
+                  intro: { type: Type.STRING },
+                  setting: { type: Type.STRING },
+                  stageDirections: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                  },
+                  dialogueLines: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        speaker: { type: Type.STRING },
+                        targetSpeaker: { type: Type.STRING },
+                        cueDirection: { type: Type.STRING },
+                        tone: { type: Type.STRING },
+                        pace: { type: Type.STRING },
+                        activeBiases: {
+                          type: Type.ARRAY,
+                          items: { type: Type.STRING },
+                        },
+                        text: { type: Type.STRING },
+                      },
+                      required: ["speaker", "text"],
+                    },
+                  },
+                  interactions: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        source: { type: Type.STRING },
+                        target: { type: Type.STRING },
+                        relationType: { type: Type.STRING },
+                        dissonance: { type: Type.NUMBER },
+                        tone: { type: Type.STRING },
+                        pace: { type: Type.STRING },
+                        biasesExploited: {
+                          type: Type.ARRAY,
+                          items: { type: Type.STRING },
+                        },
+                        summary: { type: Type.STRING },
+                      },
+                      required: [
+                        "source",
+                        "target",
+                        "relationType",
+                        "dissonance",
+                        "tone",
+                        "pace",
+                        "summary",
+                      ],
+                    },
+                  },
+                  psychometrics: psychometricSchema,
+                  styleId: { type: Type.STRING },
+                  keyRoot: { type: Type.STRING },
+                  timeSignature: { type: Type.STRING },
+                },
+                required: [
+                  "act",
+                  "sceneNumber",
+                  "title",
+                  "stageDirections",
+                  "dialogueLines",
+                  "psychometrics",
+                ],
+              },
+            },
+          },
+          required: [
+            "title",
+            "author",
+            "theme",
+            "playIntro",
+            "playSetting",
+            "rationale",
+            "styleId",
+            "keyRoot",
+            "timeSignature",
+            "singText",
+            "vocalStyle",
+            "psychometrics",
+            "actors",
+            "scenes",
+          ],
+        },
+      },
+    });
+
+    const text = response.text;
+    if (!text) {
+      return NextResponse.json(
+        { error: "Script validation returned an empty response." },
+        { status: 502 }
+      );
+    }
+
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    const overallPsych = normalizePsychometrics(
+      parsed.psychometrics as Record<string, unknown>
+    );
+
+    const styleId = validStyleIds.includes(String(parsed.styleId))
+      ? String(parsed.styleId)
+      : "full_orchestra";
+    const keyRoot = validKeyRoots.includes(
+      String(parsed.keyRoot) as (typeof KEY_ROOTS)[number]
+    )
+      ? String(parsed.keyRoot)
+      : "D";
+    const timeSignature = validTimeSigs.includes(
+      String(parsed.timeSignature) as (typeof TIME_SIGNATURES)[number]
+    )
+      ? String(parsed.timeSignature)
+      : "4/4";
+    const vocalStyle: VocalStyle = validVocalStyles.includes(
+      String(parsed.vocalStyle) as VocalStyle
+    )
+      ? (String(parsed.vocalStyle) as VocalStyle)
+      : "art_song";
+
+    const rawActors = Array.isArray(parsed.actors) ? parsed.actors : [];
+    const actors = rawActors.slice(0, 12).map((a: Record<string, unknown>, idx) => {
+      const name = String(a.name || `Character ${idx + 1}`).slice(0, 60);
+      const discRaw = (a.disc as Record<string, unknown>) ?? {};
+      const disc = {
+        D: clamp01(discRaw.D, 0.5),
+        I: clamp01(discRaw.I, 0.5),
+        S: clamp01(discRaw.S, 0.5),
+        C: clamp01(discRaw.C, 0.5),
+      };
+      const defaultOcean = deriveDefaultOceanFromDisc(disc);
+      const oceanRaw = (a.ocean as Record<string, unknown>) ?? {};
+      const ocean: OCEANProfile = {
+        O: clamp01(oceanRaw.O, defaultOcean.O),
+        C: clamp01(oceanRaw.C, defaultOcean.C),
+        E: clamp01(oceanRaw.E, defaultOcean.E),
+        A: clamp01(oceanRaw.A, defaultOcean.A),
+        N: clamp01(oceanRaw.N, defaultOcean.N),
+      };
+      const defaultDt = deriveDefaultDarkTriad(disc);
+      const dtRaw = (a.darkTriad as Record<string, unknown>) ?? {};
+      const darkTriad: DarkTriadProfile = {
+        machiavellianism: clamp01(dtRaw.machiavellianism, defaultDt.machiavellianism),
+        narcissism: clamp01(dtRaw.narcissism, defaultDt.narcissism),
+        psychopathy: clamp01(dtRaw.psychopathy, defaultDt.psychopathy),
+      };
+      const defaultBias = deriveDefaultBiases(disc);
+      const biasRaw = (a.biases as Record<string, unknown>) ?? {};
+      const biases: CognitiveBiasProfile = {
+        authority: clamp01(biasRaw.authority, defaultBias.authority),
+        scarcity: clamp01(biasRaw.scarcity, defaultBias.scarcity),
+        confirmation: clamp01(biasRaw.confirmation, defaultBias.confirmation),
+        anchoring: clamp01(biasRaw.anchoring, defaultBias.anchoring),
+        optimism: clamp01(biasRaw.optimism, defaultBias.optimism),
+        sunkCost: clamp01(biasRaw.sunkCost, defaultBias.sunkCost),
+        affectHeuristic: clamp01(
+          biasRaw.affectHeuristic,
+          defaultBias.affectHeuristic
+        ),
+      };
+      const discourseRaw = String(a.discourse || "");
+      const discourse: LacanianDiscourse = VALID_DISCOURSES.includes(
+        discourseRaw as LacanianDiscourse
+      )
+        ? (discourseRaw as LacanianDiscourse)
+        : disc.D >= 0.7
+        ? "Master"
+        : disc.C >= 0.7
+        ? "University"
+        : "Hysteric";
+
+      const inst = validInstrumentIds.includes(String(a.instrumentId))
+        ? String(a.instrumentId)
+        : validInstrumentIds[idx % validInstrumentIds.length];
+
+      return {
+        id:
+          String(a.id || name)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "_")
+            .slice(0, 40) || `actor_${idx + 1}`,
+        name,
+        role: String(a.role || "Dramatic Voice").slice(0, 80),
+        instrumentId: inst,
+        disc,
+        ocean,
+        darkTriad,
+        biases,
+        discourse,
+      };
+    });
+
+    if (actors.length === 0) {
+      actors.push({
+        id: "protagonist",
+        name: structural.detectedSpeakers[0] || "Protagonist",
+        role: "Lead Dramatic Voice",
+        instrumentId: "cello",
+        disc: overallPsych.disc,
+        ocean: deriveDefaultOceanFromDisc(overallPsych.disc),
+        darkTriad: deriveDefaultDarkTriad(overallPsych.disc),
+        biases: deriveDefaultBiases(overallPsych.disc),
+        discourse: "Hysteric",
+      });
+    }
+
+    const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
+    const scenes: PlayScene[] = rawScenes
+      .slice(0, 35)
+      .map((s: Record<string, unknown>, sIdx) => {
+        const sceneDirs = Array.isArray(s.stageDirections)
+          ? s.stageDirections
+              .map((d) => String(d).replace(/^[\[(]+|[\])]+$/g, "").trim())
+              .filter(Boolean)
+              .slice(0, 20)
+          : [];
+
+        const rawLines = Array.isArray(s.dialogueLines) ? s.dialogueLines : [];
+        const cleanTurns: DialogueTurn[] = [];
+
+        rawLines.forEach((dl: Record<string, unknown>, lIdx) => {
+          const sanitized = sanitizeSpokenLine(String(dl.text ?? ""));
+          const speaker =
+            String(dl.speaker ?? "").trim() ||
+            sanitized.speaker ||
+            actors[0].name;
+          const cueDirection = [
+            String(dl.cueDirection ?? "").replace(/^[\[(]+|[\])]+$/g, "").trim(),
+            sanitized.cueDirection,
+          ]
+            .filter(Boolean)
+            .join("; ");
+
+          if (cueDirection && !sceneDirs.includes(`${speaker}: ${cueDirection}`)) {
+            sceneDirs.push(`${speaker}: ${cueDirection}`);
+          }
+
+          const paceRaw = String(dl.pace || "").toLowerCase();
+          const pace = VALID_PACES.includes(
+            paceRaw as (typeof VALID_PACES)[number]
+          )
+            ? (paceRaw as DialogueTurn["pace"])
+            : undefined;
+
+          const activeBiases = Array.isArray(dl.activeBiases)
+            ? dl.activeBiases
+                .map((b) => String(b).trim())
+                .filter(Boolean)
+                .slice(0, 3)
+            : undefined;
+
+          if (sanitized.text) {
+            cleanTurns.push({
+              id: `sc-${sIdx + 1}-ln-${lIdx + 1}`,
+              speaker,
+              targetSpeaker: dl.targetSpeaker
+                ? String(dl.targetSpeaker).trim().slice(0, 60)
+                : undefined,
+              cueDirection,
+              tone: dl.tone ? String(dl.tone).trim().slice(0, 60) : undefined,
+              pace,
+              activeBiases:
+                activeBiases && activeBiases.length > 0 ? activeBiases : undefined,
+              text: sanitized.text,
+            });
+          }
+        });
+
+        const rawInteractions = Array.isArray(s.interactions)
+          ? s.interactions
+          : [];
+        const interactions: DialecticalInteraction[] = rawInteractions
+          .slice(0, 8)
+          .map((inter: Record<string, unknown>, iIdx) => {
+            const relRaw = String(inter.relationType || "explicit_address");
+            const relationType = VALID_RELATIONS.includes(
+              relRaw as (typeof VALID_RELATIONS)[number]
+            )
+              ? (relRaw as DialecticalInteraction["relationType"])
+              : "explicit_address";
+            return {
+              id: `sc-${sIdx + 1}-int-${iIdx + 1}`,
+              source: String(inter.source || actors[0].name).slice(0, 60),
+              target: String(
+                inter.target || actors[1]?.name || actors[0].name
+              ).slice(0, 60),
+              relationType,
+              dissonance: clamp01(inter.dissonance, 0.5),
+              tone: String(inter.tone || "dramatic exchange").slice(0, 80),
+              pace: String(inter.pace || "andante").slice(0, 30),
+              biasesExploited: Array.isArray(inter.biasesExploited)
+                ? inter.biasesExploited
+                    .map((b) => String(b).trim())
+                    .filter(Boolean)
+                    .slice(0, 4)
+                : [],
+              summary: String(inter.summary || "").slice(0, 260),
+            };
+          });
+
+        const scenePsych = normalizePsychometrics(
+          (s.psychometrics as Record<string, unknown>) ??
+            (parsed.psychometrics as Record<string, unknown>)
+        );
+
+        return {
+          id: `scene-${sIdx + 1}`,
+          act: String(s.act || "Act I").slice(0, 40),
+          sceneNumber: String(s.sceneNumber || `Scene ${sIdx + 1}`).slice(0, 40),
+          title: String(s.title || `Scene ${sIdx + 1}`).slice(0, 120),
+          intro: String(s.intro ?? "").slice(0, 1200),
+          setting: String(s.setting ?? "").slice(0, 1200),
+          stageDirections: sceneDirs.slice(0, 24),
+          dialogueLines: cleanTurns,
+          interactions: interactions.length > 0 ? interactions : undefined,
+          psychometrics: scenePsych,
+          styleId: validStyleIds.includes(String(s.styleId))
+            ? String(s.styleId)
+            : styleId,
+          keyRoot: validKeyRoots.includes(
+            String(s.keyRoot) as (typeof KEY_ROOTS)[number]
+          )
+            ? String(s.keyRoot)
+            : keyRoot,
+          timeSignature: validTimeSigs.includes(
+            String(s.timeSignature) as (typeof TIME_SIGNATURES)[number]
+          )
+            ? String(s.timeSignature)
+            : timeSignature,
+        };
+      });
+
+    const finalScenes: PlayScene[] =
+      scenes.length > 0
+        ? scenes
+        : structural.scenes.length > 0
+        ? structural.scenes.map((sc) => ({ ...sc, psychometrics: overallPsych }))
+        : [
+            {
+              id: "scene-1",
+              act: "Act I",
+              sceneNumber: "Scene 1",
+              title: String(parsed.title || "Scene 1"),
+              intro: String(parsed.playIntro || ""),
+              setting: String(parsed.playSetting || ""),
+              stageDirections: [],
+              dialogueLines: [
+                {
+                  id: "sc-1-ln-1",
+                  speaker: actors[0].name,
+                  cueDirection: "",
+                  text: sanitizeSpokenLine(rawText).text || rawText.slice(0, 600),
+                },
+              ],
+              psychometrics: overallPsych,
+            },
+          ];
+
+    const reconciledActors = reconcileActorsWithScenes(actors, finalScenes);
+
+    return NextResponse.json({
+      title: String(parsed.title || body.fileName || "Untitled Dramatic Work").slice(
+        0,
+        200
+      ),
+      author: String(parsed.author || "Unattributed").slice(0, 150),
+      theme: String(parsed.theme || "Dramatic Psychometric Study").slice(0, 160),
+      playIntro: String(parsed.playIntro || structural.playIntro || "").slice(
+        0,
+        4000
+      ),
+      playSetting: String(
+        parsed.playSetting || structural.playSetting || ""
+      ).slice(0, 2000),
+      rationale: String(parsed.rationale || "").slice(0, 2000),
+      styleId,
+      keyRoot,
+      timeSignature,
+      singText: Boolean(parsed.singText),
+      vocalStyle,
+      psychometrics: overallPsych,
+      actors: reconciledActors,
+      scenes: finalScenes,
+    });
+  } catch (err) {
+    const formatted = formatGeminiError(err);
+    return NextResponse.json(
+      { error: formatted.message },
+      { status: formatted.status }
+    );
+  }
 }

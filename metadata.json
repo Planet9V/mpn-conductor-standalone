@@ -1,0 +1,6 @@
+{
+  "name": "MPN Conductor",
+  "description": "Musical Psychometric Notation System — transforming psychological states and dramatic scripts into real acoustic orchestral and sung-libretto music via Lyria 3, multi-stave engraved scores, and McKenney-Lacan scholarship.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,220 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPsychometrics(p) {
+      return p is map
+        && p.keys().hasAll(['trauma', 'entropy', 'stability', 'rsi', 'disc'])
+        && p.keys().hasOnly(['trauma', 'entropy', 'stability', 'rsi', 'disc'])
+        && p.trauma is number && p.trauma >= 0 && p.trauma <= 1
+        && p.entropy is number && p.entropy >= 0 && p.entropy <= 1
+        && p.stability is number && p.stability >= 0 && p.stability <= 1
+        && p.rsi is map
+        && p.rsi.keys().hasAll(['real', 'symbolic', 'imaginary'])
+        && p.rsi.keys().hasOnly(['real', 'symbolic', 'imaginary'])
+        && p.rsi.real is number && p.rsi.real >= 0 && p.rsi.real <= 1
+        && p.rsi.symbolic is number && p.rsi.symbolic >= 0 && p.rsi.symbolic <= 1
+        && p.rsi.imaginary is number && p.rsi.imaginary >= 0 && p.rsi.imaginary <= 1
+        && p.disc is map
+        && p.disc.keys().hasAll(['D', 'I', 'S', 'C'])
+        && p.disc.keys().hasOnly(['D', 'I', 'S', 'C'])
+        && p.disc.D is number && p.disc.D >= 0 && p.disc.D <= 1
+        && p.disc.I is number && p.disc.I >= 0 && p.disc.I <= 1
+        && p.disc.S is number && p.disc.S >= 0 && p.disc.S <= 1
+        && p.disc.C is number && p.disc.C >= 0 && p.disc.C <= 1;
+    }
+
+    function isValidScript(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'author', 'theme', 'playIntro', 'playSetting',
+          'sourceText', 'scenes', 'styleId', 'keyRoot', 'timeSignature',
+          'singText', 'vocalStyle', 'psychometrics', 'actors', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'author', 'theme', 'playIntro', 'playSetting',
+          'sourceText', 'scenes', 'styleId', 'keyRoot', 'timeSignature',
+          'singText', 'vocalStyle', 'psychometrics', 'actors', 'takes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 150
+        && data.theme is string && data.theme.size() <= 160
+        && data.playIntro is string && data.playIntro.size() <= 4000
+        && data.playSetting is string && data.playSetting.size() <= 2000
+        && data.sourceText is string && data.sourceText.size() >= 1 && data.sourceText.size() <= 150000
+        && data.scenes is list && data.scenes.size() >= 1 && data.scenes.size() <= 40
+        && data.scenes[0] is map
+        && data.styleId is string && data.styleId.size() >= 1 && data.styleId.size() <= 80
+        && data.keyRoot is string && data.keyRoot.size() >= 1 && data.keyRoot.size() <= 8
+        && data.timeSignature is string && data.timeSignature.size() >= 1 && data.timeSignature.size() <= 8
+        && data.singText is bool
+        && data.vocalStyle is string && data.vocalStyle.size() >= 1 && data.vocalStyle.size() <= 40
+        && isValidPsychometrics(data.psychometrics)
+        && data.actors is list && data.actors.size() >= 1 && data.actors.size() <= 16
+        && data.actors[0] is map
+        && (!('takes' in data) || (data.takes is list && data.takes.size() <= 20))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProgram(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'subtitle', 'transitionMode', 'entractePauseSec',
+          'normalizeLoudness', 'continuityGamma', 'items', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'subtitle', 'transitionMode', 'entractePauseSec',
+          'normalizeLoudness', 'continuityGamma', 'items', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.subtitle is string && data.subtitle.size() <= 400
+        && data.transitionMode in ['entracte_pause', 'crossfade_attacca', 'pivot_bridge']
+        && data.entractePauseSec is number && data.entractePauseSec >= 0.4 && data.entractePauseSec <= 5.0
+        && data.normalizeLoudness is bool
+        && data.continuityGamma is number && data.continuityGamma >= 0.5 && data.continuityGamma <= 0.85
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 40
+        && data.items[0] is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVoiceAnalysis(data) {
+      return data.keys().hasAll([
+          'ownerId', 'label', 'transcript', 'rationale',
+          'durationSeconds', 'acousticMetrics', 'psychometrics', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'label', 'transcript', 'rationale',
+          'durationSeconds', 'acousticMetrics', 'psychometrics', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 200
+        && data.transcript is string && data.transcript.size() <= 10000
+        && data.rationale is string && data.rationale.size() <= 4000
+        && data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 1800
+        && data.acousticMetrics is map
+        && data.acousticMetrics.keys().hasAll(['rmsEnergy', 'spectralCentroidHz', 'zeroCrossingRate', 'speechCadence'])
+        && data.acousticMetrics.keys().hasOnly(['rmsEnergy', 'spectralCentroidHz', 'zeroCrossingRate', 'speechCadence'])
+        && isValidPsychometrics(data.psychometrics)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRoadmapProgress(data) {
+      return data.keys().hasAll(['ownerId', 'completedTaskIds', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'completedTaskIds', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.completedTaskIds is list && data.completedTaskIds.size() <= 30
+        && (data.completedTaskIds.size() == 0 || data.completedTaskIds[0] is string)
+        && data.updatedAt is timestamp;
+    }
+
+    // Play Script Library (owner-scoped, full multi-scene plays)
+    match /scripts/{scriptId} {
+      allow get: if isSignedIn() && isValidId(scriptId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(scriptId)
+        && isValidScript(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(scriptId)
+        && isValidScript(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'author', 'theme', 'playIntro', 'playSetting', 'sourceText',
+          'scenes', 'styleId', 'keyRoot', 'timeSignature', 'singText', 'vocalStyle',
+          'psychometrics', 'actors', 'takes', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(scriptId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Cross-Play Modular Concert Programs (owner-scoped)
+    match /programs/{programId} {
+      allow get: if isSignedIn() && isValidId(programId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(programId)
+        && isValidProgram(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(programId)
+        && isValidProgram(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'transitionMode', 'entractePauseSec',
+          'normalizeLoudness', 'continuityGamma', 'items', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(programId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Voice & Audio Psychometric Analyses (owner-scoped)
+    match /voiceAnalyses/{analysisId} {
+      allow get: if isSignedIn() && isValidId(analysisId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(analysisId)
+        && isValidVoiceAnalysis(incoming())
+        && incoming().createdAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(analysisId) && existing().ownerId == request.auth.uid;
+    }
+
+    // McKenney-Lacan 19-Task Roadmap Progress (doc ID == user UID)
+    match /roadmapProgress/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidRoadmapProgress(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidRoadmapProgress(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['completedTaskIds', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid;
+    }
+  }
+}

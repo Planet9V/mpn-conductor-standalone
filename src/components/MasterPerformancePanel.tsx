@@ -1,0 +1,562 @@
+"use client";
+
+import React, { useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  Copy,
+  FileAudio,
+  FileCode2,
+  FileMusic,
+  Film,
+  Loader2,
+  Plus,
+  Save,
+  Trash2,
+} from "lucide-react";
+import { useAuth, useStudio } from "@/context/AppProviders";
+import {
+  exportMultiMovementMidi,
+  stitchMasterPerformanceToWavBlob,
+  type StitchedMasterPerformanceResult,
+} from "@/lib/suite-audio";
+import { exportMultiActBookToPdf } from "@/lib/pdf-exporter";
+import { downloadOfflineExhibitHtml } from "@/lib/exhibit-exporter";
+import type { SceneTransitionPolicy } from "@/lib/narrative-continuity";
+import { saveUserScript } from "@/lib/firestore-service";
+import { upsertLocalPlay } from "@/lib/local-conservatory-store";
+import { formatSceneForDisplay } from "@/lib/play-script-parser";
+import { PercentageProgressBar } from "./PercentageProgressBar";
+
+export function MasterPerformancePanel() {
+  const { user } = useAuth();
+  const studio = useStudio();
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const [isCompiling, setIsCompiling] = useState(false);
+  const [progressText, setProgressText] = useState<string | null>(null);
+  const [progressPct, setProgressPct] = useState<number>(0);
+  const [stitchedMaster, setStitchedMaster] =
+    useState<StitchedMasterPerformanceResult | null>(null);
+  const [stitchedUrl, setStitchedUrl] = useState<string | null>(null);
+
+  const compileMasterWav = async (autoDownload: boolean) => {
+    setIsCompiling(true);
+    setProgressPct(6);
+    setProgressText("Preparing multi-act movement scores…");
+    try {
+      const compiled = studio.buildAllSceneScores();
+      const result = await stitchMasterPerformanceToWavBlob({
+        movements: compiled.map((mv) => ({
+          act: mv.act,
+          label: `${mv.act}, ${mv.sceneNumber}: ${mv.title}`,
+          score: mv.score,
+          musicDataUrl: studio.renderedSuite[mv.sceneId]?.audioDataUrl ?? null,
+          voiceDataUrl:
+            studio.renderedVoiceSuite[mv.sceneId]?.audioDataUrl ?? null,
+        })),
+        transitionMode: studio.transitionMode,
+        entractePauseSec: studio.entractePauseSec,
+        normalizeLoudness: studio.normalizeLoudness,
+        practicum: studio.practicumConfig,
+        onProgress: (cur, tot, lbl) => {
+          setProgressPct(Math.min(95, Math.round((cur / Math.max(1, tot)) * 92)));
+          setProgressText(`Stitching movement ${cur}/${tot}: ${lbl}…`);
+        },
+      });
+
+      if (stitchedUrl) URL.revokeObjectURL(stitchedUrl);
+      const nextUrl = URL.createObjectURL(result.blob);
+      setStitchedMaster(result);
+      setStitchedUrl(nextUrl);
+
+      if (autoDownload) {
+        const slug =
+          studio.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "mpn";
+        const a = document.createElement("a");
+        a.href = nextUrl;
+        a.download = `${slug}-complete-master-performance.wav`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+
+      setProgressPct(100);
+      setProgressText(
+        `Compiled unified ${compiled.length}-movement WAV master (${result.durationSec.toFixed(1)}s, RMS gain ×${result.normalizationGain.toFixed(2)}).`
+      );
+      return { compiled, result };
+    } catch (err) {
+      setProgressText(
+        err instanceof Error
+          ? err.message
+          : "Could not stitch complete performance."
+      );
+      return null;
+    } finally {
+      setIsCompiling(false);
+    }
+  };
+
+  const handleExportUnifiedMidi = () => {
+    const compiled = studio.buildAllSceneScores();
+    const bytes = exportMultiMovementMidi(
+      compiled.map((mv) => ({
+        label: `${mv.act}, ${mv.sceneNumber}: ${mv.title}`,
+        score: mv.score,
+      }))
+    );
+    const ab = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength
+    ) as ArrayBuffer;
+    const blob = new Blob([ab], { type: "audio/midi" });
+    const url = URL.createObjectURL(blob);
+    const slug =
+      studio.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "mpn";
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slug}-unified-multi-act.mid`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setProgressText(
+      `Exported unified ${compiled.length}-movement Standard MIDI File.`
+    );
+  };
+
+  const handleExportMultiActBook = () => {
+    const compiled = studio.buildAllSceneScores();
+    exportMultiActBookToPdf({
+      title: studio.title,
+      author: studio.author,
+      subtitle: `${studio.theme || "Complete Multi-Act Performance"} · Continuity γ=${studio.continuityGamma.toFixed(2)}`,
+      movements: compiled.map((mv) => ({
+        act: mv.act,
+        sceneNumber: mv.sceneNumber,
+        title: mv.title,
+        score: mv.score,
+      })),
+      format: "conductor",
+      engravingTier: studio.engravingTier,
+    });
+    setProgressText(
+      `Exported ${compiled.length}-movement Conductor Score Book PDF.`
+    );
+  };
+
+  const handleExportOfflineExhibit = async () => {
+    const compiledResult = await compileMasterWav(false);
+    if (!compiledResult) return;
+    const { compiled, result } = compiledResult;
+    const transitionLabel =
+      studio.transitionMode === "pivot_bridge"
+        ? "2-Bar Neo-Riemannian Pivot Bridge"
+        : studio.transitionMode === "crossfade_attacca"
+        ? "Crossfaded Attacca"
+        : `Entr'acte Pause (${studio.entractePauseSec.toFixed(1)}s)`;
+
+    downloadOfflineExhibitHtml({
+      title: studio.title,
+      author: studio.author,
+      subtitle: studio.theme || "McKenney-Lacan Multi-Act Conservatory Edition",
+      transitionLabel,
+      continuityGamma: studio.continuityGamma,
+      audioDataUrl: result.dataUrl,
+      chapters: result.chapters,
+      movements: compiled.map((mv, idx) => ({
+        act: mv.act,
+        sceneNumber: mv.sceneNumber,
+        title: mv.title,
+        setting: mv.setting,
+        score: mv.score,
+        startSec: result.chapters[idx]?.startSec,
+        endSec: result.chapters[idx]?.endSec,
+      })),
+    });
+    setProgressText(
+      "Downloaded self-contained Offline Interactive Archival Exhibit (.html)."
+    );
+  };
+
+  const handleSavePlayAndTakes = async () => {
+    setIsCompiling(true);
+    try {
+      const fullSource = studio.scenes
+        .map((sc) => `${sc.act}, ${sc.sceneNumber}: ${sc.title}\n${formatSceneForDisplay(sc)}`)
+        .join("\n\n");
+      const isExistingCloudDoc = Boolean(
+        user &&
+          studio.activeScriptId &&
+          !studio.activeScriptId.startsWith("local_") &&
+          !studio.activeScriptId.startsWith("hamlet") &&
+          !studio.activeScriptId.startsWith("oedipus") &&
+          !studio.activeScriptId.startsWith("macbeth") &&
+          !studio.activeScriptId.startsWith("antigone")
+      );
+
+      if (user) {
+        await saveUserScript(
+          user.uid,
+          {
+            title: studio.title,
+            author: studio.author,
+            theme: studio.theme,
+            playIntro: studio.playIntro,
+            playSetting: studio.playSetting,
+            sourceText: fullSource || studio.title,
+            scenes: studio.scenes,
+            styleId: studio.styleId,
+            keyRoot: studio.keyRoot,
+            timeSignature: studio.timeSignature,
+            singText: studio.singText,
+            vocalStyle: studio.vocalStyle,
+            psychometrics: studio.psychometrics,
+            actors: studio.actors,
+            takes: studio.takes,
+          },
+          isExistingCloudDoc ? studio.activeScriptId! : undefined
+        );
+        setProgressText(
+          `Saved "${studio.title}" (${studio.scenes.length} scenes, ${studio.takes.length} takes) to Firebase archive.`
+        );
+      } else {
+        const localId =
+          studio.activeScriptId?.startsWith("local_")
+            ? studio.activeScriptId
+            : `local_play_${Date.now()}`;
+        upsertLocalPlay({
+          id: localId,
+          ownerId: "local",
+          title: studio.title,
+          author: studio.author,
+          theme: studio.theme,
+          playIntro: studio.playIntro,
+          playSetting: studio.playSetting,
+          sourceText: fullSource || studio.title,
+          scenes: studio.scenes,
+          styleId: studio.styleId,
+          keyRoot: studio.keyRoot,
+          timeSignature: studio.timeSignature,
+          singText: studio.singText,
+          vocalStyle: studio.vocalStyle,
+          psychometrics: studio.psychometrics,
+          actors: studio.actors,
+          takes: studio.takes,
+        });
+        setProgressText(
+          `Saved "${studio.title}" (${studio.scenes.length} scenes, ${studio.takes.length} takes) to local conservatory archive.`
+        );
+      }
+    } catch (err) {
+      setProgressText(
+        err instanceof Error ? err.message : "Could not save play."
+      );
+    } finally {
+      setIsCompiling(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Continuity & Stitching Policy Bar */}
+      <div className="grid grid-cols-1 gap-3 rounded border border-[#E5DFD3] bg-[#FBF9F5] p-3 md:grid-cols-3">
+        <div>
+          <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+            Scene Transition Policy
+          </label>
+          <select
+            value={studio.transitionMode}
+            onChange={(e) =>
+              studio.setTransitionMode(e.target.value as SceneTransitionPolicy)
+            }
+            className="w-full rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1.5 text-xs text-[#1C1917]"
+          >
+            <option value="entracte_pause">Entr&apos;acte Concert Pause</option>
+            <option value="crossfade_attacca">Crossfaded Attacca</option>
+            <option value="pivot_bridge">
+              2-Bar Neo-Riemannian Pivot Bridge
+            </option>
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+            Inter-Scene Carry-Over γ = {studio.continuityGamma.toFixed(2)}
+          </label>
+          <input
+            type="range"
+            min={0.5}
+            max={0.85}
+            step={0.01}
+            value={studio.continuityGamma}
+            onChange={(e) => studio.setContinuityGamma(Number(e.target.value))}
+            className="w-full accent-[#7C2D36]"
+          />
+          <div className="font-mono-tabular text-[10px] text-[#78716C]">
+            Bounded leaky-catharsis decay across Acts
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between">
+          {studio.transitionMode === "entracte_pause" ? (
+            <div>
+              <label className="mb-1 block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                Entr&apos;acte Pause: {studio.entractePauseSec.toFixed(1)}s
+              </label>
+              <input
+                type="range"
+                min={0.6}
+                max={4.0}
+                step={0.2}
+                value={studio.entractePauseSec}
+                onChange={(e) =>
+                  studio.setEntractePauseSec(Number(e.target.value))
+                }
+                className="w-full accent-[#7C2D36]"
+              />
+            </div>
+          ) : (
+            <div className="text-[11px] text-[#57534E]">
+              {studio.transitionMode === "pivot_bridge"
+                ? "Inserts 2-bar Neo-Riemannian key modulation bridges between scenes."
+                : "Blends scene endings seamlessly via equal-power attacca overlap."}
+            </div>
+          )}
+          <label className="mt-1 inline-flex items-center gap-2 text-[11px] font-medium text-[#1C1917]">
+            <input
+              type="checkbox"
+              checked={studio.normalizeLoudness}
+              onChange={(e) => studio.setNormalizeLoudness(e.target.checked)}
+              className="accent-[#7C2D36]"
+            />
+            <span>Unified Loudness Normalization</span>
+          </label>
+        </div>
+      </div>
+
+      {/* Master Act/Scene Timeline with Inline Scene CRUD */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+            Master Act / Scene Continuity Timeline ({studio.scenes.length}{" "}
+            {studio.scenes.length === 1 ? "Movement" : "Movements"})
+          </span>
+          <button
+            type="button"
+            onClick={() => studio.addScene()}
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#7C2D36] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-semibold text-[#7C2D36] hover:bg-[#7C2D36] hover:text-[#FBF9F5]"
+          >
+            <Plus className="h-3 w-3" />
+            <span>Add Scene</span>
+          </button>
+        </div>
+
+        <div className="space-y-1.5">
+          {studio.scenes.map((sc, idx) => {
+            const cont = studio.continuityChain[idx];
+            const isSelected = idx === studio.activeSceneIndex;
+            return (
+              <div
+                key={sc.id}
+                className={`flex flex-wrap items-center justify-between gap-2 rounded border px-3 py-2 text-xs ${
+                  isSelected
+                    ? "border-[#7C2D36] bg-[#FBF9F5]"
+                    : "border-[#E5DFD3] bg-[#FFFFFF]"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => studio.selectScene(idx)}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                >
+                  <span className="font-mono-tabular text-[11px] font-bold text-[#8A692C]">
+                    {String(idx + 1).padStart(2, "0")}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-[#1C1917]">
+                      <span className="font-mono-tabular text-[#7C2D36]">
+                        {sc.act}, {sc.sceneNumber}
+                      </span>{" "}
+                      — {sc.title}
+                    </div>
+                    {cont && (
+                      <div className="font-mono-tabular text-[10px] text-[#78716C]">
+                        τ={cont.effectivePsychometrics.trauma.toFixed(2)} (
+                        {cont.carriedTraumaDelta >= 0 ? "+" : ""}
+                        {cont.carriedTraumaDelta.toFixed(2)} carry) · λ=
+                        {cont.lyapunov.toFixed(2)}
+                        {cont.actBoundaryCatharsisApplied
+                          ? " · Act Catharsis"
+                          : ""}
+                        {cont.activePerturbationIds.length > 0
+                          ? ` · ${cont.activePerturbationIds.length} Perturbed`
+                          : ""}
+                      </div>
+                    )}
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => studio.reorderScene(idx, idx - 1)}
+                    title="Move scene earlier"
+                    className="rounded border border-[#E5DFD3] p-1 text-[#57534E] hover:border-[#7C2D36] disabled:opacity-30"
+                  >
+                    <ArrowUp className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === studio.scenes.length - 1}
+                    onClick={() => studio.reorderScene(idx, idx + 1)}
+                    title="Move scene later"
+                    className="rounded border border-[#E5DFD3] p-1 text-[#57534E] hover:border-[#7C2D36] disabled:opacity-30"
+                  >
+                    <ArrowDown className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => studio.duplicateScene(idx)}
+                    title="Duplicate scene"
+                    className="rounded border border-[#E5DFD3] p-1 text-[#57534E] hover:border-[#7C2D36]"
+                  >
+                    <Copy className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={studio.scenes.length <= 1}
+                    onClick={() => studio.deleteScene(idx)}
+                    title="Delete scene"
+                    className="rounded border border-[#E5DFD3] p-1 text-[#78716C] hover:text-[#7C2D36] disabled:opacity-30"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Standalone Performance Exports & Archive Save */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-[#E5DFD3] pt-3">
+        <button
+          type="button"
+          onClick={() => void compileMasterWav(true)}
+          disabled={isCompiling}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-3 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A] disabled:opacity-50"
+        >
+          {isCompiling ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <FileAudio className="h-3.5 w-3.5" />
+          )}
+          <span>Stitch &amp; Download Master WAV</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleExportUnifiedMidi}
+          disabled={isCompiling}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] disabled:opacity-50"
+        >
+          <FileMusic className="h-3.5 w-3.5" />
+          <span>Unified MIDI</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleExportMultiActBook}
+          disabled={isCompiling}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-3 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7C2D36] disabled:opacity-50"
+        >
+          <BookOpen className="h-3.5 w-3.5" />
+          <span>Multi-Act Score Book PDF</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void handleExportOfflineExhibit()}
+          disabled={isCompiling}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#8A692C] bg-[#FBF9F5] px-3 py-2 text-xs font-semibold text-[#8A692C] hover:bg-[#8A692C] hover:text-[#FBF9F5] disabled:opacity-50"
+        >
+          <FileCode2 className="h-3.5 w-3.5" />
+          <span>Offline Interactive Exhibit HTML</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void handleSavePlayAndTakes()}
+          disabled={isCompiling}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#1C1917] px-3 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#7C2D36] disabled:opacity-50"
+        >
+          <Save className="h-3.5 w-3.5" />
+          <span>Save Play &amp; Takes</span>
+        </button>
+
+        <Link
+          href="/observatory"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#1C1917] bg-[#FFFFFF] px-3 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#FBF9F5]"
+        >
+          <Film className="h-3.5 w-3.5" />
+          <span>Visualize in Observatory</span>
+        </Link>
+      </div>
+
+      {/* Embedded Master Player with Chapter Seeking */}
+      {stitchedMaster && stitchedUrl && (
+        <div className="space-y-2 rounded border border-[#8A692C]/40 bg-[#FBF9F5] p-3">
+          <div className="flex items-center justify-between font-mono-tabular text-[10px] uppercase tracking-wider text-[#8A692C]">
+            <span>Stitched Standalone Master Performance</span>
+            <span>{stitchedMaster.durationSec.toFixed(1)}s Total</span>
+          </div>
+          <audio
+            ref={audioRef}
+            controls
+            src={stitchedUrl}
+            className="h-9 w-full"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {stitchedMaster.chapters.map((ch) => (
+              <button
+                key={ch.index}
+                type="button"
+                onClick={() => {
+                  if (audioRef.current) {
+                    audioRef.current.currentTime = ch.startSec;
+                    void audioRef.current.play();
+                  }
+                  studio.selectScene(ch.index);
+                }}
+                className="whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1 font-mono-tabular text-[10px] text-[#1C1917] hover:border-[#7C2D36]"
+              >
+                {String(ch.index + 1).padStart(2, "0")}. {ch.label.slice(0, 28)}{" "}
+                ({ch.startSec.toFixed(0)}s)
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {isCompiling && progressText && (
+        <PercentageProgressBar
+          percent={progressPct}
+          stage={progressText}
+          label="Master Performance Stitching"
+          accent="crimson"
+        />
+      )}
+
+      {!isCompiling && progressText && (
+        <div className="font-mono-tabular text-[11px] text-[#7C2D36]">
+          {progressText}
+        </div>
+      )}
+    </div>
+  );
+}

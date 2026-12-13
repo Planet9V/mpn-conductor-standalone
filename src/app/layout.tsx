@@ -1,29 +1,66 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import {
+  Cormorant_Garamond,
+  IBM_Plex_Mono,
+  Plus_Jakarta_Sans,
+} from "next/font/google";
+import { AppProviders } from "@/context/AppProviders";
+import { NavigationHeader } from "@/components/NavigationHeader";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "MPN Conductor | Musical Psychometric Notation",
-  description: "Transform psychological states into real-time musical scores using the McKenney-Lacan Symphonic Calculus",
-  keywords: ["MPN", "Musical Psychometric Notation", "McKenney-Lacan", "Psychometric Analysis", "Sonification"],
+  title:
+    "MPN Conservatory: The McKenney–Lacan Engine — Catastrophe & Cadence",
+  description:
+    "Musical Psychometric Notation, Thom Fold Dynamics, Lacanian Discourse Calculus, Multi-Voice Orchestral Synthesis, and Diagnostic Performance Synthesis.",
+  openGraph: {
+    title:
+      "MPN Conservatory: The McKenney–Lacan Engine — Catastrophe & Cadence",
+    description:
+      "Musical Psychometric Notation, Thom Fold Dynamics, Lacanian Discourse Calculus, Multi-Voice Orchestral Synthesis, and Diagnostic Performance Synthesis.",
+    type: "website",
+  },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-black text-white min-h-screen`}>
-        <div className="relative min-h-screen">
-          {/* Background gradient */}
-          <div className="fixed inset-0 bg-gradient-to-br from-black via-gray-950 to-black -z-10" />
-
-          {/* Main content */}
-          <main className="relative z-10">
+    <html
+      lang="en"
+      className={`${cormorant.variable} ${plusJakarta.variable} ${ibmPlexMono.variable}`}
+    >
+      <body className="min-h-screen bg-[#FBF9F5] text-[#1C1917] antialiased">
+        <AppProviders>
+          <NavigationHeader />
+          <main className="mx-auto max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8">
             {children}
           </main>
-        </div>
+        </AppProviders>
       </body>
     </html>
   );

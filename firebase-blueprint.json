@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "PlayScript": {
+      "title": "PlayScript",
+      "description": "Validated full theatrical play or multi-scene dramatic script with play intro, setting, structured scenes (stage directions separated from performable lines), extracted cast DISC profiles, psychometric vector, and vocal libretto settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning composer."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "theme": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "playIntro": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Silent play introduction / prologue context for orchestral atmosphere only."
+        },
+        "playSetting": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Silent overarching setting and staging atmosphere for orchestral color only."
+        },
+        "sourceText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150000
+        },
+        "scenes": {
+          "type": "array",
+          "description": "Ordered scenes (1 to 40) containing scene intro, setting, silent stageDirections, purified dialogueLines (speaker separated from spoken text), and scene psychometrics."
+        },
+        "styleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "keyRoot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "timeSignature": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "singText": {
+          "type": "boolean"
+        },
+        "vocalStyle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "psychometrics": {
+          "type": "object",
+          "description": "McKenney-Lacan psychometric state (trauma, entropy, stability, rsi, disc)."
+        },
+        "actors": {
+          "type": "array",
+          "description": "Bounded cast list (1 to 16 actors with DISC, instrumentId, and optional voiceName and voicePersona)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "author",
+        "theme",
+        "playIntro",
+        "playSetting",
+        "sourceText",
+        "scenes",
+        "styleId",
+        "keyRoot",
+        "timeSignature",
+        "singText",
+        "vocalStyle",
+        "psychometrics",
+        "actors",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VoiceAnalysis": {
+      "title": "VoiceAnalysis",
+      "description": "Spoken audio psychometric analysis combining acoustic DSP telemetry, Gemini transcription, and inferred psychometric coordinates.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "transcript": {
+          "type": "string",
+          "maxLength": 10000
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "durationSeconds": {
+          "type": "number"
+        },
+        "acousticMetrics": {
+          "type": "object"
+        },
+        "psychometrics": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "label",
+        "transcript",
+        "rationale",
+        "durationSeconds",
+        "acousticMetrics",
+        "psychometrics",
+        "createdAt"
+      ]
+    },
+    "RoadmapProgress": {
+      "title": "RoadmapProgress",
+      "description": "Per-user completion state for the 19-task McKenney-Lacan Development Roadmap.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string"
+        },
+        "completedTaskIds": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "completedTaskIds", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/scripts/{scriptId}": {
+      "schema": { "$ref": "#/entities/PlayScript" },
+      "description": "Owner-scoped saved full plays, scenes, and psychometric orchestrations."
+    },
+    "/voiceAnalyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/VoiceAnalysis" },
+      "description": "Owner-scoped voice and audio psychometric analysis records."
+    },
+    "/roadmapProgress/{userId}": {
+      "schema": { "$ref": "#/entities/RoadmapProgress" },
+      "description": "Per-user McKenney-Lacan 19-task roadmap completion checklist."
+    }
+  }
+}

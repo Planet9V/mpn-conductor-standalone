@@ -1,20 +1,17 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  output: 'standalone',
-
-  // Configure images
+  output: "standalone",
+  allowedDevOrigins: [
+    "**.run.app",
+    "*.run.app",
+    "**.google.com",
+    "**.googleusercontent.com",
+    "localhost",
+    "127.0.0.1",
+  ],
   images: {
     unoptimized: true,
-  },
-
-  // Turbopack configuration (required for Next.js 16)
-  turbopack: {},
-
-  // TypeScript configuration
-  typescript: {
-    // Allow build to complete even with type errors during development
-    ignoreBuildErrors: true,
   },
 };
 

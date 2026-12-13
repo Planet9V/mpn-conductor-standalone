@@ -1,0 +1,890 @@
+"use client";
+
+import React, { useEffect, useMemo } from "react";
+import {
+  Check,
+  Mic2,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  SlidersHorizontal,
+  Volume2,
+  X,
+} from "lucide-react";
+import {
+  DRAMATIC_VOICE_CAST,
+  LACANIAN_DISCOURSE_SPECS,
+  VOCAL_FACH_LIST,
+  VOCAL_PERFORMANCE_MODES,
+  buildActorPsychometricDossier,
+  buildDefaultVocalProfileForMode,
+  recommendVocalFachForActor,
+  resolveActorVocalProfile,
+  type ActorConfig,
+  type ActorVocalProfile,
+  type CognitiveBiasProfile,
+  type CounterfactualDeltaSummary,
+  type DISCProfile,
+  type DarkTriadProfile,
+  type DramaticVoiceName,
+  type LacanianDiscourse,
+  type OCEANProfile,
+  type VocalFach,
+  type VocalPerformanceMode,
+} from "@/lib/psychometric-calculus";
+import {
+  deriveDefaultBiases,
+  deriveDefaultDarkTriad,
+  deriveDefaultOceanFromDisc,
+} from "@/lib/p57-dialectic";
+
+interface PsychometricDrawerProps {
+  open: boolean;
+  actors: ActorConfig[];
+  selectedActorId: string | null;
+  onSelectActor: (actorId: string) => void;
+  compareMode: "A" | "B";
+  onChangeCompareMode: (mode: "A" | "B") => void;
+  deltaSummary: CounterfactualDeltaSummary | null;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
+  onAuditionCharacterBar?: () => void;
+  onAuditionVocalSoloist?: (vocalProfile: ActorVocalProfile) => void;
+  calculusAuthority: number;
+  onUpdateDraftActor: (
+    actorId: string,
+    updater: (actor: ActorConfig) => ActorConfig
+  ) => void;
+  onRevertToBaseline: () => void;
+  onApply: () => void;
+  onClose: () => void;
+}
+
+const DISCOURSE_ORDER: LacanianDiscourse[] = [
+  "Master",
+  "University",
+  "Hysteric",
+  "Analyst",
+];
+
+function SliderRow({
+  label,
+  hint,
+  value,
+  min = 0.05,
+  max = 0.98,
+  step = 0.01,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onChange: (next: number) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[11px] font-medium text-[#1C1917]">
+          {label}
+          {hint && (
+            <span className="ml-1.5 text-[10px] font-normal text-[#78716C]">
+              {hint}
+            </span>
+          )}
+        </span>
+        <span className="font-mono-tabular text-[11px] font-semibold text-[#57534E]">
+          {value.toFixed(2)}
+        </span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="h-1.5 w-full cursor-pointer accent-[#7C2D36]"
+      />
+    </div>
+  );
+}
+
+export function PsychometricDrawer({
+  open,
+  actors,
+  selectedActorId,
+  onSelectActor,
+  compareMode,
+  onChangeCompareMode,
+  deltaSummary,
+  isPlaying,
+  onTogglePlay,
+  onAuditionCharacterBar,
+  onAuditionVocalSoloist,
+  calculusAuthority,
+  onUpdateDraftActor,
+  onRevertToBaseline,
+  onApply,
+  onClose,
+}: PsychometricDrawerProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  const activeActor = useMemo(
+    () => actors.find((a) => a.id === selectedActorId) ?? actors[0] ?? null,
+    [actors, selectedActorId]
+  );
+
+  const dossier = useMemo(
+    () => (activeActor ? buildActorPsychometricDossier(activeActor) : null),
+    [activeActor]
+  );
+
+  if (!open || !activeActor || !dossier) return null;
+
+  const updateDisc = (key: keyof DISCProfile, val: number) => {
+    onUpdateDraftActor(activeActor.id, (prev) => ({
+      ...prev,
+      disc: { ...prev.disc, [key]: Number(val.toFixed(2)) },
+    }));
+  };
+
+  const updateOcean = (key: keyof OCEANProfile, val: number) => {
+    onUpdateDraftActor(activeActor.id, (prev) => {
+      const baseOcean = prev.ocean ?? deriveDefaultOceanFromDisc(prev.disc);
+      return {
+        ...prev,
+        ocean: { ...baseOcean, [key]: Number(val.toFixed(2)) },
+      };
+    });
+  };
+
+  const updateDarkTriad = (key: keyof DarkTriadProfile, val: number) => {
+    onUpdateDraftActor(activeActor.id, (prev) => {
+      const baseDt = prev.darkTriad ?? deriveDefaultDarkTriad(prev.disc);
+      return {
+        ...prev,
+        darkTriad: { ...baseDt, [key]: Number(val.toFixed(2)) },
+      };
+    });
+  };
+
+  const updateBias = (key: keyof CognitiveBiasProfile, val: number) => {
+    onUpdateDraftActor(activeActor.id, (prev) => {
+      const baseBiases = prev.biases ?? deriveDefaultBiases(prev.disc);
+      return {
+        ...prev,
+        biases: { ...baseBiases, [key]: Number(val.toFixed(2)) },
+      };
+    });
+  };
+
+  const resolvedVocalProfile = resolveActorVocalProfile(
+    activeActor,
+    0,
+    false,
+    "art_song"
+  );
+
+  const updateVocalMode = (mode: VocalPerformanceMode) => {
+    onUpdateDraftActor(activeActor.id, (prev) => {
+      const existing = prev.vocalProfile;
+      const fach = existing?.fach ?? recommendVocalFachForActor(prev, 0);
+      const defaults = buildDefaultVocalProfileForMode(mode, fach);
+      return {
+        ...prev,
+        vocalProfile: {
+          ...defaults,
+          tuningCents: existing?.tuningCents ?? defaults.tuningCents,
+          psychometricCoupling:
+            existing?.psychometricCoupling ?? defaults.psychometricCoupling,
+        },
+      };
+    });
+  };
+
+  const updateVocalField = <K extends keyof ActorVocalProfile>(
+    key: K,
+    val: ActorVocalProfile[K]
+  ) => {
+    onUpdateDraftActor(activeActor.id, (prev) => {
+      const base = resolveActorVocalProfile(prev, 0, false, "art_song");
+      return {
+        ...prev,
+        vocalProfile: {
+          ...base,
+          [key]: val,
+        },
+      };
+    });
+  };
+
+  const updateVoiceName = (voiceName: DramaticVoiceName) => {
+    onUpdateDraftActor(activeActor.id, (prev) => ({
+      ...prev,
+      voiceName,
+    }));
+  };
+
+  const updateDiscourse = (discourse: LacanianDiscourse) => {
+    onUpdateDraftActor(activeActor.id, (prev) => ({
+      ...prev,
+      discourse,
+    }));
+  };
+
+  const syncDerivedFromDisc = () => {
+    onUpdateDraftActor(activeActor.id, (prev) => ({
+      ...prev,
+      ocean: deriveDefaultOceanFromDisc(prev.disc),
+      darkTriad: deriveDefaultDarkTriad(prev.disc),
+      biases: deriveDefaultBiases(prev.disc),
+    }));
+  };
+
+  const formatSigned = (val: number, suffix = "", digits = 2) => {
+    const sign = val > 0 ? "+" : "";
+    return `${sign}${val.toFixed(digits)}${suffix}`;
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex justify-end bg-[#1C1917]/25"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Psychometric Editor — ${activeActor.name}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <aside className="flex h-full w-full max-w-md flex-col border-l border-[#D4CBB9] bg-[#FBF9F5] shadow-2xl">
+        {/* Drawer Header */}
+        <div className="flex items-start justify-between gap-3 border-b border-[#E5DFD3] bg-[#FFFFFF] px-4 py-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>McKenney–Lacan Psychometric Editor</span>
+            </div>
+            <h2 className="font-display truncate text-lg font-semibold text-[#1C1917]">
+              {activeActor.name}
+            </h2>
+            <p className="font-mono-tabular text-[11px] text-[#57534E]">
+              {dossier.discourse} [{dossier.discourseSpec.matheme}] · κ=
+              {Math.round(calculusAuthority * 100)}%
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close psychometric drawer"
+            className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-1.5 text-[#57534E] hover:border-[#7C2D36] hover:text-[#1C1917]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Cast Switcher */}
+        {actors.length > 1 && (
+          <div className="flex gap-1.5 overflow-x-auto border-b border-[#E5DFD3] bg-[#F4EFE6] px-4 py-2">
+            {actors.map((actor) => {
+              const active = actor.id === activeActor.id;
+              return (
+                <button
+                  key={actor.id}
+                  type="button"
+                  onClick={() => onSelectActor(actor.id)}
+                  className={`shrink-0 whitespace-nowrap rounded border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    active
+                      ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
+                      : "border-[#D4CBB9] bg-[#FFFFFF] text-[#57534E] hover:border-[#7C2D36] hover:text-[#1C1917]"
+                  }`}
+                >
+                  {actor.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Live A/B Counterfactual Bar + Empirical Delta Strip */}
+        <div className="space-y-2.5 border-b border-[#E5DFD3] bg-[#FFFFFF] px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              className="inline-flex rounded border border-[#D4CBB9] bg-[#FBF9F5] p-0.5"
+              role="group"
+              aria-label="A/B Counterfactual Comparison"
+            >
+              <button
+                type="button"
+                onClick={() => onChangeCompareMode("A")}
+                className={`whitespace-nowrap rounded-sm px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  compareMode === "A"
+                    ? "bg-[#1C1917] text-[#FBF9F5]"
+                    : "text-[#57534E] hover:text-[#1C1917]"
+                }`}
+              >
+                State A (Baseline)
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeCompareMode("B")}
+                className={`whitespace-nowrap rounded-sm px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  compareMode === "B"
+                    ? "bg-[#7C2D36] text-[#FBF9F5]"
+                    : "text-[#57534E] hover:text-[#1C1917]"
+                }`}
+              >
+                State B (Counterfactual)
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onTogglePlay}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#1C1917] bg-[#1C1917] px-2.5 py-1 text-[11px] font-semibold text-[#FBF9F5] hover:bg-[#7C2D36] hover:border-[#7C2D36]"
+              >
+                {isPlaying ? (
+                  <Pause className="h-3 w-3" />
+                ) : (
+                  <Play className="h-3 w-3" />
+                )}
+                <span>{isPlaying ? "Pause" : `Play ${compareMode}`}</span>
+              </button>
+              {onAuditionCharacterBar && (
+                <button
+                  type="button"
+                  onClick={onAuditionCharacterBar}
+                  className="whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-2 py-1 text-[11px] font-medium text-[#1C1917] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                >
+                  Solo Bar
+                </button>
+              )}
+            </div>
+          </div>
+
+          {deltaSummary && (
+            <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 border-t border-[#E5DFD3] pt-2 font-mono-tabular text-[10px]">
+              <div>
+                <div className="uppercase tracking-wider text-[#78716C]">
+                  Pitch Δ
+                </div>
+                <div className="font-semibold text-[#1C1917]">
+                  {deltaSummary.pitchDivergencePct.toFixed(1)}% (
+                  {deltaSummary.changedMeasures}/{deltaSummary.totalMeasures} m)
+                </div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wider text-[#78716C]">
+                  Dissonance Δ
+                </div>
+                <div className="font-semibold text-[#1C1917]">
+                  {formatSigned(deltaSummary.meanDissonanceDelta * 100, "%", 1)}
+                </div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wider text-[#78716C]">
+                  Scansions
+                </div>
+                <div className="font-semibold text-[#7C2D36]">
+                  {deltaSummary.scansionCountA} → {deltaSummary.scansionCountB}
+                </div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wider text-[#78716C]">
+                  Rest Δ
+                </div>
+                <div className="font-semibold text-[#1C1917]">
+                  {formatSigned(deltaSummary.restRatioDelta * 100, "%", 1)}
+                </div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wider text-[#78716C]">
+                  Spectral Δ
+                </div>
+                <div className="font-semibold text-[#1C1917]">
+                  {formatSigned(deltaSummary.spectralTiltDeltaHz, " Hz", 0)}
+                </div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wider text-[#78716C]">
+                  Detune Δ
+                </div>
+                <div className="font-semibold text-[#1C1917]">
+                  {formatSigned(deltaSummary.detuneDeltaCents, "¢", 1)}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Scrollable Parameter Body */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+          {/* 1. Per-Character Vocal Soloist & Acoustic Tuning */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#8A692C]">
+                <Mic2 className="h-3.5 w-3.5" />
+                <span>I. Vocal Soloist &amp; Acoustic Tuning</span>
+              </h3>
+              {resolvedVocalProfile.mode !== "spoken" &&
+                onAuditionVocalSoloist && (
+                  <button
+                    type="button"
+                    onClick={() => onAuditionVocalSoloist(resolvedVocalProfile)}
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#7C2D36] bg-[#FFFFFF] px-2 py-0.5 text-[10px] font-semibold text-[#7C2D36] hover:bg-[#7C2D36] hover:text-[#FBF9F5]"
+                  >
+                    <Volume2 className="h-3 w-3" />
+                    <span>Audition Solo Voice</span>
+                  </button>
+                )}
+            </div>
+
+            {/* 5 Vocal Performance Modes */}
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {VOCAL_PERFORMANCE_MODES.map((m) => {
+                const selected = resolvedVocalProfile.mode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => updateVocalMode(m.id)}
+                    className={`rounded border p-2 text-left transition-colors ${
+                      selected
+                        ? "border-[#7C2D36] bg-[#FFFFFF] text-[#1C1917]"
+                        : "border-[#E5DFD3] bg-[#FBF9F5] text-[#57534E] hover:border-[#D4CBB9]"
+                    }`}
+                  >
+                    <div className="text-[11px] font-semibold">{m.name}</div>
+                    <div className="mt-0.5 line-clamp-1 text-[10px] text-[#78716C]">
+                      {m.hint}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Cast TTS Voice & Vocal Fach Register */}
+            <div className="space-y-2 border-t border-[#E5DFD3] pt-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-[#1C1917]">
+                  Cast Voice Timbre (TTS)
+                </span>
+                <select
+                  aria-label={`Cast voice timbre for ${activeActor.name}`}
+                  value={activeActor.voiceName ?? "Charon"}
+                  onChange={(e) =>
+                    updateVoiceName(e.target.value as DramaticVoiceName)
+                  }
+                  className="w-44 rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-1 text-[11px] text-[#1C1917]"
+                >
+                  {DRAMATIC_VOICE_CAST.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label} — {v.timbre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {resolvedVocalProfile.mode !== "spoken" && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium text-[#1C1917]">
+                      Vocal Fach / Tessitura
+                    </span>
+                    <span className="font-mono-tabular text-[10px] text-[#78716C]">
+                      Formant &amp; Octave Register
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {VOCAL_FACH_LIST.map((fach) => {
+                      const active = resolvedVocalProfile.fach === fach.id;
+                      return (
+                        <button
+                          key={fach.id}
+                          type="button"
+                          onClick={() =>
+                            updateVocalField("fach", fach.id as VocalFach)
+                          }
+                          className={`rounded border px-2 py-1 text-left transition-colors ${
+                            active
+                              ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
+                              : "border-[#E5DFD3] bg-[#FFFFFF] text-[#57534E] hover:border-[#7C2D36]"
+                          }`}
+                        >
+                          <div className="text-[10.5px] font-semibold">
+                            {fach.label}
+                          </div>
+                          <div
+                            className={`font-mono-tabular text-[9.5px] ${
+                              active ? "text-[#F4EFE6]" : "text-[#78716C]"
+                            }`}
+                          >
+                            {fach.rangeLabel}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Individual Vocal Acoustic Tuning Sliders */}
+            <div className="space-y-2 border-t border-[#E5DFD3] pt-2.5">
+              <div className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#1C1917]">
+                    Pitch Tuning
+                    <span className="ml-1.5 text-[10px] font-normal text-[#78716C]">
+                      Individual intonation offset (-50¢ to +50¢)
+                    </span>
+                  </span>
+                  <span className="font-mono-tabular text-[11px] font-semibold text-[#57534E]">
+                    {resolvedVocalProfile.tuningCents > 0 ? "+" : ""}
+                    {Math.round(resolvedVocalProfile.tuningCents)}¢
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-50}
+                  max={50}
+                  step={1}
+                  value={resolvedVocalProfile.tuningCents}
+                  onChange={(e) =>
+                    updateVocalField("tuningCents", Number(e.target.value))
+                  }
+                  className="h-1.5 w-full cursor-pointer accent-[#7C2D36]"
+                />
+              </div>
+
+              {resolvedVocalProfile.mode !== "spoken" && (
+                <>
+                  <SliderRow
+                    label="Vibrato Depth"
+                    hint="Vocal modulation bloom"
+                    value={resolvedVocalProfile.vibratoDepth}
+                    min={0}
+                    max={1}
+                    onChange={(v) =>
+                      updateVocalField("vibratoDepth", Number(v.toFixed(2)))
+                    }
+                  />
+                  <SliderRow
+                    label="Vibrato Rate (Hz)"
+                    hint="Oscillation tempo"
+                    value={resolvedVocalProfile.vibratoRateHz}
+                    min={3.5}
+                    max={7.8}
+                    step={0.1}
+                    onChange={(v) =>
+                      updateVocalField("vibratoRateHz", Number(v.toFixed(1)))
+                    }
+                  />
+                  <SliderRow
+                    label="Breathiness"
+                    hint="Glottal air aspiration"
+                    value={resolvedVocalProfile.breathiness}
+                    min={0}
+                    max={0.85}
+                    onChange={(v) =>
+                      updateVocalField("breathiness", Number(v.toFixed(2)))
+                    }
+                  />
+                </>
+              )}
+
+              <SliderRow
+                label="Timbre Brightness"
+                hint="Formant & spectral tilt (dark ↔ crystalline)"
+                value={resolvedVocalProfile.timbreBrightness}
+                min={0.05}
+                max={0.98}
+                onChange={(v) =>
+                  updateVocalField("timbreBrightness", Number(v.toFixed(2)))
+                }
+              />
+              <SliderRow
+                label="Projection Gain"
+                hint="Soloist balance against ensemble"
+                value={resolvedVocalProfile.projectionGain}
+                min={0.5}
+                max={1.4}
+                step={0.02}
+                onChange={(v) =>
+                  updateVocalField("projectionGain", Number(v.toFixed(2)))
+                }
+              />
+              <SliderRow
+                label="Psychometric & Dialogue Coupling"
+                hint="How strongly trauma, Ising J & interlocutors reshape voice"
+                value={resolvedVocalProfile.psychometricCoupling}
+                min={0}
+                max={1}
+                onChange={(v) =>
+                  updateVocalField("psychometricCoupling", Number(v.toFixed(2)))
+                }
+              />
+            </div>
+          </section>
+
+          {/* 2. Lacanian Discourse */}
+          <section className="space-y-2 border-t border-[#E5DFD3] pt-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+                II. Lacanian Discourse Structure
+              </h3>
+              <span className="font-mono-tabular text-[10px] text-[#78716C]">
+                {dossier.discourseSpec.agent}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {DISCOURSE_ORDER.map((disc) => {
+                const spec = LACANIAN_DISCOURSE_SPECS[disc];
+                const isSelected = dossier.discourse === disc;
+                return (
+                  <button
+                    key={disc}
+                    type="button"
+                    onClick={() => updateDiscourse(disc)}
+                    className={`rounded border p-2 text-left transition-colors ${
+                      isSelected
+                        ? "border-[#7C2D36] bg-[#FFFFFF] text-[#1C1917]"
+                        : "border-[#E5DFD3] bg-[#FBF9F5] text-[#57534E] hover:border-[#D4CBB9]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-semibold">{disc}</span>
+                      <span
+                        className={`font-mono-tabular text-[10px] ${
+                          isSelected ? "text-[#7C2D36]" : "text-[#78716C]"
+                        }`}
+                      >
+                        {spec.matheme}
+                      </span>
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-[#57534E]">
+                      {spec.musicalLaw}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 3. DISC Behavioral Vector */}
+          <section className="space-y-2.5 border-t border-[#E5DFD3] pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#1C1917]">
+                III. DISC Behavioral Vector
+              </h3>
+              <button
+                type="button"
+                onClick={syncDerivedFromDisc}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FFFFFF] px-2 py-0.5 text-[10px] font-medium text-[#57534E] hover:border-[#7C2D36] hover:text-[#7C2D36]"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>Sync OCEAN / DT</span>
+              </button>
+            </div>
+            <div className="space-y-2">
+              <SliderRow
+                label="D · Dominance"
+                hint="Register power & velocity"
+                value={activeActor.disc.D}
+                onChange={(v) => updateDisc("D", v)}
+              />
+              <SliderRow
+                label="I · Influence"
+                hint="Ornamental buoyancy"
+                value={activeActor.disc.I}
+                onChange={(v) => updateDisc("I", v)}
+              />
+              <SliderRow
+                label="S · Steadiness"
+                hint="Legato & harmonic grounding"
+                value={activeActor.disc.S}
+                onChange={(v) => updateDisc("S", v)}
+              />
+              <SliderRow
+                label="C · Compliance"
+                hint="Rhythmic quantization"
+                value={activeActor.disc.C}
+                onChange={(v) => updateDisc("C", v)}
+              />
+            </div>
+          </section>
+
+          {/* 4. Cybernetic Big Five (OCEAN) & GRU Gates */}
+          <section className="space-y-2.5 border-t border-[#E5DFD3] pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#1C1917]">
+                IV. Cybernetic Big Five &amp; GRU Gates
+              </h3>
+              <span className="font-mono-tabular text-[10px] font-semibold text-[#8A692C]">
+                r={dossier.gruResetGate.toFixed(2)} · z=
+                {dossier.gruUpdateGate.toFixed(2)}
+              </span>
+            </div>
+            <div className="space-y-2">
+              <SliderRow
+                label="O · Openness"
+                hint="GRU reset gate rᵢ · harmonic extensions"
+                value={dossier.ocean.O}
+                onChange={(v) => updateOcean("O", v)}
+              />
+              <SliderRow
+                label="C · Conscientiousness"
+                hint="GRU update gate zᵢ · crisp attack"
+                value={dossier.ocean.C}
+                onChange={(v) => updateOcean("C", v)}
+              />
+              <SliderRow
+                label="E · Extraversion"
+                hint="Projection & dynamic presence"
+                value={dossier.ocean.E}
+                onChange={(v) => updateOcean("E", v)}
+              />
+              <SliderRow
+                label="A · Agreeableness"
+                hint="Consonance & spectral warmth"
+                value={dossier.ocean.A}
+                onChange={(v) => updateOcean("A", v)}
+              />
+              <SliderRow
+                label="N · Neuroticism"
+                hint="Vibrato tremor & rubato instability"
+                value={dossier.ocean.N}
+                onChange={(v) => updateOcean("N", v)}
+              />
+            </div>
+          </section>
+
+          {/* 5. Dark Triad Operators */}
+          <section className="space-y-2.5 border-t border-[#E5DFD3] pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#7C2D36]">
+                V. Dark Triad Chromatic Operators
+              </h3>
+              <span className="font-mono-tabular text-[10px] font-semibold text-[#7C2D36]">
+                DT={dossier.darkTriadComposite.toFixed(2)}
+                {dossier.dominantDarkTriad
+                  ? ` (${dossier.dominantDarkTriad})`
+                  : ""}
+              </span>
+            </div>
+            <div className="space-y-2">
+              <SliderRow
+                label="Machiavellianism"
+                hint="Semitone chromatic enclosure & grit"
+                value={dossier.darkTriad.machiavellianism}
+                min={0.02}
+                max={0.95}
+                onChange={(v) => updateDarkTriad("machiavellianism", v)}
+              />
+              <SliderRow
+                label="Narcissism"
+                hint="Registral up-octave dominance & lift"
+                value={dossier.darkTriad.narcissism}
+                min={0.02}
+                max={0.95}
+                onChange={(v) => updateDarkTriad("narcissism", v)}
+              />
+              <SliderRow
+                label="Psychopathy"
+                hint="Tritone fracture & sharp staccato cut"
+                value={dossier.darkTriad.psychopathy}
+                min={0.02}
+                max={0.95}
+                onChange={(v) => updateDarkTriad("psychopathy", v)}
+              />
+            </div>
+          </section>
+
+          {/* 6. Cognitive Biases */}
+          <section className="space-y-2.5 border-t border-[#E5DFD3] pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#1C1917]">
+                VI. Cognitive Bias Modulators
+              </h3>
+              <span className="font-mono-tabular text-[10px] text-[#57534E]">
+                {dossier.dominantBias
+                  ? `${dossier.dominantBias.glyph} ${dossier.dominantBias.name}`
+                  : "Balanced"}
+              </span>
+            </div>
+            <div className="space-y-2">
+              <SliderRow
+                label="Confirmation Bias (⟳)"
+                hint="Ostinato pitch lock"
+                value={dossier.biases.confirmation}
+                onChange={(v) => updateBias("confirmation", v)}
+              />
+              <SliderRow
+                label="Anchoring (⚓)"
+                hint="Pedal-tone gravity"
+                value={dossier.biases.anchoring}
+                onChange={(v) => updateBias("anchoring", v)}
+              />
+              <SliderRow
+                label="Scarcity Bias (»)"
+                hint="Compressed rhythmic haste"
+                value={dossier.biases.scarcity}
+                onChange={(v) => updateBias("scarcity", v)}
+              />
+              <SliderRow
+                label="Sunk Cost (↺)"
+                hint="Obsessive motif persistence"
+                value={dossier.biases.sunkCost}
+                onChange={(v) => updateBias("sunkCost", v)}
+              />
+              <SliderRow
+                label="Authority Bias"
+                hint="Cadential obedience"
+                value={dossier.biases.authority}
+                onChange={(v) => updateBias("authority", v)}
+              />
+              <SliderRow
+                label="Affect Heuristic"
+                hint="Dynamic & intervallic exaggeration"
+                value={dossier.biases.affectHeuristic}
+                onChange={(v) => updateBias("affectHeuristic", v)}
+              />
+            </div>
+          </section>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="flex items-center justify-between gap-2 border-t border-[#E5DFD3] bg-[#FFFFFF] px-4 py-3">
+          <button
+            type="button"
+            onClick={onRevertToBaseline}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[#D4CBB9] bg-[#FBF9F5] px-3 py-1.5 text-xs font-medium text-[#57534E] hover:border-[#7C2D36] hover:text-[#1C1917]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Revert to A</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onApply}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[#7C2D36] px-4 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#63222A]"
+          >
+            <Check className="h-3.5 w-3.5" />
+            <span>Apply to Scene</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  );
+}
