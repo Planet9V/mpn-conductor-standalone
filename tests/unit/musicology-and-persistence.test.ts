@@ -2,22 +2,32 @@ import { describe, expect, it } from "vitest";
 import {
   INSTRUMENTS,
   ORCHESTRATION_STYLES,
+  PERFORMANCE_LANGUAGES,
   SCENARIO_PRESETS,
   applyAiComposedMeasures,
+  applyGenreEnsembleToActors,
   buildActorPsychometricDossier,
   buildDefaultVocalProfileForMode,
+  buildGenreAwareProgression,
   compileLyriaOrchestrationPrompt,
   computeCounterfactualDelta,
   exportScoreToMidi,
+  findMatchingActor,
   generateOrchestratedScore,
+  getPerformanceLanguageSpec,
+  normalizeCharacterName,
   type ActorConfig,
   type AiComposedStavePayload,
+  type HarmonySystem,
   type LacanianDiscourse,
 } from "@/lib/psychometric-calculus";
 import {
   ALL_INSTRUMENT_PATCH_IDS,
+  computeSwungBeatTime,
   resolveInstrumentPatch,
 } from "@/lib/playback-engine";
+import { renderScoreToNodeWav } from "@/lib/node-wav-renderer";
+import { analyzeWavBytesTelemetry } from "@/lib/genre-qa-types";
 import {
   computeBeamGroups,
   computeMeasureRests,
@@ -47,6 +57,13 @@ import {
   type PerturbationEvent,
 } from "@/lib/narrative-continuity";
 import {
+  classifyGenerationError,
+  computeAuditAnalytics,
+  exportAuditRecordsAsJson,
+  exportAuditRecordsAsMarkdown,
+  type GenerationAuditRecord,
+} from "@/lib/generation-audit-log";
+import {
   exportMultiMovementMidi,
   normalizePcmChannels,
 } from "@/lib/suite-audio";
@@ -74,9 +91,22 @@ import {
   buildPsychohistoricalAtlasSeries,
   computeBorromeanRingPoint,
   computeThomDiscriminant,
+  deriveEmotionalCinemaPalette,
   evaluateThomCuspPotential,
   extractAudioEnergyBands,
 } from "@/lib/observatory-renderer";
+import {
+  FastAttackEnvelopeTracker,
+  computeActiveCharacterImpulses,
+  resolveAudiblePlaybackTimeSec,
+} from "@/lib/audio-sync-clock";
+import {
+  buildDistilledInstrumentalFallback,
+  buildUltraSafeConcertFallback,
+  convertPromptToPureInstrumental,
+  softenTragicLyricsForAudioFilter,
+  stripProtectedNamesForLyria,
+} from "@/lib/lyria-prompt-recovery";
 
 describe("Tier 1: Musicology, Notation, Parser & Persistence Invariants", () => {
   it("defines 17 distinct musical genres with valid instrument allocations", () => {
@@ -104,9 +134,41 @@ describe("Tier 1: Musicology, Notation, Parser & Persistence Invariants", () => 
     }
   });
 
-  it("maps all 15 orchestral instruments 1-to-1 to dedicated Web Audio patches", () => {
-    expect(INSTRUMENTS.length).toBe(15);
-    expect(ALL_INSTRUMENT_PATCH_IDS.length).toBe(15);
+  it("maps all 23 instruments (15 original orchestral + 8 native genre) 1-to-1 to dedicated Web Audio patches", () => {
+    expect(INSTRUMENTS.length).toBe(23);
+    expect(ALL_INSTRUMENT_PATCH_IDS.length).toBe(23);
+
+    const original15 = [
+      "violin",
+      "viola",
+      "cello",
+      "double_bass",
+      "flute",
+      "oboe",
+      "clarinet",
+      "bassoon",
+      "tenor_saxophone",
+      "french_horn",
+      "trumpet",
+      "trombone",
+      "piano",
+      "harp",
+      "timpani",
+    ];
+    const native8 = [
+      "upright_bass_pizz",
+      "muted_trumpet",
+      "jazz_brush_kit",
+      "harpsichord",
+      "pipe_organ",
+      "acoustic_guitar",
+      "analog_synth",
+      "ambient_electric_guitar",
+    ];
+    const ids = new Set(INSTRUMENTS.map((i) => i.id));
+    for (const id of [...original15, ...native8]) {
+      expect(ids.has(id)).toBe(true);
+    }
 
     const mappedPatches = new Set<string>();
     for (const inst of INSTRUMENTS) {
@@ -115,7 +177,7 @@ describe("Tier 1: Musicology, Notation, Parser & Persistence Invariants", () => 
       expect(patch).toBe(inst.id);
       mappedPatches.add(patch);
     }
-    expect(mappedPatches.size).toBe(15);
+    expect(mappedPatches.size).toBe(23);
   });
 
   it("preserves whole-measure rests and sixteenth-note (0.25) subdivisions in applyAiComposedMeasures", () => {
@@ -1525,4 +1587,690 @@ Every hidden ledger shall answer before this court adjourns.
     expect(getUiThemeDefinition("cupertino").swatches.scorePaper).toBe("#FFFFFF");
     expect(getUiThemeDefinition("monolith").swatches.scorePaper).toBe("#FFFFFF");
   });
+
+  it("derives distinct emotion-mapped theatrical cinema palettes across RSI registers with clamped trauma", () => {
+    const realHigh = deriveEmotionalCinemaPalette("Real", 0.92, 0.78, 0.25);
+    const symbolicCalm = deriveEmotionalCinemaPalette("Symbolic", 0.3, 0.35, 0.8);
+    const imaginaryWarm = deriveEmotionalCinemaPalette("Imaginary", 0.45, 0.5, 0.72);
+    const clamped = deriveEmotionalCinemaPalette("Real", 4.5, -2.0, 99);
+
+    expect(realHigh.register).toBe("real");
+    expect(realHigh.moodLabel).toBe("Incandescent Rupture");
+    expect(realHigh.primaryGlowRgb[0]).toBeGreaterThan(realHigh.primaryGlowRgb[2]);
+
+    expect(symbolicCalm.register).toBe("symbolic");
+    expect(symbolicCalm.primaryGlowRgb[2]).toBeGreaterThan(symbolicCalm.primaryGlowRgb[0]);
+
+    expect(imaginaryWarm.register).toBe("imaginary");
+    expect(imaginaryWarm.moodLabel).toBe("Luminous Reverie");
+    expect(imaginaryWarm.deepBg).not.toBe(symbolicCalm.deepBg);
+
+    for (const channel of clamped.primaryGlowRgb) {
+      expect(channel).toBeGreaterThanOrEqual(0);
+      expect(channel).toBeLessThanOrEqual(255);
+    }
+  });
+
+  it("achieves sub-50ms hardware-compensated audio-visual sync, single-frame attack tracking, and character note impulses", () => {
+    // 1. Hardware DAC timestamp compensation (48ms pipeline ahead of speakers)
+    const mockDacCtx = {
+      currentTime: 10.048,
+      baseLatency: 0.012,
+      outputLatency: 0.036,
+      getOutputTimestamp: () => ({
+        contextTime: 10.0,
+        performanceTime: 5000.0,
+      }),
+    } as unknown as AudioContext;
+
+    const dacResolved = resolveAudiblePlaybackTimeSec({
+      ctx: mockDacCtx,
+      playbackStartCtxTime: 8.0,
+      frameNowMs: 5008.0, // 8ms into display frame
+      durationSec: 30,
+      avOffsetMs: 0,
+    });
+    expect(dacResolved.dacLocked).toBe(true);
+    expect(dacResolved.audibleTimeSec).toBeCloseTo(2.008, 3);
+    expect(dacResolved.compensatedLatencyMs).toBeCloseTo(48, 0);
+    expect(dacResolved.effectiveSkewMs).toBeLessThan(50);
+
+    // Fallback path without getOutputTimestamp still subtracts baseLatency + outputLatency
+    const mockFallbackCtx = {
+      currentTime: 10.04,
+      baseLatency: 0.01,
+      outputLatency: 0.03,
+    } as unknown as AudioContext;
+    const fallbackResolved = resolveAudiblePlaybackTimeSec({
+      ctx: mockFallbackCtx,
+      playbackStartCtxTime: 8.0,
+      frameNowMs: 5008.0,
+      durationSec: 30,
+      avOffsetMs: 10,
+    });
+    expect(fallbackResolved.dacLocked).toBe(false);
+    expect(fallbackResolved.audibleTimeSec).toBeCloseTo(2.01, 3);
+    expect(fallbackResolved.effectiveSkewMs).toBeLessThan(50);
+
+    // 2. FastAttackEnvelopeTracker reaches >85% of transient step within a single 16.6ms frame
+    const tracker = new FastAttackEnvelopeTracker();
+    tracker.update(
+      { bass: 0.05, mid: 0.05, treble: 0.05, rms: 0.05, peak: 0.05 },
+      1000
+    );
+    const hit = tracker.update(
+      { bass: 0.95, mid: 0.88, treble: 0.72, rms: 0.9, peak: 0.96 },
+      1016.6
+    );
+    expect(hit.bands.bass).toBeGreaterThan(0.84);
+    expect(hit.onsetFlux).toBeGreaterThan(0.5);
+
+    // 3. Per-character note impulses peak at exact written note onset
+    const preset = SCENARIO_PRESETS[0];
+    const score = generateOrchestratedScore({
+      title: "Sync Impulse Test",
+      psychometrics: preset.psychometrics,
+      styleId: preset.styleId,
+      actors: preset.actors.slice(0, 2),
+      keyRoot: "D",
+      timeSignature: "4/4",
+      barCount: 4,
+    });
+    const firstStave = score.staves[0];
+    const firstNote = firstStave.measures[0].notes[0];
+    const noteTimeSec = (firstNote.startBeat * 60) / score.tempo;
+    const impulses = computeActiveCharacterImpulses(score, noteTimeSec + 0.004);
+    expect(impulses[firstStave.actorId].attack).toBeGreaterThan(0.45);
+    expect(impulses[firstStave.actorId].sustain).toBeGreaterThan(0.35);
+  });
+
+  it("sanitizes Hamlet Act I Scene 5 tragic lyrics and strips multi-voice vocal blocks cleanly during Lyria 3 recovery", () => {
+    const preset = SCENARIO_PRESETS[0];
+    const scene5 = preset.scenes.find((s) => s.id === "hamlet-1-5")!;
+    expect(scene5).toBeDefined();
+
+    const rawScene5Text = scene5.dialogueLines
+      .map((l) => `${l.speaker.toUpperCase()}\n${l.text}`)
+      .join("\n\n");
+
+    const multiVoiceActors: ActorConfig[] = preset.actors
+      .slice(0, 2)
+      .map((a, idx) => ({
+        ...a,
+        vocalProfile: buildDefaultVocalProfileForMode(
+          idx === 0 ? "dramatic_recitative" : "art_song",
+          idx === 0 ? "baritone" : "tenor"
+        ),
+      }));
+
+    const score = generateOrchestratedScore({
+      title: `${preset.title} — ${scene5.act}, ${scene5.sceneNumber}: ${scene5.title}`,
+      psychometrics: scene5.psychometrics ?? preset.psychometrics,
+      styleId: scene5.styleId ?? preset.styleId,
+      actors: multiVoiceActors,
+      keyRoot: scene5.keyRoot ?? "D",
+      timeSignature: scene5.timeSignature ?? "4/4",
+      barCount: 8,
+      singText: true,
+      lyricText: rawScene5Text,
+      stagingContext: {
+        playIntro: preset.playIntro,
+        playSetting: preset.playSetting,
+        sceneLabel: `${scene5.act}, ${scene5.sceneNumber} — ${scene5.title}`,
+        sceneIntro: scene5.intro,
+        sceneSetting: scene5.setting,
+        stageDirections: scene5.stageDirections,
+        dialogueLines: scene5.dialogueLines,
+      },
+    });
+
+    const compiled = compileLyriaOrchestrationPrompt(score, {
+      model: "lyria-3-pro-preview",
+    });
+
+    // Stage directions in atmosphere line must not leak actor names ("Ghost" or "Hamlet")
+    const atmosphereLine =
+      compiled
+        .split("\n")
+        .find((line) => line.startsWith("Evoke the cinematic atmosphere of:")) ??
+      "";
+    expect(atmosphereLine.toLowerCase()).not.toContain("hamlet");
+
+    // Softening tragic vocabulary adapts Hamlet Act I Scene 5 trigger words cleanly
+    const softened = softenTragicLyricsForAudioFilter(compiled);
+    expect(softened.toLowerCase()).not.toContain("murder");
+    expect(softened.toLowerCase()).not.toContain("revenge");
+    expect(softened.toLowerCase()).not.toContain("tormenting flames");
+
+    // Multi-voice vocal blocks MUST be completely stripped during pure instrumental fallback
+    expect(compiled).toContain("Multi-voice vocal ensemble performance");
+    const pureInstrumental = convertPromptToPureInstrumental(compiled);
+    expect(pureInstrumental).not.toContain("Multi-voice vocal ensemble performance");
+    expect(pureInstrumental).not.toContain("Lyrics:");
+    expect(pureInstrumental).toContain("Purely instrumental acoustic recording");
+
+    // Distilled fallback produces a clean compact acoustic master prompt preserving key and style
+    const distilled = buildDistilledInstrumentalFallback(compiled);
+    expect(distilled.length).toBeLessThan(700);
+    expect(distilled).toContain("Key of ");
+    expect(distilled).toContain("Purely instrumental");
+  });
+
+  it("scrubs all composer/artist/brand proper nouns across all 17 Lyria styles and compiles Macbeth Act II Scene 1 cleanly for multi-voice play staging", () => {
+    const macbethPreset = SCENARIO_PRESETS.find((p) => p.id === "macbeth")!;
+    expect(macbethPreset).toBeDefined();
+    const daggerScene = macbethPreset.scenes.find((s) => s.id === "macbeth-2-1")!;
+    expect(daggerScene).toBeDefined();
+
+    // Macbeth Act II Scene 1 now includes authentic multi-character dialogue (Banquo + Macbeth)
+    const distinctSpeakers = new Set(daggerScene.dialogueLines.map((l) => l.speaker));
+    expect(distinctSpeakers.size).toBeGreaterThanOrEqual(2);
+    expect(distinctSpeakers.has("Banquo")).toBe(true);
+    expect(distinctSpeakers.has("Macbeth")).toBe(true);
+
+    // Every one of the 17 orchestration styles must compile to a Lyria 3 prompt with ZERO protected artist/composer/brand names
+    const forbiddenNames = [
+      /\bWagner(?:ian)?\b/i,
+      /\bBayreuth\b/i,
+      /\bJ\.?\s*S\.?\s*Bach\b/i,
+      /\bHaydn\b/i,
+      /\bMozart\b/i,
+      /\bPhilip\s+Glass\b/i,
+      /\bSteve\s+Reich\b/i,
+      /\bRadiohead\b/i,
+      /\bSigur\s+Rós\b/i,
+      /\bChopin\b/i,
+      /\bSteinway\b/i,
+      /\bGabrieli\b/i,
+      /\bCopland\b/i,
+      /\bArvo\s+Pärt\b/i,
+      /\bMorton\s+Feldman\b/i,
+      /\bLigeti\b/i,
+      /\bAbbey\s+Road\b/i,
+      /\bMusikverein\b/i,
+      /\bMoog\b/i,
+      /\bRainbow\s+Studio\b/i,
+      /\bDolby\b/i,
+    ];
+
+    for (const style of ORCHESTRATION_STYLES) {
+      const score = generateOrchestratedScore({
+        title: `${macbethPreset.title} — ${daggerScene.act}, ${daggerScene.sceneNumber}: ${daggerScene.title}`,
+        psychometrics: daggerScene.psychometrics ?? macbethPreset.psychometrics,
+        styleId: style.id,
+        actors: macbethPreset.actors,
+        keyRoot: daggerScene.keyRoot ?? "C",
+        timeSignature: daggerScene.timeSignature ?? "4/4",
+        barCount: 8,
+        singText: true,
+        lyricText: daggerScene.dialogueLines
+          .map((l) => `${l.speaker.toUpperCase()}\n${l.text}`)
+          .join("\n\n"),
+        stagingContext: {
+          playIntro: macbethPreset.playIntro,
+          playSetting: macbethPreset.playSetting,
+          sceneLabel: `${daggerScene.act}, ${daggerScene.sceneNumber} — ${daggerScene.title}`,
+          sceneIntro: daggerScene.intro,
+          sceneSetting: daggerScene.setting,
+          stageDirections: daggerScene.stageDirections,
+          dialogueLines: daggerScene.dialogueLines,
+        },
+      });
+
+      const stagedUnderscorePrompt = compileLyriaOrchestrationPrompt(score, {
+        model: "lyria-3-pro-preview",
+        forceInstrumental: true,
+      });
+
+      // forceInstrumental strips sung lyrics so multi-voice TTS actors perform cleanly over the ensemble
+      expect(stagedUnderscorePrompt).not.toContain("Lyrics:");
+      expect(stagedUnderscorePrompt).toContain("Purely instrumental");
+      expect(stagedUnderscorePrompt).toContain("zero vocals");
+      for (const rx of forbiddenNames) {
+        expect(stagedUnderscorePrompt).not.toMatch(rx);
+      }
+    }
+
+    // Ultra-safe emergency fallback extracts key/BPM/meter cleanly even from arbitrary custom prompts
+    const scrubbed = stripProtectedNamesForLyria(
+      "Wagnerian Bayreuth recording in the style of Radiohead and Philip Glass."
+    );
+    expect(scrubbed).not.toMatch(/Wagnerian|Bayreuth|Radiohead|Philip Glass/i);
+
+    const emergency = buildUltraSafeConcertFallback(
+      "Key of C minor, 74 BPM in 4/4 time, custom director text."
+    );
+    expect(emergency).toContain("Key of C minor, 74 BPM in 4/4 time.");
+    expect(emergency).toContain("Purely instrumental");
+  });
+
+  it("classifies Safari Load failed faults and exports structured JSON/Markdown audit dossiers for 4 singing voices", () => {
+    const loadFailed = classifyGenerationError(new TypeError("Load failed"));
+    expect(loadFailed.category).toBe("network_load_failed");
+    expect(loadFailed.diagnosticHint).toContain("WebKit/Safari");
+
+    const safetyErr = classifyGenerationError(
+      new Error("Lyria 3 completed without returning audio data.")
+    );
+    expect(safetyErr.category).toBe("safety_or_recitation");
+
+    const sampleRecords: GenerationAuditRecord[] = [
+      {
+        id: "gen_test_4sing_ok",
+        startedAtIso: "2026-12-13T17:00:00.000Z",
+        completedAtIso: "2026-12-13T17:00:42.000Z",
+        durationMs: 42000,
+        source: "conductor",
+        status: "succeeded",
+        scope: "music",
+        engine: "exact-score-audio",
+        sceneTitle: "Act II, Scene 1 — The Vision of the Dagger",
+        playTitle: "Macbeth",
+        styleName: "Chamber Romanticism",
+        styleId: "chamber_romantic",
+        tempoBpm: 76,
+        totalBars: 16,
+        singLyrics: true,
+        singingVoiceCount: 4,
+        spokenVoiceCount: 0,
+        cast: [
+          { name: "Macbeth", vocalMode: "operatic", vocalFach: "tenor", isSinging: true },
+          { name: "Lady Macbeth", vocalMode: "art_song", vocalFach: "soprano", isSinging: true },
+          { name: "Banquo", vocalMode: "dramatic_recitative", vocalFach: "bass", isSinging: true },
+          { name: "Fleance", vocalMode: "chamber_choir", vocalFach: "alto", isSinging: true },
+        ],
+        requestPayloadBytes: 9400,
+        compiledPrompt: "Exact Score Multi-Stave Composition · 4 singing roles",
+        promptCharacterCount: 53,
+        composeJobId: "job-compose-4v",
+        musicOutputBytes: 4200000,
+        musicDurationSec: 50.5,
+        staveCount: 4,
+        notices: [],
+        stages: [
+          { atMs: 0, label: "Queued /api/score/compose", status: "info" },
+          { atMs: 42000, label: "Rendered exact-score WAV", status: "ok" },
+        ],
+      },
+      {
+        id: "gen_test_4sing_fail",
+        startedAtIso: "2026-12-13T16:50:00.000Z",
+        completedAtIso: "2026-12-13T16:50:31.000Z",
+        durationMs: 31000,
+        source: "conductor",
+        status: "failed",
+        scope: "music",
+        engine: "exact-score-audio",
+        sceneTitle: "Act II, Scene 1 — The Vision of the Dagger",
+        playTitle: "Macbeth",
+        styleName: "Chamber Romanticism",
+        styleId: "chamber_romantic",
+        tempoBpm: 76,
+        totalBars: 16,
+        singLyrics: true,
+        singingVoiceCount: 4,
+        spokenVoiceCount: 0,
+        cast: [
+          { name: "Macbeth", vocalMode: "operatic", vocalFach: "tenor", isSinging: true },
+          { name: "Lady Macbeth", vocalMode: "art_song", vocalFach: "soprano", isSinging: true },
+          { name: "Banquo", vocalMode: "dramatic_recitative", vocalFach: "bass", isSinging: true },
+          { name: "Fleance", vocalMode: "chamber_choir", vocalFach: "alto", isSinging: true },
+        ],
+        requestPayloadBytes: 9400,
+        compiledPrompt: "Exact Score Multi-Stave Composition · 4 singing roles",
+        promptCharacterCount: 53,
+        notices: [],
+        stages: [{ atMs: 31000, label: "Failed: Load failed", status: "error" }],
+        errorMessage: "Load failed",
+        errorCategory: "network_load_failed",
+        diagnosticHint: loadFailed.diagnosticHint,
+      },
+    ];
+
+    const analytics = computeAuditAnalytics(sampleRecords);
+    expect(analytics.totalRuns).toBe(2);
+    expect(analytics.succeededRuns).toBe(1);
+    expect(analytics.failedRuns).toBe(1);
+    expect(analytics.multiSingingVoiceRuns).toBe(2);
+    expect(analytics.multiSingingSuccessRatePct).toBe(50);
+    expect(analytics.categoryBreakdown.network_load_failed).toBe(1);
+
+    const jsonExport = JSON.parse(exportAuditRecordsAsJson(sampleRecords));
+    expect(jsonExport.analytics.totalRuns).toBe(2);
+    expect(jsonExport.records).toHaveLength(2);
+
+    const mdExport = exportAuditRecordsAsMarkdown(sampleRecords);
+    expect(mdExport).toContain("# Generation Forensic Audit & Diagnostic Report");
+    expect(mdExport).toContain("4 sing / 0 spoken");
+    expect(mdExport).toContain("network_load_failed");
+    expect(mdExport).toContain("job-compose-4v");
+  });
+
+  it("prioritizes edited rawText over stale staging dialogueLines in extractPerformanceLibretto while preserving matching metadata", () => {
+    const libretto = extractPerformanceLibretto({
+      rawText: [
+        "[Thunder over the battlements]",
+        "GHOST (hollow): Remember me when the bells toll.",
+        "HAMLET: I swear upon my father's sword.",
+        "HORATIO: My lord, what vision speaks to you?",
+        "MARCELLUS: Look how it stalks away!",
+      ].join("\n"),
+      staging: {
+        sceneLabel: "Act I, Scene 5",
+        sceneIntro: "Preset intro",
+        sceneSetting: "Battlements",
+        stageDirections: ["Wind howls"],
+        dialogueLines: [
+          {
+            id: "old-1",
+            speaker: "Ghost",
+            cueDirection: "spectral",
+            tone: "haunting",
+            pace: "largo",
+            text: "Remember me when the bells toll.",
+          },
+          {
+            id: "old-2",
+            speaker: "StaleCharacter",
+            cueDirection: "",
+            text: "This stale line was replaced by the user.",
+          },
+        ],
+      },
+    });
+
+    expect(libretto.spokenLines).toHaveLength(4);
+    expect(libretto.distinctSpeakers).toEqual([
+      "Ghost",
+      "Hamlet",
+      "Horatio",
+      "Marcellus",
+    ]);
+    expect(libretto.spokenLines[0].tone).toBe("haunting");
+    expect(libretto.spokenLines[0].pace).toBe("largo");
+    expect(libretto.pureSpokenText).not.toContain("stale line");
+    expect(libretto.pureSpokenText).toContain("I swear upon my father's sword.");
+    expect(libretto.stageDirections).toContain("Wind howls");
+    expect(libretto.stageDirections).toContain("Thunder over the battlements");
+  });
+
+  it("parses multi-actor scripts with wrapped speeches, mixed-case speakers, and Shakespearean folio periods without losing speaker attribution", () => {
+    const parsed = parseRawPlayText(
+      [
+        "ACT II, SCENE 1: Courtyard of Inverness",
+        "MACBETH: Is this a dagger which I see before me,",
+        "The handle toward my hand? Come, let me clutch thee.",
+        "",
+        "LADY MACBETH. My hands are of your colour, yet I shame to wear a heart so white.",
+        "banquo (guarded): Who's there? Give me my sword.",
+        "FLEANCE",
+        "The moon is down; I have not heard the clock.",
+      ].join("\n")
+    );
+
+    expect(parsed.scenes).toHaveLength(1);
+    const lines = parsed.scenes[0].dialogueLines;
+    expect(lines).toHaveLength(4);
+    expect(lines.map((l) => l.speaker)).toEqual([
+      "Macbeth",
+      "Lady Macbeth",
+      "Banquo",
+      "Fleance",
+    ]);
+    expect(lines[0].text).toContain("Is this a dagger");
+    expect(lines[0].text).toContain("Come, let me clutch thee.");
+    expect(lines[1].text).toContain("wear a heart so white.");
+    expect(lines[2].cueDirection).toBe("guarded");
+    expect(lines[3].text).toContain("The moon is down");
+
+    // Verify honorific-distinct characters never collapse onto the same actor/voice
+    const cast: ActorConfig[] = [
+      {
+        id: "m1",
+        name: "Macbeth",
+        role: "Protagonist",
+        disc: { D: 0.8, I: 0.4, S: 0.3, C: 0.5 },
+        instrumentId: "french_horn",
+        voiceName: "Orus",
+      },
+      {
+        id: "m2",
+        name: "Lady Macbeth",
+        role: "Instigator",
+        disc: { D: 0.9, I: 0.6, S: 0.2, C: 0.7 },
+        instrumentId: "violin",
+        voiceName: "Kore",
+      },
+    ];
+    expect(normalizeCharacterName("Macbeth")).not.toBe(
+      normalizeCharacterName("Lady Macbeth")
+    );
+    expect(findMatchingActor(cast, "Macbeth")?.voiceName).toBe("Orus");
+    expect(findMatchingActor(cast, "Lady Macbeth")?.voiceName).toBe("Kore");
+  });
+
+  it("enables Lyria 3 singing from per-actor vocal roles without requiring the global singText checkbox and supports Dutch and German vocal directives", () => {
+    const langIds = PERFORMANCE_LANGUAGES.map((l) => l.id);
+    expect(langIds).toContain("en");
+    expect(langIds).toContain("nl");
+    expect(langIds).toContain("de");
+    expect(getPerformanceLanguageSpec("nl").label).toContain("Dutch");
+    expect(getPerformanceLanguageSpec("de").label).toContain("German");
+    expect(getPerformanceLanguageSpec("unknown").id).toBe("en");
+
+    const actorsWithExplicitSinger: ActorConfig[] = [
+      {
+        id: "singer-1",
+        name: "Macbeth",
+        role: "Protagonist",
+        disc: { D: 0.8, I: 0.4, S: 0.3, C: 0.6 },
+        instrumentId: "cello",
+        vocalProfile: buildDefaultVocalProfileForMode("operatic", "baritone"),
+      },
+      {
+        id: "spoken-2",
+        name: "Lady Macbeth",
+        role: "Instigator",
+        disc: { D: 0.85, I: 0.55, S: 0.25, C: 0.7 },
+        instrumentId: "violin",
+        vocalProfile: buildDefaultVocalProfileForMode("spoken", "soprano"),
+      },
+    ];
+
+    const score = generateOrchestratedScore({
+      title: "Macbeth Act II",
+      psychometrics: SCENARIO_PRESETS[0].psychometrics,
+      styleId: "chamber_classical",
+      actors: actorsWithExplicitSinger,
+      keyRoot: "D",
+      timeSignature: "4/4",
+      barCount: 8,
+      singText: false,
+      lyricText: "MACBETH: Is this a dagger which I see before me?",
+    });
+
+    const dutchPrompt = compileLyriaOrchestrationPrompt(score, {
+      language: "nl",
+    });
+    expect(dutchPrompt).not.toContain("Purely instrumental, no vocals");
+    expect(dutchPrompt).toContain("Vocal soloist direction:");
+    expect(dutchPrompt).toContain("Lyrics:");
+    expect(dutchPrompt).toContain("Vocal performance language:");
+    expect(dutchPrompt).toContain("Dutch (Nederlands)");
+
+    const germanPrompt = compileLyriaOrchestrationPrompt(score, {
+      language: "de",
+    });
+    expect(germanPrompt).toContain("Vocal performance language:");
+    expect(germanPrompt).toContain("German (Deutsch)");
+
+    const instrumentalOverridePrompt = compileLyriaOrchestrationPrompt(score, {
+      language: "de",
+      forceInstrumental: true,
+    });
+    expect(instrumentalOverridePrompt).toContain("Purely instrumental");
+    expect(instrumentalOverridePrompt).not.toContain(
+      "Vocal performance language:"
+    );
+  });
+
+  it("delivers idiom-faithful harmony systems, genre ensemble auto-adaptation, swing timing, idiom-pure Lyria prompts, and distinct Node WAV telemetry across genres", () => {
+    const basePsych = SCENARIO_PRESETS[0].psychometrics;
+    const baseActors = SCENARIO_PRESETS[0].actors;
+
+    // 1. All 6 harmony systems produce distinct, idiom-accurate chord vocabularies
+    const systems: HarmonySystem[] = [
+      "romantic_neoriemannian",
+      "jazz_extended",
+      "baroque_functional",
+      "impressionist_planing",
+      "modal_drone",
+      "dark_kinetic",
+    ];
+    for (const sys of systems) {
+      const st = ORCHESTRATION_STYLES.find((o) => o.harmonySystem === sys);
+      expect(st).toBeDefined();
+      const prog = buildGenreAwareProgression({
+        style: st!,
+        rootPc: 2,
+        initialQuality: "minor",
+        dominantRegister: "Symbolic",
+        barCount: 8,
+        preferFlat: true,
+        calculusAuthority: 0.5,
+      });
+      expect(prog).toHaveLength(8);
+    }
+    const jazzStyle = ORCHESTRATION_STYLES.find((o) => o.id === "jazz_noir")!;
+    const jazzProg = buildGenreAwareProgression({
+      style: jazzStyle,
+      rootPc: 2,
+      initialQuality: "minor",
+      dominantRegister: "Symbolic",
+      barCount: 8,
+      preferFlat: true,
+      calculusAuthority: 0.5,
+    });
+    expect(jazzProg.some((c) => /7|9|alt|ø/.test(c.symbol))).toBe(true);
+
+    const impStyle = ORCHESTRATION_STYLES.find(
+      (o) => o.harmonySystem === "impressionist_planing"
+    )!;
+    const impProg = buildGenreAwareProgression({
+      style: impStyle,
+      rootPc: 2,
+      initialQuality: "major",
+      dominantRegister: "Imaginary",
+      barCount: 8,
+      preferFlat: false,
+      calculusAuthority: 0.5,
+    });
+    expect(impProg.some((c) => /maj9|#11|9/.test(c.symbol))).toBe(true);
+
+    const modalStyle = ORCHESTRATION_STYLES.find(
+      (o) => o.harmonySystem === "modal_drone"
+    )!;
+    const modalProg = buildGenreAwareProgression({
+      style: modalStyle,
+      rootPc: 2,
+      initialQuality: "minor",
+      dominantRegister: "Symbolic",
+      barCount: 8,
+      preferFlat: false,
+      calculusAuthority: 0.5,
+    });
+    expect(modalProg.some((c) => /sus2|add9|5/.test(c.symbol))).toBe(true);
+
+    // 2. applyGenreEnsembleToActors maps native instruments & activates SATB choir on sacred_choral
+    const jazzCast = applyGenreEnsembleToActors(baseActors, "jazz_noir").actors;
+    expect(jazzCast[0].instrumentId).toBe("tenor_saxophone");
+    expect(jazzCast[1].instrumentId).toBe("upright_bass_pizz");
+
+    const choirCast = applyGenreEnsembleToActors(
+      baseActors,
+      "sacred_choral"
+    ).actors;
+    expect(choirCast[0].instrumentId).toBe("pipe_organ");
+    expect(choirCast.some((a) => a.vocalProfile?.mode === "chamber_choir")).toBe(
+      true
+    );
+
+    // 3. Real swing beat calculation shifts off-beat eighths cleanly when swingRatio > 0
+    expect(computeSwungBeatTime(0, 0.28)).toBe(0);
+    expect(computeSwungBeatTime(0.5, 0)).toBe(0.5);
+    expect(computeSwungBeatTime(0.5, 0.28)).toBeCloseTo(0.64, 4);
+    expect(computeSwungBeatTime(1.5, 0.28)).toBeCloseTo(1.64, 4);
+
+    // 4. Idiom-pure Lyria prompts never inject "theatrical orchestral piece" into Jazz or Electronic genres
+    const jazzScore = generateOrchestratedScore({
+      title: "Midnight Jazz Study",
+      psychometrics: basePsych,
+      styleId: "jazz_noir",
+      actors: jazzCast,
+      keyRoot: "D",
+      timeSignature: "4/4",
+      barCount: 8,
+      calculusAuthority: 0.5,
+    });
+    const jazzLyria = compileLyriaOrchestrationPrompt(jazzScore);
+    expect(jazzLyria.toLowerCase()).not.toContain("theatrical orchestral piece");
+    expect(jazzLyria.toLowerCase()).toContain("jazz");
+    expect(jazzLyria.toLowerCase()).toContain("swing");
+
+    const synthCast = applyGenreEnsembleToActors(
+      baseActors,
+      "dark_synth_pulse"
+    ).actors;
+    const synthScore = generateOrchestratedScore({
+      title: "Analog Pulse Study",
+      psychometrics: basePsych,
+      styleId: "dark_synth_pulse",
+      actors: synthCast,
+      keyRoot: "D",
+      timeSignature: "4/4",
+      barCount: 8,
+      calculusAuthority: 0.5,
+    });
+    const synthLyria = compileLyriaOrchestrationPrompt(synthScore);
+    expect(synthLyria.toLowerCase()).not.toContain("theatrical orchestral piece");
+    expect(synthLyria.toLowerCase()).toContain("electronic");
+
+    // 5. Pure-TS Node WAV renderer + Agent 1 acoustic telemetry produce valid non-silent stereo WAVs
+    const coolCast = applyGenreEnsembleToActors(
+      baseActors,
+      "cool_quartet"
+    ).actors;
+    const coolScore = generateOrchestratedScore({
+      title: "Cool Quartet Dry Study",
+      psychometrics: basePsych,
+      styleId: "cool_quartet",
+      actors: coolCast,
+      keyRoot: "F",
+      timeSignature: "4/4",
+      barCount: 4,
+      calculusAuthority: 0.5,
+    });
+    const sacredScore = generateOrchestratedScore({
+      title: "Cathedral Choir Vault Study",
+      psychometrics: basePsych,
+      styleId: "sacred_choral",
+      actors: choirCast,
+      keyRoot: "D",
+      timeSignature: "4/4",
+      barCount: 4,
+      calculusAuthority: 0.5,
+    });
+
+    const coolWav = renderScoreToNodeWav(coolScore, { maxBars: 4 });
+    const sacredWav = renderScoreToNodeWav(sacredScore, { maxBars: 4 });
+    const coolTel = analyzeWavBytesTelemetry(coolWav.wavBytes);
+    const sacredTel = analyzeWavBytesTelemetry(sacredWav.wavBytes);
+
+    expect(coolTel.durationSec).toBeGreaterThan(2);
+    expect(coolTel.rmsDb).toBeGreaterThan(-32);
+    expect(sacredTel.rmsDb).toBeGreaterThan(-32);
+    expect(sacredTel.tailDecayRatio).toBeGreaterThan(coolTel.tailDecayRatio);
+  });
 });
+
+

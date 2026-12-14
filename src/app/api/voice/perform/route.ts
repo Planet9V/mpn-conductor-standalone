@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ThinkingLevel, Type } from "@google/genai";
 import {
   FLAGSHIP_GEMINI_MODELS,
   formatGeminiError,
+  getGeminiClient,
   getGeminiTtsClient,
 } from "@/lib/server/gemini-client";
 import {
@@ -18,11 +20,14 @@ import {
   VOCAL_FACH_SPECS,
   VOCAL_STYLES,
   findMatchingActor,
+  getPerformanceLanguageSpec,
   normalizeCharacterName,
   recommendVoiceForActor,
   type ActorConfig,
   type ActorVocalProfile,
   type DramaticVoiceName,
+  type PerformanceLanguageId,
+  type PerformanceLanguageSpec,
   type PsychometricState,
 } from "@/lib/psychometric-calculus";
 
@@ -39,6 +44,8 @@ interface VoicePerformBody {
   psychometrics?: PsychometricState;
   /** Optional target orchestral duration (seconds) so spoken turns pace dramatically across the full movement. */
   targetDurationSec?: number;
+  /** Target theatrical performance language (e.g. "en", "nl" Dutch, "de" German). */
+  language?: PerformanceLanguageId;
   async?: boolean;
 }
 
@@ -61,7 +68,8 @@ function buildPsychometricStyleDirective(
   psych: PsychometricState | undefined,
   tone?: string,
   pace?: string,
-  cueDirection?: string
+  cueDirection?: string,
+  langSpec?: PerformanceLanguageSpec
 ): string {
   const vp = actor?.vocalProfile;
   const fachLabel = vp ? VOCAL_FACH_SPECS[vp.fach]?.label ?? "Mezzo-Soprano" : "";
@@ -81,7 +89,11 @@ function buildPsychometricStyleDirective(
     openingCue = `Theatrical ${fachLabel} operatic recitative performer blending crisp dramatic speech inflection with poised musical cadence — never reading character names or stage cues`;
   }
 
-  const cues: string[] = [openingCue];
+  const cues: string[] = [];
+  if (langSpec && langSpec.id !== "en") {
+    cues.push(langSpec.speechDirective);
+  }
+  cues.push(openingCue);
   if (styleDef && vp && vp.mode !== "spoken") {
     cues.push(`vocal idiom: ${styleDef.promptCue}`);
     if (vp.timbreBrightness >= 0.7) cues.push("bright crystalline vocal timbre");
@@ -105,6 +117,66 @@ function buildPsychometricStyleDirective(
     if (psych.entropy >= 0.7) cues.push("agitated, urgent cadence");
   }
   return cues.join("; ");
+}
+
+/**
+ * Translates spoken dialogue lines into the requested performance language (e.g. Dutch or German)
+ * while preserving exact line count, dramatic poetry, and natural stage cadence.
+ * If lines are already written in the target language, keeps authentic native phrasing intact.
+ */
+async function translateLinesForPerformance(
+  lines: SpokenLine[],
+  langSpec: PerformanceLanguageSpec
+): Promise<SpokenLine[]> {
+  if (langSpec.id === "en" || lines.length === 0) {
+    return lines;
+  }
+
+  const ai = getGeminiClient();
+  const payload = lines.map((l, idx) => ({
+    index: idx,
+    speaker: l.speaker,
+    text: l.text,
+  }));
+
+  const response = await ai.models.generateContent({
+    model: FLAGSHIP_GEMINI_MODELS.fastText,
+    contents: [
+      `Translate each theatrical dialogue line below into authentic, stage-ready literary ${langSpec.label} (${langSpec.nativeName}) for live dramatic actors.`,
+      `If a line is already in ${langSpec.label}, preserve its natural ${langSpec.label} phrasing unchanged.`,
+      "Do NOT include character names or stage directions in the translated strings—output strictly the spoken words for each index in exact 1-to-1 order.",
+      JSON.stringify(payload),
+    ].join("\n\n"),
+    config: {
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.STRING,
+        },
+      },
+    },
+  });
+
+  const rawJson = (response.text ?? "[]").trim();
+  const parsed = JSON.parse(rawJson) as unknown;
+  if (!Array.isArray(parsed) || parsed.length !== lines.length) {
+    throw new Error(
+      `Could not align ${langSpec.label} dialogue translation (${Array.isArray(parsed) ? parsed.length : 0}/${lines.length} lines).`
+    );
+  }
+
+  return lines.map((line, idx) => {
+    const translated =
+      typeof parsed[idx] === "string" && parsed[idx].trim()
+        ? parsed[idx].trim()
+        : line.text;
+    return {
+      ...line,
+      text: translated,
+    };
+  });
 }
 
 /**
@@ -278,13 +350,15 @@ function stitchWavSegments(
   if (
     typeof targetDurationSec === "number" &&
     Number.isFinite(targetDurationSec) &&
-    targetDurationSec > speechOnlySec + 2 &&
+    targetDurationSec > speechOnlySec + 1.5 &&
     numGaps > 0
   ) {
-    const desiredEndSec = Math.max(speechOnlySec + 1, targetDurationSec - 4);
+    // Keep theatrical pacing natural and conversational (0.42s - 2.4s between turns)
+    // so actors never stall with awkward multi-second dead-air voids.
+    const desiredEndSec = Math.max(speechOnlySec + 1, targetDurationSec - 2);
     const remainingSec = Math.max(0, desiredEndSec - speechOnlySec);
-    gapSec = Math.min(16, Math.max(0.75, remainingSec / numGaps));
-    leadOutPadSec = 0.4;
+    gapSec = Math.min(2.4, Math.max(0.45, remainingSec / numGaps));
+    leadOutPadSec = 0.35;
   }
 
   const alignedGapBytes =
@@ -486,27 +560,40 @@ export async function POST(req: NextRequest) {
         : undefined;
     const wantsFullMovementPacing = Boolean(targetDurationSec);
 
-    const preparedLines = expandLinesForDramaticPacing(
-      perf.spokenLines,
-      wantsFullMovementPacing
-    );
-
-    // Build chronological individual-character turns so 1, 2, 3, 4, 5+ actors
-    // each perform in their own dedicated voice across 100% of their spoken lines.
-    const turns = buildIndividualSpeakerTurns(
-      preparedLines,
-      speakerVoiceMap,
-      findActor,
-      wantsFullMovementPacing
-    );
+    const langSpec = getPerformanceLanguageSpec(body.language);
 
     const runVoicePipeline = async (onStage?: (stage: string) => void) => {
+      let activeLines = perf.spokenLines;
+      if (langSpec.id !== "en") {
+        onStage?.(
+          `Translating ${perf.spokenLines.length} dialogue lines into ${langSpec.label}…`
+        );
+        activeLines = await translateLinesForPerformance(
+          perf.spokenLines,
+          langSpec
+        );
+      }
+
+      const preparedLines = expandLinesForDramaticPacing(
+        activeLines,
+        wantsFullMovementPacing
+      );
+
+      // Build chronological individual-character turns so 1, 2, 3, 4, 5+ actors
+      // each perform in their own dedicated voice across 100% of their spoken lines.
+      const turns = buildIndividualSpeakerTurns(
+        preparedLines,
+        speakerVoiceMap,
+        findActor,
+        wantsFullMovementPacing
+      );
+
       const ttsAi = getGeminiTtsClient();
       let completedTurns = 0;
 
       const wavSegments = await runWithConcurrency(turns, 3, async (turn) => {
         onStage?.(
-          `Synthesizing ${turn.speaker} (${turn.voiceName}) · ${completedTurns + 1}/${turns.length}…`
+          `Synthesizing ${turn.speaker} (${turn.voiceName}, ${langSpec.nativeName}) · ${completedTurns + 1}/${turns.length}…`
         );
         const parts = turn.lines.map((line) => ({
           text: line.text,
@@ -516,36 +603,79 @@ export async function POST(req: NextRequest) {
               body.psychometrics,
               line.tone,
               line.pace,
-              line.cueDirection
+              line.cueDirection,
+              langSpec
             ),
           },
         }));
 
-        const response = await ttsAi.models.generateContent({
-          model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
-          contents: [{ role: "user", parts }],
-          config: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: turn.voiceName },
-              },
-            },
-          },
-        });
+        const synthesizeParts = async (
+          turnParts: Array<{
+            text: string;
+            speechMetadata: { style: string };
+          }>
+        ): Promise<ParsedWav> => {
+          let lastErr: unknown = null;
+          for (let attempt = 1; attempt <= 2; attempt++) {
+            try {
+              const response = await ttsAi.models.generateContent({
+                model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
+                contents: [{ role: "user", parts: turnParts }],
+                config: {
+                  responseModalities: ["AUDIO"],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName: turn.voiceName },
+                    },
+                  },
+                },
+              });
 
-        const inlinePart =
-          response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-        if (!inlinePart?.data) {
-          throw new Error(
-            `Gemini 3.8 Flash TTS returned an empty audio segment for ${turn.speaker}.`
+              const inlinePart =
+                response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+              if (inlinePart?.data) {
+                return parseWavOrPcm(
+                  Buffer.from(inlinePart.data, "base64"),
+                  inlinePart.mimeType
+                );
+              }
+              lastErr = new Error(
+                `Gemini 3.8 Flash TTS returned an empty audio segment for ${turn.speaker}.`
+              );
+            } catch (err) {
+              lastErr = err;
+            }
+            if (attempt < 2) {
+              await new Promise((r) => setTimeout(r, 450));
+            }
+          }
+          throw lastErr instanceof Error
+            ? lastErr
+            : new Error(`Voice synthesis failed for ${turn.speaker}.`);
+        };
+
+        let parsedSeg = await synthesizeParts(parts);
+        // If multi-part turn returned unusually tiny PCM, retry as a single unified speech part
+        // so every word of the character's speech is guaranteed to be spoken aloud.
+        const segDurSec =
+          parsedSeg.pcm.length /
+          Math.max(
+            1,
+            parsedSeg.sampleRate *
+              parsedSeg.numChannels *
+              (parsedSeg.bitsPerSample / 8)
           );
+        if (parts.length > 1 && segDurSec < parts.length * 0.45) {
+          const mergedText = turn.lines.map((l) => l.text).join(" ");
+          parsedSeg = await synthesizeParts([
+            {
+              text: mergedText,
+              speechMetadata: parts[0].speechMetadata,
+            },
+          ]);
         }
+
         completedTurns += 1;
-        const parsedSeg = parseWavOrPcm(
-          Buffer.from(inlinePart.data, "base64"),
-          inlinePart.mimeType
-        );
         return shapePcmWithVocalProfile(parsedSeg, turn.actor?.vocalProfile);
       });
 
@@ -565,7 +695,9 @@ export async function POST(req: NextRequest) {
           mimeType: "audio/wav",
           model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
           mode: modeLabel,
-          lineCount: perf.spokenLines.length,
+          language: langSpec.id,
+          languageLabel: langSpec.label,
+          lineCount: activeLines.length,
           stanzaCount: wavSegments.length,
           durationSec: Number(stitched.durationSec.toFixed(2)),
           speechOnlySec: Number(stitched.speechOnlySec.toFixed(2)),
@@ -575,7 +707,8 @@ export async function POST(req: NextRequest) {
             speaker: t.speaker,
             voiceName: t.voiceName,
             lineCount: t.lines.length,
-            preview: (t.lines[0]?.text ?? "").slice(0, 72),
+            text: t.lines.map((l) => l.text).join(" "),
+            preview: (t.lines[0]?.text ?? "").slice(0, 96),
           })),
         },
       };
@@ -586,7 +719,7 @@ export async function POST(req: NextRequest) {
         "voice",
         `Casting ${distinctSpeakers.length} character ${
           distinctSpeakers.length === 1 ? "voice" : "voices"
-        } across ${turns.length} chronological turns…`
+        } in ${langSpec.label}…`
       );
 
       void (async () => {

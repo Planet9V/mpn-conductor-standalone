@@ -27,7 +27,15 @@ import { downloadOfflineExhibitHtml } from "@/lib/exhibit-exporter";
 import type { SceneTransitionPolicy } from "@/lib/narrative-continuity";
 import { saveUserScript } from "@/lib/firestore-service";
 import { upsertLocalPlay } from "@/lib/local-conservatory-store";
-import { formatSceneForDisplay } from "@/lib/play-script-parser";
+import {
+  extractPerformanceLibretto,
+  formatSceneForDisplay,
+} from "@/lib/play-script-parser";
+import {
+  recommendVoiceForActor,
+  type DramaticVoiceName,
+} from "@/lib/psychometric-calculus";
+import { runAsyncAudioJob } from "@/lib/safe-fetch";
 import { PercentageProgressBar } from "./PercentageProgressBar";
 
 export function MasterPerformancePanel() {
@@ -36,6 +44,7 @@ export function MasterPerformancePanel() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const [isCompiling, setIsCompiling] = useState(false);
+  const [autoSynthesizeVoices, setAutoSynthesizeVoices] = useState(true);
   const [progressText, setProgressText] = useState<string | null>(null);
   const [progressPct, setProgressPct] = useState<number>(0);
   const [stitchedMaster, setStitchedMaster] =
@@ -48,21 +57,125 @@ export function MasterPerformancePanel() {
     setProgressText("Preparing multi-act movement scores…");
     try {
       const compiled = studio.buildAllSceneScores();
+      const voiceUrlByScene: Record<string, string> = {};
+      for (const [k, v] of Object.entries(studio.renderedVoiceSuite)) {
+        if (v?.audioDataUrl) voiceUrlByScene[k] = v.audioDataUrl;
+      }
+
+      if (autoSynthesizeVoices) {
+        const usedVoices = new Set<DramaticVoiceName>();
+        const canonicalActors = studio.actors.map((actor, idx) => {
+          const voice = recommendVoiceForActor(actor, idx, usedVoices);
+          usedVoices.add(voice);
+          return { ...actor, voiceName: voice };
+        });
+
+        for (let i = 0; i < compiled.length; i++) {
+          const mv = compiled[i];
+          if (voiceUrlByScene[mv.sceneId]) continue;
+          const sc = studio.scenes.find((s) => s.id === mv.sceneId);
+          const isCurrentActive = studio.activeScene?.id === mv.sceneId;
+          const sceneText = isCurrentActive
+            ? studio.scriptText
+            : sc
+            ? formatSceneForDisplay(sc)
+            : "";
+          const sceneStaging = isCurrentActive
+            ? studio.stagingContext
+            : sc
+            ? {
+                playIntro: studio.playIntro,
+                playSetting: studio.playSetting,
+                sceneLabel: `${sc.act}, ${sc.sceneNumber} — ${sc.title}`,
+                sceneIntro: sc.intro,
+                sceneSetting: sc.setting,
+                stageDirections: sc.stageDirections,
+                dialogueLines: sc.dialogueLines,
+                interactions: sc.interactions,
+              }
+            : null;
+          const perf = extractPerformanceLibretto({
+            rawText: sceneText,
+            staging: sceneStaging,
+          });
+          if (perf.spokenLines.length === 0) continue;
+
+          const pct = 8 + Math.round((i / Math.max(1, compiled.length)) * 45);
+          setProgressPct(pct);
+          setProgressText(
+            `Synthesizing ${perf.distinctSpeakers.length} actor voices for ${mv.act}, ${mv.sceneNumber} (${i + 1}/${compiled.length})…`
+          );
+
+          const res = await runAsyncAudioJob<{
+            audioDataUrl?: string;
+            mode?: string;
+            lineCount?: number;
+            durationSec?: number;
+            language?: typeof studio.performanceLanguage;
+            languageLabel?: string;
+            voiceAssignments?: Array<{ speaker: string; voiceName: string }>;
+            orderedTurns?: Array<{
+              order: number;
+              speaker: string;
+              voiceName: string;
+              lineCount: number;
+              text?: string;
+              preview: string;
+            }>;
+            error?: string;
+          }>(
+            "/api/voice/perform",
+            {
+              rawText: sceneText,
+              stagingContext: sceneStaging,
+              actors: canonicalActors,
+              psychometrics: sc?.psychometrics ?? studio.psychometrics,
+              language: studio.performanceLanguage,
+            },
+            {
+              onStage: (stageMsg) => {
+                setProgressText(`${mv.sceneNumber} Voices — ${stageMsg}`);
+              },
+            }
+          );
+
+          if (res.ok && res.data.audioDataUrl) {
+            const vTrack = {
+              audioDataUrl: res.data.audioDataUrl,
+              mode: res.data.mode || "ensemble",
+              voiceAssignments: res.data.voiceAssignments || [],
+              orderedTurns: res.data.orderedTurns,
+              sceneId: mv.sceneId,
+              lineCount: res.data.lineCount,
+              durationSec: res.data.durationSec,
+              language: res.data.language ?? studio.performanceLanguage,
+              languageLabel: res.data.languageLabel,
+            };
+            studio.setVoiceTrackForScene(mv.sceneId, vTrack);
+            if (isCurrentActive) {
+              studio.setVoiceAudition(vTrack);
+            }
+            voiceUrlByScene[mv.sceneId] = vTrack.audioDataUrl;
+          }
+        }
+      }
+
       const result = await stitchMasterPerformanceToWavBlob({
         movements: compiled.map((mv) => ({
           act: mv.act,
           label: `${mv.act}, ${mv.sceneNumber}: ${mv.title}`,
           score: mv.score,
           musicDataUrl: studio.renderedSuite[mv.sceneId]?.audioDataUrl ?? null,
-          voiceDataUrl:
-            studio.renderedVoiceSuite[mv.sceneId]?.audioDataUrl ?? null,
+          voiceDataUrl: voiceUrlByScene[mv.sceneId] ?? null,
         })),
         transitionMode: studio.transitionMode,
         entractePauseSec: studio.entractePauseSec,
         normalizeLoudness: studio.normalizeLoudness,
         practicum: studio.practicumConfig,
         onProgress: (cur, tot, lbl) => {
-          setProgressPct(Math.min(95, Math.round((cur / Math.max(1, tot)) * 92)));
+          setProgressPct(
+            Math.min(95, 55 + Math.round((cur / Math.max(1, tot)) * 38))
+          );
           setProgressText(`Stitching movement ${cur}/${tot}: ${lbl}…`);
         },
       });
@@ -334,6 +447,15 @@ export function MasterPerformancePanel() {
               className="accent-[var(--ui-accent)]"
             />
             <span>Unified Loudness Normalization</span>
+          </label>
+          <label className="mt-1 inline-flex items-center gap-2 text-[11px] font-medium text-[var(--ui-ink)]">
+            <input
+              type="checkbox"
+              checked={autoSynthesizeVoices}
+              onChange={(e) => setAutoSynthesizeVoices(e.target.checked)}
+              className="accent-[var(--ui-accent)]"
+            />
+            <span>Render All Spoken Actor Voices into Master</span>
           </label>
         </div>
       </div>

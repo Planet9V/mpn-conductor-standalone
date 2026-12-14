@@ -1,15 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Type } from "@google/genai";
+import { ThinkingLevel, Type } from "@google/genai";
 import {
   FLAGSHIP_GEMINI_MODELS,
   formatGeminiError,
   getGeminiClient,
 } from "@/lib/server/gemini-client";
+import {
+  completeRenderJob,
+  createRenderJob,
+  failRenderJob,
+  getRenderJob,
+  updateRenderJobStage,
+} from "@/lib/server/render-jobs";
 
-export const maxDuration = 90;
+export const maxDuration = 120;
 
 interface TranscribeScoreRequestBody {
-  audioDataUrl: string;
+  audioDataUrl?: string;
+  /** Prefer referencing a server-side render job buffer to avoid re-uploading multi-MB base64 payloads over the proxy. */
+  sourceJobId?: string;
   title: string;
   keyRoot: string;
   mode: string;
@@ -27,12 +36,143 @@ interface TranscribeScoreRequestBody {
     maxMidi: number;
     clef: string;
   }>;
+  async?: boolean;
 }
 
 function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | null {
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
   if (!match) return null;
   return { mimeType: match[1], data: match[2] };
+}
+
+function resolveAudioPayload(
+  body: TranscribeScoreRequestBody
+): { mimeType: string; data: string } | null {
+  if (body.sourceJobId) {
+    const srcJob = getRenderJob(body.sourceJobId);
+    if (srcJob?.audioBuffer && srcJob.audioBuffer.length > 0) {
+      return {
+        mimeType: srcJob.mimeType || "audio/mpeg",
+        data: srcJob.audioBuffer.toString("base64"),
+      };
+    }
+  }
+  if (body.audioDataUrl) {
+    return parseDataUrl(body.audioDataUrl);
+  }
+  return null;
+}
+
+async function executeTranscribePipeline(
+  body: TranscribeScoreRequestBody,
+  parsedAudio: { mimeType: string; data: string },
+  onStage?: (stage: string, pct: number) => void
+): Promise<{ staves: unknown[] }> {
+  const ai = getGeminiClient();
+  const targetBars = Math.min(Math.max(4, body.barCount || 16), 32);
+
+  onStage?.(
+    `Listening to audio master and engraving ${targetBars} bars across ${body.actors.length} staves…`,
+    35
+  );
+
+  const prompt = [
+    `You are an expert conservatory music transcriber with absolute pitch.`,
+    `LISTEN CAREFULLY to the attached audio recording of "${body.title}"${body.styleName ? ` (${body.styleName})` : ""} and transcribe the ACTUAL melody, countermelodies, harmonic accompaniment, and bass line that you hear in this audio into multi-stave symbolic notation across ${targetBars} measures (${body.timeSignature}, ${body.beatsPerMeasure} beats per measure, tonal reference ${body.keyRoot} ${body.mode}, ~${body.tempo} BPM).`,
+    `Map the musical layers you hear onto these character staves, staying strictly within each instrument's MIDI range:`,
+    body.actors
+      .map(
+        (a, idx) =>
+          `- actorId="${a.actorId}" (${a.actorName}, ${a.instrumentName}, ${a.clef} clef, MIDI ${a.minMidi}..${a.maxMidi}) -> ${
+            idx === 0
+              ? "Primary audible lead melody"
+              : a.clef === "bass"
+              ? "Audible bass line / low foundation"
+              : "Audible harmonic inner voice / countermelody"
+          }`
+      )
+      .join("\n"),
+    `TRANSCRIPTION RULES:`,
+    `1. Transcribe the REAL pitches, rhythms, phrasing, rests, and melodic contour actually present in the recording — do NOT write repetitive generic patterns.`,
+    `2. Return measures 0..${targetBars - 1} for every actorId.`,
+    `3. Keep startBeat in [0, ${body.beatsPerMeasure - 0.25}] and startBeat + durationBeats <= ${body.beatsPerMeasure}, and velocity in [38, 118].`,
+  ].join("\n\n");
+
+  const response = await ai.models.generateContent({
+    model: FLAGSHIP_GEMINI_MODELS.complexReasoning,
+    contents: [
+      {
+        inlineData: {
+          mimeType: parsedAudio.mimeType,
+          data: parsedAudio.data,
+        },
+      },
+      { text: prompt },
+    ],
+    config: {
+      responseMimeType: "application/json",
+      thinkingConfig: {
+        thinkingLevel: ThinkingLevel.LOW,
+      },
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          staves: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                actorId: { type: Type.STRING },
+                measures: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      measureIndex: { type: Type.INTEGER },
+                      lyricPhrase: { type: Type.STRING },
+                      notes: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            midi: { type: Type.INTEGER },
+                            startBeat: { type: Type.NUMBER },
+                            durationBeats: { type: Type.NUMBER },
+                            velocity: { type: Type.INTEGER },
+                          },
+                          required: [
+                            "midi",
+                            "startBeat",
+                            "durationBeats",
+                            "velocity",
+                          ],
+                        },
+                      },
+                    },
+                    required: ["measureIndex", "notes"],
+                  },
+                },
+              },
+              required: ["actorId", "measures"],
+            },
+          },
+        },
+        required: ["staves"],
+      },
+    },
+  });
+
+  const rawText = response.text;
+  if (!rawText) {
+    throw new Error("Audio-to-score transcription returned an empty payload.");
+  }
+
+  const parsed = JSON.parse(rawText) as { staves?: unknown[] };
+  if (!Array.isArray(parsed.staves) || parsed.staves.length === 0) {
+    throw new Error("Audio-to-score transcription did not return valid staves.");
+  }
+
+  return { staves: parsed.staves };
 }
 
 /**
@@ -43,124 +183,53 @@ function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | nul
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as TranscribeScoreRequestBody;
-    if (!body?.audioDataUrl || !body?.actors?.length) {
+    if (!body?.actors?.length || (!body.audioDataUrl && !body.sourceJobId)) {
       return NextResponse.json(
-        { error: "audioDataUrl and actors are required to transcribe audio to score." },
+        { error: "audioDataUrl or sourceJobId and actors are required to transcribe audio to score." },
         { status: 400 }
       );
     }
 
-    const parsedAudio = parseDataUrl(body.audioDataUrl);
+    const parsedAudio = resolveAudioPayload(body);
     if (!parsedAudio) {
       return NextResponse.json(
-        { error: "Invalid base64 audioDataUrl." },
+        { error: "Unable to resolve audio buffer for transcription." },
         { status: 400 }
       );
     }
 
-    const ai = getGeminiClient();
-    const targetBars = Math.min(Math.max(4, body.barCount || 16), 32);
+    if (body.async) {
+      const job = createRenderJob(
+        "transcribe",
+        "Analyzing audio master for multi-stave transcription…",
+        10
+      );
+      void (async () => {
+        try {
+          const out = await executeTranscribePipeline(
+            body,
+            parsedAudio,
+            (stage, pct) => updateRenderJobStage(job.id, stage, pct)
+          );
+          completeRenderJob(job.id, { meta: out });
+        } catch (err) {
+          const formatted = formatGeminiError(err);
+          failRenderJob(job.id, formatted.message, formatted.status);
+        }
+      })();
 
-    const prompt = [
-      `You are an expert conservatory music transcriber with absolute pitch.`,
-      `LISTEN CAREFULLY to the attached audio recording of "${body.title}"${body.styleName ? ` (${body.styleName})` : ""} and transcribe the ACTUAL melody, countermelodies, harmonic accompaniment, and bass line that you hear in this audio into multi-stave symbolic notation across ${targetBars} measures (${body.timeSignature}, ${body.beatsPerMeasure} beats per measure, tonal reference ${body.keyRoot} ${body.mode}, ~${body.tempo} BPM).`,
-      `Map the musical layers you hear onto these character staves, staying strictly within each instrument's MIDI range:`,
-      body.actors
-        .map(
-          (a, idx) =>
-            `- actorId="${a.actorId}" (${a.actorName}, ${a.instrumentName}, ${a.clef} clef, MIDI ${a.minMidi}..${a.maxMidi}) -> ${
-              idx === 0
-                ? "Primary audible lead melody"
-                : a.clef === "bass"
-                ? "Audible bass line / low foundation"
-                : "Audible harmonic inner voice / countermelody"
-            }`
-        )
-        .join("\n"),
-      `TRANSCRIPTION RULES:`,
-      `1. Transcribe the REAL pitches, rhythms, phrasing, rests, and melodic contour actually present in the recording — do NOT write repetitive generic patterns.`,
-      `2. Return measures 0..${targetBars - 1} for every actorId.`,
-      `3. Keep startBeat in [0, ${body.beatsPerMeasure - 0.25}] and startBeat + durationBeats <= ${body.beatsPerMeasure}, and velocity in [38, 118].`,
-    ].join("\n\n");
-
-    const response = await ai.models.generateContent({
-      model: FLAGSHIP_GEMINI_MODELS.complexReasoning,
-      contents: [
+      return NextResponse.json(
         {
-          inlineData: {
-            mimeType: parsedAudio.mimeType,
-            data: parsedAudio.data,
-          },
+          jobId: job.id,
+          status: job.status,
+          stage: job.stage,
         },
-        { text: prompt },
-      ],
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            staves: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  actorId: { type: Type.STRING },
-                  measures: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        measureIndex: { type: Type.INTEGER },
-                        lyricPhrase: { type: Type.STRING },
-                        notes: {
-                          type: Type.ARRAY,
-                          items: {
-                            type: Type.OBJECT,
-                            properties: {
-                              midi: { type: Type.INTEGER },
-                              startBeat: { type: Type.NUMBER },
-                              durationBeats: { type: Type.NUMBER },
-                              velocity: { type: Type.INTEGER },
-                            },
-                            required: [
-                              "midi",
-                              "startBeat",
-                              "durationBeats",
-                              "velocity",
-                            ],
-                          },
-                        },
-                      },
-                      required: ["measureIndex", "notes"],
-                    },
-                  },
-                },
-                required: ["actorId", "measures"],
-              },
-            },
-          },
-          required: ["staves"],
-        },
-      },
-    });
-
-    const rawText = response.text;
-    if (!rawText) {
-      return NextResponse.json(
-        { error: "Audio-to-score transcription returned an empty payload." },
-        { status: 502 }
+        { status: 202 }
       );
     }
 
-    const parsed = JSON.parse(rawText) as { staves?: unknown[] };
-    if (!Array.isArray(parsed.staves) || parsed.staves.length === 0) {
-      return NextResponse.json(
-        { error: "Audio-to-score transcription did not return valid staves." },
-        { status: 502 }
-      );
-    }
-
-    return NextResponse.json({ staves: parsed.staves });
+    const out = await executeTranscribePipeline(body, parsedAudio);
+    return NextResponse.json(out);
   } catch (err) {
     const formatted = formatGeminiError(err);
     return NextResponse.json(

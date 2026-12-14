@@ -17,6 +17,7 @@ import {
   FileAudio,
   FileCode,
   FileText,
+  Languages,
   Layers,
   ListMusic,
   Loader2,
@@ -42,6 +43,7 @@ import {
   INSTRUMENTS,
   KEY_ROOTS,
   ORCHESTRATION_STYLES,
+  PERFORMANCE_LANGUAGES,
   SCENARIO_PRESETS,
   TIME_SIGNATURES,
   VOCAL_FACH_LIST,
@@ -55,6 +57,7 @@ import {
   computeLyapunovExponent,
   exportScoreToMidi,
   generateOrchestratedScore,
+  getPerformanceLanguageSpec,
   recommendVocalFachForActor,
   recommendVoiceForActor,
   resolveActorVocalProfile,
@@ -65,6 +68,7 @@ import {
   type GenreCategory,
   type InstrumentFamily,
   type LyriaModelId,
+  type PerformanceLanguageId,
   type PsychometricAudioMod,
   type VocalFach,
   type VocalPerformanceMode,
@@ -85,7 +89,7 @@ import {
   renderScoreToWavDataUrl,
   type PlaybackPosition,
 } from "@/lib/playback-engine";
-import { postJsonWithRetry, runAsyncAudioJob } from "@/lib/safe-fetch";
+import { runAsyncAudioJob, runAsyncJsonJob } from "@/lib/safe-fetch";
 import {
   buildSceneMovementSpec,
   concatenateMusicTracksToMasterBlob,
@@ -93,6 +97,17 @@ import {
   mixMusicAndVoiceScenesToWavBlob,
   toRomanNumeral,
 } from "@/lib/suite-audio";
+import {
+  classifyGenerationError,
+  clearGenerationAuditRecords,
+  createAuditRecordId,
+  estimatePayloadBytes,
+  loadGenerationAuditRecords,
+  saveGenerationAuditRecord,
+  type GenerationAuditRecord,
+  type GenerationCastAuditEntry,
+  type GenerationStageEvent,
+} from "@/lib/generation-audit-log";
 import { ScoreCanvas } from "./ScoreCanvas";
 import { DialecticTopologyPanel } from "./DialecticTopologyPanel";
 import { ScorePopoutModal } from "./ScorePopoutModal";
@@ -102,9 +117,16 @@ import { GottmanDyadMatrix } from "./GottmanDyadMatrix";
 import { LivePerturbationPodium } from "./LivePerturbationPodium";
 import { MasterPerformancePanel } from "./MasterPerformancePanel";
 import { PracticumQualityDeck } from "./PracticumQualityDeck";
+import { GenreQaJuryPanel } from "./GenreQaJuryPanel";
+import { GenerationAuditPanel } from "./GenerationAuditPanel";
 import { applyPracticumRefinements } from "@/lib/practicum-musicality";
 
-type ConservatoryDeckTab = "practicum" | "timeline" | "podium" | "gottman";
+type ConservatoryDeckTab =
+  | "practicum"
+  | "genre_qa"
+  | "timeline"
+  | "podium"
+  | "gottman";
 
 type StudioGenerationScope = "active_scene" | "single_act" | "entire_play";
 type StudioGenerationMode = "music" | "voices" | "both";
@@ -183,7 +205,21 @@ export function ConductorWorkspace() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showDialectic, setShowDialectic] = useState(false);
   const [showPromptPreview, setShowPromptPreview] = useState(false);
+  const [showAuditLog, setShowAuditLog] = useState(false);
+  const [auditRecords, setAuditRecords] = useState<GenerationAuditRecord[]>([]);
   const [scorePopoutOpen, setScorePopoutOpen] = useState(false);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      setAuditRecords(loadGenerationAuditRecords());
+    });
+    const onStorage = () => setAuditRecords(loadGenerationAuditRecords());
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
 
   // McKenney-Lacan Bar Inspector & Per-Character Psychometric Drawer (live A/B)
   const [inspectedCell, setInspectedCell] = useState<{
@@ -204,9 +240,10 @@ export function ConductorWorkspace() {
     compareMode: "B",
   });
 
-  // Cloud Save state
+  // Cloud Save & Script Translation state
   const [isSaving, setIsSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [isTranslatingScript, setIsTranslatingScript] = useState(false);
 
   // Live Score Web Audio Playback (Exact Score Audio)
   const engineRef = useRef<MPNPlaybackEngine | null>(null);
@@ -234,7 +271,7 @@ export function ConductorWorkspace() {
   const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
   const voiceAudition = studio.voiceAudition;
   const [syncVoiceWithMusic, setSyncVoiceWithMusic] = useState(true);
-  const [voiceOffsetSec, setVoiceOffsetSec] = useState(1.5);
+  const [voiceOffsetSec, setVoiceOffsetSec] = useState(0.5);
   const [musicBedLevel, setMusicBedLevel] = useState(0.42);
   const [voiceIsSpeaking, setVoiceIsSpeaking] = useState(false);
   const [voiceCurrentTime, setVoiceCurrentTime] = useState(0);
@@ -454,9 +491,49 @@ export function ConductorWorkspace() {
       compileLyriaOrchestrationPrompt(score, {
         directorNote,
         model: lyriaModel,
+        language: studio.performanceLanguage,
       }),
-    [score, directorNote, lyriaModel]
+    [score, directorNote, lyriaModel, studio.performanceLanguage]
   );
+
+  const handleTranslateScript = useCallback(async () => {
+    const trimmed = studio.scriptText.trim();
+    if (!trimmed) return;
+    const langSpec = getPerformanceLanguageSpec(studio.performanceLanguage);
+    setRenderError(null);
+    setRenderNotice(null);
+    setIsTranslatingScript(true);
+    try {
+      const response = await fetch("/api/script/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scriptText: trimmed,
+          targetLanguage: langSpec.id,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        translatedText?: string;
+        languageLabel?: string;
+        error?: string;
+      };
+      if (!response.ok || !payload.translatedText) {
+        throw new Error(
+          payload.error || `Could not translate script into ${langSpec.label}.`
+        );
+      }
+      studio.setScriptText(payload.translatedText);
+      setRenderNotice(
+        `Translated active scene script into ${payload.languageLabel || langSpec.label}.`
+      );
+    } catch (err) {
+      setRenderError(
+        err instanceof Error ? err.message : "Script translation failed."
+      );
+    } finally {
+      setIsTranslatingScript(false);
+    }
+  }, [studio]);
 
   // Ordered scenes & Act groups
   const suiteMovements = useMemo(
@@ -699,19 +776,57 @@ export function ConductorWorkspace() {
     return notationPos.currentBeat * (60 / Math.max(30, score.tempo));
   }, [isPlayingLyriaTrack, audioCurrentTime, notationPos.currentBeat, score.tempo]);
 
+  // Track whether the user intentionally paused/stopped playback vs. music naturally ending
+  const userStoppedRef = useRef(true);
+
+  const unlockAndSyncVoiceOnGesture = useCallback(
+    (startMusicSec: number) => {
+      const vEl = voiceAudioRef.current;
+      if (!syncVoiceWithMusic || !vEl) return;
+      const desired = startMusicSec - voiceOffsetSec;
+      if (desired >= 0) {
+        if (!Number.isFinite(vEl.duration) || desired < vEl.duration - 0.05) {
+          vEl.currentTime = desired;
+          vEl.muted = false;
+          void vEl.play().catch(() => {});
+        }
+      } else {
+        // Synchronously prime the <audio> element inside the user gesture so browser
+        // autoplay policies never block voice entry once the lead-in delay elapses.
+        vEl.muted = true;
+        vEl.currentTime = 0;
+        void vEl
+          .play()
+          .then(() => {
+            vEl.pause();
+            vEl.currentTime = 0;
+            vEl.muted = false;
+          })
+          .catch(() => {
+            vEl.muted = false;
+          });
+      }
+    },
+    [syncVoiceWithMusic, voiceOffsetSec]
+  );
+
   // Keep Character Voice track locked in sync with Music transport
   useEffect(() => {
     const vEl = voiceAudioRef.current;
     if (!syncVoiceWithMusic || !voiceAudition || !vEl) return;
 
     if (!isAnyPlaying) {
-      if (!vEl.paused) vEl.pause();
+      // Only pause voices if the user explicitly paused/stopped; never cut off an
+      // actor mid-sentence if the musical score finished a few seconds earlier.
+      if (userStoppedRef.current && !vEl.paused) {
+        vEl.pause();
+      }
       return;
     }
 
     const desiredVoiceTime = activeElapsedSec - voiceOffsetSec;
     if (desiredVoiceTime < 0) {
-      if (!vEl.paused) vEl.pause();
+      if (!vEl.paused && !vEl.muted) vEl.pause();
       if (vEl.currentTime > 0.05) vEl.currentTime = 0;
       return;
     }
@@ -729,6 +844,7 @@ export function ConductorWorkspace() {
       vEl.currentTime = Math.max(0, desiredVoiceTime);
     }
     if (vEl.paused) {
+      vEl.muted = false;
       void vEl.play().catch(() => {});
     }
   }, [
@@ -743,15 +859,11 @@ export function ConductorWorkspace() {
     if (isPlayingLyriaTrack && audioRef.current) {
       engineRef.current?.pause();
       if (audioRef.current.paused) {
+        userStoppedRef.current = false;
         void audioRef.current.play();
-        if (syncVoiceWithMusic && voiceAudioRef.current) {
-          const desired = audioRef.current.currentTime - voiceOffsetSec;
-          if (desired >= 0) {
-            voiceAudioRef.current.currentTime = desired;
-            void voiceAudioRef.current.play().catch(() => {});
-          }
-        }
+        unlockAndSyncVoiceOnGesture(audioRef.current.currentTime);
       } else {
+        userStoppedRef.current = true;
         audioRef.current.pause();
         if (syncVoiceWithMusic && voiceAudioRef.current) {
           voiceAudioRef.current.pause();
@@ -762,18 +874,29 @@ export function ConductorWorkspace() {
     if (audioRef.current && !audioRef.current.paused) {
       audioRef.current.pause();
     }
-    if (notationPos.isPlaying && syncVoiceWithMusic && voiceAudioRef.current) {
-      voiceAudioRef.current.pause();
+    if (notationPos.isPlaying) {
+      userStoppedRef.current = true;
+      if (syncVoiceWithMusic && voiceAudioRef.current) {
+        voiceAudioRef.current.pause();
+      }
+      engineRef.current?.pause();
+    } else {
+      userStoppedRef.current = false;
+      const startSec = notationPos.currentBeat * (60 / Math.max(30, score.tempo));
+      unlockAndSyncVoiceOnGesture(startSec);
+      engineRef.current?.play();
     }
-    engineRef.current?.toggle();
   }, [
     isPlayingLyriaTrack,
     syncVoiceWithMusic,
-    voiceOffsetSec,
+    unlockAndSyncVoiceOnGesture,
     notationPos.isPlaying,
+    notationPos.currentBeat,
+    score.tempo,
   ]);
 
   const stopTransport = useCallback(() => {
+    userStoppedRef.current = true;
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -925,12 +1048,15 @@ export function ConductorWorkspace() {
       mode?: string;
       lineCount?: number;
       durationSec?: number;
+      language?: PerformanceLanguageId;
+      languageLabel?: string;
       voiceAssignments?: Array<{ speaker: string; voiceName: string }>;
       orderedTurns?: Array<{
         order: number;
         speaker: string;
         voiceName: string;
         lineCount: number;
+        text?: string;
         preview: string;
       }>;
       error?: string;
@@ -942,6 +1068,7 @@ export function ConductorWorkspace() {
         actors: canonicalActors,
         psychometrics: params.psychometrics,
         targetDurationSec: params.targetDurationSec,
+        language: studio.performanceLanguage,
       },
       { onStage: params.onStage }
     );
@@ -958,6 +1085,10 @@ export function ConductorWorkspace() {
       sceneId: params.sceneKey,
       lineCount: result.data.lineCount,
       durationSec: result.data.durationSec,
+      language: result.data.language ?? studio.performanceLanguage,
+      languageLabel: result.data.languageLabel,
+      _jobId: result.data._jobId,
+      byteLength: Math.round((result.data.audioDataUrl.length * 3) / 4),
     };
   };
 
@@ -982,9 +1113,71 @@ export function ConductorWorkspace() {
     setActiveGenerationMode(mode);
     cancelRef.current = false;
 
+    const runStartedAtMs = Date.now();
+    const startedAtIso = new Date(runStartedAtMs).toISOString();
+    const auditStages: GenerationStageEvent[] = [];
+    const pushStage = (
+      label: string,
+      status: GenerationStageEvent["status"] = "info",
+      detail?: string
+    ) => {
+      const last = auditStages[auditStages.length - 1];
+      if (last && last.label === label && last.status === status) return;
+      auditStages.push({
+        atMs: Date.now() - runStartedAtMs,
+        label,
+        status,
+        detail,
+      });
+    };
+
+    const castAudit: GenerationCastAuditEntry[] = canonicalActors.map(
+      (actor, actorIdx) => {
+        const vp = resolveActorVocalProfile(
+          actor,
+          actorIdx,
+          studio.singText,
+          studio.vocalStyle
+        );
+        const isSinging = vp.mode !== "spoken";
+        return {
+          name: actor.name,
+          vocalMode: vp.mode,
+          vocalFach: vp.fach,
+          voiceName: actor.voiceName,
+          instrumentName: INSTRUMENTS.find((ins) => ins.id === actor.instrumentId)?.name,
+          tuningCents: vp.tuningCents,
+          isSinging,
+        };
+      }
+    );
+    const singingVoiceCount = castAudit.filter((c) => c.isSinging).length;
+    const spokenVoiceCount = castAudit.length - singingVoiceCount;
+
+    let totalPayloadBytes = 0;
+    let compiledPromptForAudit = "";
+    let musicJobId: string | undefined;
+    let composeJobId: string | undefined;
+    let transcribeJobId: string | undefined;
+    let voiceJobId: string | undefined;
+    let musicOutputBytes = 0;
+    let musicDurationSecTotal = 0;
+    let musicMimeType: string | undefined;
+    let voiceOutputBytes = 0;
+    let voiceDurationSecTotal = 0;
+    let staveCount: number | undefined;
+    let lastSceneLabel = studio.activeScene
+      ? `${studio.activeScene.act}, ${studio.activeScene.sceneNumber} — ${studio.activeScene.title}`
+      : studio.title;
+
+    pushStage(
+      `Started ${mode} generation (${musicEngine === "score_exact" ? "Exact Score Audio" : `Lyria 3 ${lyriaModel}`}, ${singingVoiceCount} singing / ${spokenVoiceCount} spoken roles)`
+    );
+
     let musicCompleted = 0;
     let voicesCompleted = 0;
     const notes: string[] = [];
+    let caughtError: unknown = null;
 
     try {
       for (let stepIdx = 0; stepIdx < indices.length; stepIdx++) {
@@ -997,6 +1190,7 @@ export function ConductorWorkspace() {
         const sceneLabel = sc
           ? `${sc.act}, ${sc.sceneNumber} — ${sc.title}`
           : studio.title;
+        lastSceneLabel = sceneLabel;
 
         const spec = buildSceneMovementSpec({
           playTitle: studio.title,
@@ -1010,13 +1204,15 @@ export function ConductorWorkspace() {
           fallbackPsychometrics: studio.psychometrics,
           actors: canonicalActors,
           barCount: studio.barCount,
-          singText: studio.singText,
+          singText: wantsVoices ? false : studio.singText,
           vocalStyle: studio.vocalStyle,
           tempoOverride: studio.tempoOverride,
           articulationOverride: studio.articulationOverride,
           calculusAuthority: studio.calculusAuthority,
           model: lyriaModel,
           directorNote,
+          forceInstrumental: wantsVoices,
+          language: studio.performanceLanguage,
         });
 
         let musicDurationSec = 0;
@@ -1048,7 +1244,7 @@ export function ConductorWorkspace() {
             : spec.score;
 
           if (musicEngine === "score_exact") {
-            // Compose real genre-authentic multi-stave music for this scene
+            // Compose real genre-authentic multi-stave music for this scene asynchronously
             setSuiteProgress({
               current: stepIdx + 1,
               total,
@@ -1058,10 +1254,7 @@ export function ConductorWorkspace() {
               `Composing real ${baseSceneScore.style.name} multi-stave score for ${sceneLabel}…`
             );
 
-            const composeRes = await postJsonWithRetry<{
-              staves?: AiComposedStavePayload[];
-              error?: string;
-            }>("/api/score/compose", {
+            const composePayload = {
               title: baseSceneScore.title,
               keyRoot: baseSceneScore.keyRoot,
               mode: baseSceneScore.mode,
@@ -1073,6 +1266,8 @@ export function ConductorWorkspace() {
               styleName: baseSceneScore.style.name,
               genreCategory: baseSceneScore.style.genreCategory,
               harmonyFlavor: baseSceneScore.style.harmonyFlavor,
+              harmonySystem: baseSceneScore.style.harmonySystem,
+              rhythmArchetype: baseSceneScore.style.rhythmArchetype,
               rhythmicSignature: baseSceneScore.style.rhythmProfile,
               orchestrationPrompt: baseSceneScore.style.lyriaIdiom,
               swingRatio: baseSceneScore.style.swingRatio,
@@ -1107,7 +1302,28 @@ export function ConductorWorkspace() {
               singText: baseSceneScore.singText,
               lyricText: baseSceneScore.lyricText,
               stagingContext: baseSceneScore.stagingContext,
+            };
+
+            const payloadBytes = estimatePayloadBytes(composePayload);
+            totalPayloadBytes += payloadBytes;
+            compiledPromptForAudit = `Exact Score Multi-Stave Composition · ${baseSceneScore.style.name} (${baseSceneScore.keyRoot} ${baseSceneScore.mode}, ${baseSceneScore.tempo} BPM, ${baseSceneScore.barCount} bars, ${singingVoiceCount} singing roles)\nIdiom: ${baseSceneScore.style.lyriaIdiom}`;
+            pushStage(
+              `Queued /api/score/compose (${Math.round(payloadBytes / 1024)} KB payload)`
+            );
+
+            const composeRes = await runAsyncJsonJob<{
+              staves?: AiComposedStavePayload[];
+              error?: string;
+            }>("/api/score/compose", composePayload, {
+              onStage: (stageMsg) => {
+                setRenderStage(`Score · ${sceneLabel} — ${stageMsg}`);
+                pushStage(`Compose: ${stageMsg}`);
+              },
             });
+
+            if (composeRes.data._jobId) {
+              composeJobId = composeRes.data._jobId;
+            }
 
             if (
               !composeRes.ok ||
@@ -1122,6 +1338,12 @@ export function ConductorWorkspace() {
               );
             }
 
+            staveCount = composeRes.data.staves.length;
+            pushStage(
+              `Received ${composeRes.data.staves.length} composed staves`,
+              "ok"
+            );
+
             studio.setComposedStavesForScene(sceneKey, composeRes.data.staves);
             const finalScore = applyAiComposedMeasures(
               baseSceneScore,
@@ -1132,11 +1354,19 @@ export function ConductorWorkspace() {
             setRenderStage(
               `Rendering exact score notes to stereo concert-hall audio for ${sceneLabel}…`
             );
+            pushStage("Synthesizing stereo WAV from written staves");
             const wavRender = await renderScoreToWavDataUrl(finalScore, {
               mutedActors,
               soloActorId,
             });
             musicDurationSec = wavRender.durationSec;
+            musicDurationSecTotal += wavRender.durationSec;
+            musicOutputBytes += wavRender.byteLength;
+            musicMimeType = wavRender.mimeType;
+            pushStage(
+              `Rendered exact-score WAV (${wavRender.durationSec.toFixed(1)}s)`,
+              "ok"
+            );
 
             const track = {
               audioDataUrl: wavRender.audioDataUrl,
@@ -1169,8 +1399,23 @@ export function ConductorWorkspace() {
             );
 
             const musicPrompt = isCurrentActive
-              ? compiledLyriaPrompt
+              ? wantsVoices
+                ? compileLyriaOrchestrationPrompt(score, {
+                    directorNote,
+                    model: lyriaModel,
+                    forceInstrumental: true,
+                    language: studio.performanceLanguage,
+                  })
+                : compiledLyriaPrompt
               : spec.prompt;
+
+            const musicPayload = {
+              prompt: musicPrompt,
+              model: lyriaModel,
+            };
+            totalPayloadBytes += estimatePayloadBytes(musicPayload);
+            compiledPromptForAudit = musicPrompt;
+            pushStage(`Queued /api/music/render (${lyriaModel})`);
 
             const musicRes = await runAsyncAudioJob<{
               audioDataUrl?: string;
@@ -1181,17 +1426,16 @@ export function ConductorWorkspace() {
               byteLength?: number;
               notice?: string;
               error?: string;
-            }>(
-              "/api/music/render",
-              {
-                prompt: musicPrompt,
-                model: lyriaModel,
+            }>("/api/music/render", musicPayload, {
+              onStage: (stageMsg) => {
+                setRenderStage(`Lyria 3 · ${sceneLabel} — ${stageMsg}`);
+                pushStage(`Lyria 3: ${stageMsg}`);
               },
-              {
-                onStage: (stageMsg) =>
-                  setRenderStage(`Lyria 3 · ${sceneLabel} — ${stageMsg}`),
-              }
-            );
+            });
+
+            if (musicRes.data._jobId) {
+              musicJobId = musicRes.data._jobId;
+            }
 
             if (!musicRes.ok || !musicRes.data.audioDataUrl) {
               throw new Error(
@@ -1203,6 +1447,7 @@ export function ConductorWorkspace() {
 
             if (musicRes.data.notice) {
               notes.push(`${sceneLabel}: ${musicRes.data.notice}`);
+              pushStage(musicRes.data.notice, "warn");
             }
 
             const track = {
@@ -1213,10 +1458,20 @@ export function ConductorWorkspace() {
               compiledPrompt: musicRes.data.compiledPrompt || musicPrompt,
               singText: baseSceneScore.singText,
               vocalStyle: baseSceneScore.vocalStyle,
-              byteLength: musicRes.data.byteLength || 0,
+              byteLength:
+                musicRes.data.byteLength ||
+                Math.round((musicRes.data.audioDataUrl.length * 3) / 4),
               createdAtIso: new Date().toISOString(),
               sceneId: sceneKey,
             };
+
+            musicOutputBytes += track.byteLength;
+            musicMimeType = track.mimeType;
+            compiledPromptForAudit = track.compiledPrompt;
+            pushStage(
+              `Downloaded Lyria 3 audio (${Math.round(track.byteLength / 1024)} KB)`,
+              "ok"
+            );
 
             studio.setSuiteTrackForScene(sceneKey, track);
             if (isCurrentActive) {
@@ -1225,15 +1480,15 @@ export function ConductorWorkspace() {
             existingMusicUrl = track.audioDataUrl;
 
             // Transcribe the actual Lyria 3 audio onto the Conductor Multi-Stave Score
+            // Pass sourceJobId so server reads RAM buffer directly (zero multi-MB upload!).
             if (!cancelRef.current) {
               setRenderStage(
                 `Transcribing Lyria 3 audio onto the Conductor Multi-Stave Score for ${sceneLabel}…`
               );
-              const transcribeRes = await postJsonWithRetry<{
-                staves?: AiComposedStavePayload[];
-                error?: string;
-              }>("/api/score/transcribe", {
-                audioDataUrl: track.audioDataUrl,
+              const transcribePayload = {
+                ...(musicRes.data._jobId
+                  ? { sourceJobId: musicRes.data._jobId }
+                  : { audioDataUrl: track.audioDataUrl }),
                 title: baseSceneScore.title,
                 keyRoot: baseSceneScore.keyRoot,
                 mode: baseSceneScore.mode,
@@ -1251,11 +1506,27 @@ export function ConductorWorkspace() {
                   maxMidi: s.instrument.maxMidi,
                   clef: s.instrument.clef,
                 })),
+              };
+              const tBytes = estimatePayloadBytes(transcribePayload);
+              totalPayloadBytes += tBytes;
+              pushStage(
+                `Queued /api/score/transcribe (${Math.max(1, Math.round(tBytes / 1024))} KB; ${musicRes.data._jobId ? "server RAM buffer handoff" : "inline upload"})`
+              );
+
+              const transcribeRes = await runAsyncJsonJob<{
+                staves?: AiComposedStavePayload[];
+                error?: string;
+              }>("/api/score/transcribe", transcribePayload, {
+                onStage: (stageMsg) => {
+                  setRenderStage(`Transcribe · ${sceneLabel} — ${stageMsg}`);
+                  pushStage(`Transcribe: ${stageMsg}`);
+                },
               }).catch((err: unknown) => ({
                 ok: false,
                 status: 0,
                 data: {
                   staves: undefined as AiComposedStavePayload[] | undefined,
+                  _jobId: undefined as string | undefined,
                   error:
                     err instanceof Error
                       ? err.message
@@ -1263,21 +1534,30 @@ export function ConductorWorkspace() {
                 },
               }));
 
+              if (transcribeRes.data._jobId) {
+                transcribeJobId = transcribeRes.data._jobId;
+              }
+
               if (
                 transcribeRes.ok &&
                 Array.isArray(transcribeRes.data.staves) &&
                 transcribeRes.data.staves.length > 0
               ) {
+                staveCount = transcribeRes.data.staves.length;
                 studio.setComposedStavesForScene(
                   sceneKey,
                   transcribeRes.data.staves
                 );
-              } else {
-                notes.push(
-                  `${sceneLabel}: Lyria 3 audio rendered, but approximate score transcription did not complete (${
-                    transcribeRes.data.error || "retry transcription if needed"
-                  }).`
+                pushStage(
+                  `Transcribed ${transcribeRes.data.staves.length} staves from Lyria 3 audio`,
+                  "ok"
                 );
+              } else {
+                const msg = `${sceneLabel}: Lyria 3 audio rendered, but approximate score transcription did not complete (${
+                  transcribeRes.data.error || "retry transcription if needed"
+                }).`;
+                notes.push(msg);
+                pushStage(msg, "warn");
               }
             }
 
@@ -1285,7 +1565,7 @@ export function ConductorWorkspace() {
           }
         }
 
-        // 2. SPOKEN CHARACTER VOICES
+        // 2. SPOKEN / SINGING CHARACTER VOICES
         if (wantsVoices && !cancelRef.current) {
           const sceneText = isCurrentActive
             ? studio.scriptText
@@ -1343,15 +1623,34 @@ export function ConductorWorkspace() {
             }
           }
 
+          totalPayloadBytes += estimatePayloadBytes({
+            rawText: sceneText,
+            actors: canonicalActors,
+          });
+          pushStage(
+            `Queued /api/voice/perform (${scenePerf.spokenLines.length} dialogue turns)`
+          );
+
           const vTrack = await synthesizeVoiceForScene({
             sceneKey,
             rawText: sceneText,
             stagingContext: sceneStaging,
             psychometrics: sc?.psychometrics ?? studio.psychometrics,
             targetDurationSec,
-            onStage: (stageMsg) =>
-              setRenderStage(`Voices · ${sceneLabel} — ${stageMsg}`),
+            onStage: (stageMsg) => {
+              setRenderStage(`Voices · ${sceneLabel} — ${stageMsg}`);
+              pushStage(`Voices: ${stageMsg}`);
+            },
           });
+
+          if (vTrack._jobId) voiceJobId = vTrack._jobId;
+          voiceOutputBytes += vTrack.byteLength ?? 0;
+          voiceDurationSecTotal += vTrack.durationSec ?? 0;
+          pushStage(
+            `Completed voice performance (${vTrack.durationSec ? `${vTrack.durationSec.toFixed(1)}s` : "ready"})`,
+            "ok"
+          );
+
           studio.setVoiceTrackForScene(sceneKey, vTrack);
           if (isCurrentActive) {
             studio.setVoiceAudition(vTrack);
@@ -1394,10 +1693,69 @@ export function ConductorWorkspace() {
         );
       }
     } catch (err) {
-      setRenderError(
-        err instanceof Error ? err.message : "Audio generation failed."
-      );
+      caughtError = err;
+      const classified = classifyGenerationError(err);
+      pushStage(`Failed: ${classified.message}`, "error");
+      setRenderError(classified.message);
     } finally {
+      const completedAtMs = Date.now();
+      const classified = caughtError ? classifyGenerationError(caughtError) : null;
+      const status: GenerationAuditRecord["status"] = caughtError
+        ? "failed"
+        : cancelRef.current
+          ? "cancelled"
+          : notes.length > 0
+            ? "partial"
+            : "succeeded";
+
+      const record: GenerationAuditRecord = {
+        id: createAuditRecordId(),
+        startedAtIso,
+        completedAtIso: new Date(completedAtMs).toISOString(),
+        durationMs: completedAtMs - runStartedAtMs,
+        source: "conductor",
+        status,
+        scope: mode,
+        engine:
+          mode === "voices"
+            ? "voice-only"
+            : musicEngine === "score_exact"
+              ? "exact-score-audio"
+              : "lyria-3",
+        sceneTitle:
+          indices.length > 1
+            ? `${scopeShortLabel} (${indices.length} scenes · last: ${lastSceneLabel})`
+            : lastSceneLabel,
+        playTitle: studio.title,
+        styleName: score.style.name,
+        styleId: score.style.id,
+        tempoBpm: score.tempo,
+        totalBars: score.barCount,
+        singLyrics: studio.singText,
+        lyriaModel: musicEngine === "lyria" ? lyriaModel : undefined,
+        singingVoiceCount,
+        spokenVoiceCount,
+        cast: castAudit,
+        requestPayloadBytes: totalPayloadBytes,
+        compiledPrompt: compiledPromptForAudit || compiledLyriaPrompt,
+        promptCharacterCount: (compiledPromptForAudit || compiledLyriaPrompt).length,
+        musicJobId,
+        composeJobId,
+        transcribeJobId,
+        voiceJobId,
+        musicOutputBytes: musicOutputBytes || undefined,
+        musicDurationSec: musicDurationSecTotal || undefined,
+        musicMimeType,
+        voiceOutputBytes: voiceOutputBytes || undefined,
+        voiceDurationSec: voiceDurationSecTotal || undefined,
+        staveCount,
+        notices: notes,
+        stages: auditStages,
+        errorMessage: classified?.message,
+        errorCategory: classified?.category,
+        diagnosticHint: classified?.diagnosticHint,
+      };
+      setAuditRecords(saveGenerationAuditRecord(record));
       setActiveGenerationMode(null);
       setSuiteProgress(null);
       setRenderStage("");
@@ -1935,6 +2293,27 @@ export function ConductorWorkspace() {
             <p className="text-[11px] text-[var(--ui-ink-muted)]">
               {score.style.harmonyFlavor}
             </p>
+            {studio.previousActorsBeforeGenreSwitch && (
+              <div
+                data-testid="genre-revert-bar"
+                className="flex items-center justify-between gap-2 rounded border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-soft)] px-2.5 py-1.5 text-[11px]"
+              >
+                <span className="truncate text-[var(--ui-ink)]">
+                  Applied{" "}
+                  <strong className="font-semibold">
+                    {studio.lastAutoAppliedGenreName ?? score.style.name}
+                  </strong>{" "}
+                  ensemble
+                </span>
+                <button
+                  type="button"
+                  onClick={() => studio.revertGenreCast()}
+                  className="shrink-0 whitespace-nowrap font-semibold text-[var(--ui-accent)] hover:underline"
+                >
+                  Revert Cast
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Key, Meter & Bars */}
@@ -1990,6 +2369,58 @@ export function ConductorWorkspace() {
                 <option value={32}>32 Bars</option>
               </select>
             </div>
+          </div>
+
+          {/* Performance Language & Script Translation */}
+          <div className="space-y-1.5 border-t border-[var(--ui-border)] pt-3">
+            <label
+              htmlFor="studio-language"
+              className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]"
+            >
+              <Languages className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
+              <span>Performance Language</span>
+            </label>
+            <div className="flex items-center gap-2">
+              <select
+                id="studio-language"
+                aria-label="Performance Language"
+                value={studio.performanceLanguage}
+                onChange={(e) =>
+                  studio.setPerformanceLanguage(
+                    e.target.value as PerformanceLanguageId
+                  )
+                }
+                className="min-w-0 flex-1 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
+              >
+                {PERFORMANCE_LANGUAGES.map((lang) => (
+                  <option key={lang.id} value={lang.id}>
+                    {lang.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => void handleTranslateScript()}
+                disabled={isTranslatingScript || !studio.scriptText.trim()}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)] disabled:opacity-50"
+              >
+                {isTranslatingScript ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Languages className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {isTranslatingScript ? "Translating…" : "Translate Script"}
+                </span>
+              </button>
+            </div>
+            <p className="text-[11px] leading-snug text-[var(--ui-ink-muted)]">
+              Spoken actor voices and Lyria 3 singing perform in{" "}
+              {getPerformanceLanguageSpec(studio.performanceLanguage).label}
+              {studio.performanceLanguage !== "en"
+                ? " (script dialogue is localized automatically during voice synthesis, or click Translate Script to edit it directly)."
+                : "."}
+            </p>
           </div>
 
           {/* Cast Instruments & Vocal Soloists */}
@@ -2276,7 +2707,7 @@ export function ConductorWorkspace() {
                   ))}
                 </div>
 
-                {/* Optional Sung Libretto (for Lyria 3) */}
+                {/* Optional Default Lead Singing Toggle (for Lyria 3) */}
                 <div className="space-y-2 border-t border-[var(--ui-border)] pt-3">
                   <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--ui-ink)]">
                     <input
@@ -2285,8 +2716,16 @@ export function ConductorWorkspace() {
                       onChange={(e) => studio.setSingText(e.target.checked)}
                       className="accent-[var(--ui-accent)]"
                     />
-                    <span>Sing dialogue lyrics (Lyria 3 Vocal Libretto)</span>
+                    <span>
+                      Default lead actor to singing (Lyria 3 Vocal Libretto)
+                    </span>
                   </label>
+                  <p className="text-[11px] leading-snug text-[var(--ui-ink-muted)]">
+                    Optional shortcut: you can set any character directly to a
+                    singing Vocal Role in Cast Instruments &amp; Vocal Soloists
+                    above without checking this box. Lyria 3 Vocal Libretto
+                    applies when rendering with Lyria 3 AI Orchestra.
+                  </p>
                   {studio.singText && (
                     <select
                       aria-label="Vocal Style"
@@ -2332,6 +2771,15 @@ export function ConductorWorkspace() {
                       {showDialectic
                         ? "Hide P57 Dialectic Panel"
                         : "Show P57 Dialectic Panel"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAuditLog((v) => !v)}
+                      className="text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:underline"
+                    >
+                      {showAuditLog
+                        ? "Hide Generation Log"
+                        : `Generation Log & Analysis (${auditRecords.length})`}
                     </button>
                   </div>
                   {showPromptPreview && (
@@ -2486,28 +2934,35 @@ export function ConductorWorkspace() {
               )}
             </div>
 
-            {/* 3 Clear Generate Buttons */}
+            {/* 3 Clear Generate Buttons — Full Staged Play (Music + Voices) is Primary */}
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <button
                 type="button"
                 disabled={isGenerating}
-                onClick={() => void handleGenerate("music")}
+                onClick={() => void handleGenerate("both")}
                 className="flex flex-col items-start gap-0.5 rounded bg-[var(--ui-accent)] px-3.5 py-2.5 text-left text-[var(--ui-accent-ink)] transition-colors hover:bg-[var(--ui-accent-hover)] disabled:opacity-55"
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                  {activeGenerationMode === "music" ? (
+                  {activeGenerationMode === "both" ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <Layers className="h-3.5 w-3.5" />
                   )}
                   <span>
-                    {activeGenerationMode === "music"
-                      ? "Composing Music…"
-                      : "Compose & Render Music"}
+                    {activeGenerationMode === "both"
+                      ? "Staging Full Play…"
+                      : "Stage Play (Music + Voices)"}
                   </span>
                 </span>
                 <span className="text-[11px] text-[var(--ui-accent-ink)]/85">
-                  Music only for {scopeShortLabel}
+                  {(() => {
+                    const count = new Set(
+                      performanceLibretto.spokenLines.map((l) => l.speaker)
+                    ).size;
+                    return count > 1
+                      ? `Orchestra + all ${count} cast voices (${performanceLibretto.spokenLines.length} lines)`
+                      : `Orchestra + spoken cast for ${scopeShortLabel}`;
+                  })()}
                 </span>
               </button>
 
@@ -2534,30 +2989,39 @@ export function ConductorWorkspace() {
                   </span>
                 </span>
                 <span className="text-[11px] text-[var(--ui-ink-secondary)]">
-                  Spoken cast parts for {scopeShortLabel}
+                  {(() => {
+                    const speakers = Array.from(
+                      new Set(
+                        performanceLibretto.spokenLines.map((l) => l.speaker)
+                      )
+                    );
+                    return speakers.length > 1
+                      ? `${speakers.length} distinct cast voices (${speakers.slice(0, 3).join(", ")}${speakers.length > 3 ? "…" : ""})`
+                      : `Spoken cast performance for ${scopeShortLabel}`;
+                  })()}
                 </span>
               </button>
 
               <button
                 type="button"
                 disabled={isGenerating}
-                onClick={() => void handleGenerate("both")}
+                onClick={() => void handleGenerate("music")}
                 className="flex flex-col items-start gap-0.5 rounded bg-[var(--ui-inverse-bg)] px-3.5 py-2.5 text-left text-[var(--ui-inverse-ink)] transition-colors hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-55"
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                  {activeGenerationMode === "both" ? (
+                  {activeGenerationMode === "music" ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Layers className="h-3.5 w-3.5" />
+                    <Sparkles className="h-3.5 w-3.5" />
                   )}
                   <span>
-                    {activeGenerationMode === "both"
-                      ? "Generating Both…"
-                      : "Generate Music + Voices"}
+                    {activeGenerationMode === "music"
+                      ? "Composing Music…"
+                      : "Compose Music Only"}
                   </span>
                 </span>
-                <span className="text-[11px] text-[var(--ui-accent-ink)]/80">
-                  Music &amp; synced voices for {scopeShortLabel}
+                <span className="text-[11px] text-[var(--ui-inverse-ink)]/80">
+                  Instrumental score only for {scopeShortLabel}
                 </span>
               </button>
             </div>
@@ -2611,9 +3075,18 @@ export function ConductorWorkspace() {
             )}
 
             {renderError && (
-              <div className="flex items-start gap-2 rounded border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-soft)] px-3 py-2 text-xs text-[var(--ui-accent)]">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{renderError}</span>
+              <div className="flex flex-wrap items-start justify-between gap-2 rounded border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-soft)] px-3 py-2 text-xs text-[var(--ui-accent)]">
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{renderError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAuditLog(true)}
+                  className="shrink-0 font-semibold underline underline-offset-2 hover:opacity-80"
+                >
+                  Inspect Saved Log
+                </button>
               </div>
             )}
 
@@ -2784,9 +3257,27 @@ export function ConductorWorkspace() {
                   <button
                     type="button"
                     onClick={() => {
+                      // Start both tracks synchronously inside the click gesture (no setTimeout)
+                      // so browser autoplay policies never block actor dialogue.
                       setSyncVoiceWithMusic(true);
-                      stopTransport();
-                      setTimeout(() => toggleTransport(), 40);
+                      userStoppedRef.current = false;
+                      if (voiceAudioRef.current) {
+                        voiceAudioRef.current.pause();
+                        voiceAudioRef.current.currentTime = 0;
+                      }
+                      if (isPlayingLyriaTrack && audioRef.current) {
+                        engineRef.current?.stop();
+                        audioRef.current.currentTime = 0;
+                        void audioRef.current.play();
+                      } else {
+                        if (audioRef.current) {
+                          audioRef.current.pause();
+                          audioRef.current.currentTime = 0;
+                        }
+                        engineRef.current?.stop();
+                        engineRef.current?.play();
+                      }
+                      unlockAndSyncVoiceOnGesture(0);
                     }}
                     className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                   >
@@ -2846,6 +3337,51 @@ export function ConductorWorkspace() {
                     </div>
                   </div>
                 )}
+
+                {voiceAudition.orderedTurns &&
+                  voiceAudition.orderedTurns.length > 0 && (
+                    <div className="space-y-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-2.5 text-[11px]">
+                      <div className="flex items-center justify-between gap-2 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
+                        <span>
+                          Performed Dialogue Script ·{" "}
+                          {voiceAudition.orderedTurns.length}{" "}
+                          {voiceAudition.orderedTurns.length === 1
+                            ? "Turn"
+                            : "Turns"}{" "}
+                          · {voiceAudition.voiceAssignments.length}{" "}
+                          {voiceAudition.voiceAssignments.length === 1
+                            ? "Voice"
+                            : "Voices"}
+                          {voiceAudition.languageLabel
+                            ? ` · ${voiceAudition.languageLabel}`
+                            : ""}
+                        </span>
+                        <span className="text-[var(--ui-accent)]">
+                          Chronological Cast Order
+                        </span>
+                      </div>
+                      <ol className="max-h-36 space-y-1 overflow-y-auto pr-1">
+                        {voiceAudition.orderedTurns.map((turn) => (
+                          <li
+                            key={`${turn.order}-${turn.speaker}`}
+                            className="leading-snug text-[var(--ui-ink-secondary)]"
+                          >
+                            <span className="font-mono-tabular mr-1.5 text-[10px] text-[var(--ui-ink-muted)]">
+                              {turn.order}.
+                            </span>
+                            <span className="font-semibold text-[var(--ui-ink)]">
+                              {turn.speaker}
+                            </span>{" "}
+                            <span className="font-mono-tabular text-[10px] text-[var(--ui-accent)]">
+                              ({turn.voiceName})
+                            </span>
+                            :{" "}
+                            <span>{turn.text || turn.preview}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
               </div>
             )}
 
@@ -2957,8 +3493,8 @@ export function ConductorWorkspace() {
                   {score.compositionSource === "ai-symbolic"
                     ? isPlayingLyriaTrack
                       ? "Approximate Reference Score (Transcribed from Lyria 3 AI Orchestra) · Click any measure to seek or any note to audition."
-                      : "AI-Composed Score · Exact 1:1 Score-to-Audio Realization across 15 dedicated instrument patches · Click any measure or note."
-                    : "Algorithmic Preview Score · Exact 1:1 playback via 15 dedicated instrument patches · Click Compose & Render Music for an AI through-composed score."}
+                      : "AI-Composed Score · Exact 1:1 Score-to-Audio Realization across 23 dedicated instrument patches · Click any measure or note."
+                    : "Algorithmic Preview Score · Exact 1:1 playback via 23 dedicated instrument patches · Click Compose & Render Music for an AI through-composed score."}
                 </p>
               </div>
 
@@ -3210,6 +3746,8 @@ export function ConductorWorkspace() {
                 <h3 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
                   {conservatoryTab === "practicum"
                     ? "Conservatory Practicum Dials & Multi-Pass AI Quality Jury"
+                    : conservatoryTab === "genre_qa"
+                    ? "17-Genre Audio Authenticity QA Jury (4-Agent Listening)"
                     : conservatoryTab === "timeline"
                     ? "Master Act/Scene Timeline & Standalone Performance Stitcher"
                     : conservatoryTab === "podium"
@@ -3221,7 +3759,7 @@ export function ConductorWorkspace() {
                 <button
                   type="button"
                   onClick={() => setConservatoryTab("practicum")}
-                  className={`whitespace-nowrap rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     conservatoryTab === "practicum"
                       ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
                       : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
@@ -3231,8 +3769,20 @@ export function ConductorWorkspace() {
                 </button>
                 <button
                   type="button"
+                  data-testid="tab-genre-qa"
+                  onClick={() => setConservatoryTab("genre_qa")}
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    conservatoryTab === "genre_qa"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                  }`}
+                >
+                  Genre QA Jury (17)
+                </button>
+                <button
+                  type="button"
                   onClick={() => setConservatoryTab("timeline")}
-                  className={`whitespace-nowrap rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     conservatoryTab === "timeline"
                       ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
                       : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
@@ -3243,7 +3793,7 @@ export function ConductorWorkspace() {
                 <button
                   type="button"
                   onClick={() => setConservatoryTab("podium")}
-                  className={`whitespace-nowrap rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     conservatoryTab === "podium"
                       ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
                       : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
@@ -3255,7 +3805,7 @@ export function ConductorWorkspace() {
                 <button
                   type="button"
                   onClick={() => setConservatoryTab("gottman")}
-                  className={`whitespace-nowrap rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     conservatoryTab === "gottman"
                       ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
                       : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
@@ -3268,6 +3818,13 @@ export function ConductorWorkspace() {
 
             {conservatoryTab === "practicum" && (
               <PracticumQualityDeck
+                score={displayedScore}
+                compiledLyriaPrompt={compiledLyriaPrompt}
+                onApplyCorrectiveLyriaNote={(note) => setDirectorNote(note)}
+              />
+            )}
+            {conservatoryTab === "genre_qa" && (
+              <GenreQaJuryPanel
                 score={displayedScore}
                 compiledLyriaPrompt={compiledLyriaPrompt}
                 onApplyCorrectiveLyriaNote={(note) => setDirectorNote(note)}
@@ -3306,6 +3863,17 @@ export function ConductorWorkspace() {
                 actors={canonicalActors}
               />
             </section>
+          )}
+
+          {showAuditLog && (
+            <GenerationAuditPanel
+              records={auditRecords}
+              onClear={() => {
+                clearGenerationAuditRecords();
+                setAuditRecords([]);
+              }}
+              onClose={() => setShowAuditLog(false)}
+            />
           )}
         </div>
       </div>

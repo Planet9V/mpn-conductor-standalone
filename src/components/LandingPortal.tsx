@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
-import Image from "next/image";
+import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowRight, Check } from "lucide-react";
 import { useUiTheme } from "@/context/AppProviders";
 import { UI_THEMES } from "@/lib/ui-theme";
-import borromeanLightImg from "@/assets/images/landing_borromean_light_1797175530417.jpg";
-import borromeanObsidianImg from "@/assets/images/landing_borromean_obsidian_1797175529447.jpg";
+import landingBorromeanLight from "@/assets/images/landing_borromean_light_1797175530417.jpg";
+import landingBorromeanObsidian from "@/assets/images/landing_borromean_obsidian_1797175529447.jpg";
 
 const CORE_PILLARS = [
   {
@@ -32,10 +32,10 @@ const CORE_PILLARS = [
 
 export function LandingPortal() {
   const { uiTheme, setUiTheme } = useUiTheme();
-  const [imageError, setImageError] = useState(false);
-
-  const isObsidian = uiTheme === "obsidian";
-  const heroAsset = isObsidian ? borromeanObsidianImg : borromeanLightImg;
+  const isDarkTheme = uiTheme === "obsidian";
+  const heroImage = isDarkTheme
+    ? landingBorromeanObsidian
+    : landingBorromeanLight;
 
   return (
     <div className="mx-auto max-w-[1380px] py-6 sm:py-10 lg:py-14">
@@ -105,59 +105,20 @@ export function LandingPortal() {
           </div>
         </div>
 
-        {/* Right: Museum-Framed Sculptural Borromean Artwork */}
+        {/* Right: Original Museum-Framed Borromean Sculpture Photograph */}
         <div className="flex flex-col lg:col-span-6">
-          <div className="relative flex-1 overflow-hidden rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] shadow-[var(--ui-shadow-card)]">
-            {!imageError ? (
-              <Image
-                src={heroAsset}
-                alt="Sculptural interlocking Borromean rings dissolving into engraved five-line musical staves and harmonic standing waves"
-                priority
-                onError={() => setImageError(true)}
-                className="h-full min-h-[340px] w-full object-cover transition-opacity duration-200 lg:min-h-[520px]"
-              />
-            ) : (
-              <div className="flex h-full min-h-[380px] flex-col items-center justify-center bg-[var(--ui-surface-subtle)] p-10 text-center">
-                <svg
-                  viewBox="0 0 240 160"
-                  className="h-36 w-52 text-[var(--ui-ink-muted)]"
-                  aria-hidden="true"
-                >
-                  <circle
-                    cx="98"
-                    cy="72"
-                    r="42"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                  />
-                  <circle
-                    cx="142"
-                    cy="72"
-                    r="42"
-                    fill="none"
-                    stroke="var(--ui-accent)"
-                    strokeWidth="2.5"
-                  />
-                  <circle
-                    cx="120"
-                    cy="104"
-                    r="42"
-                    fill="none"
-                    stroke="var(--ui-accent-secondary)"
-                    strokeWidth="2.5"
-                  />
-                </svg>
-                <p className="mt-4 font-display text-lg text-[var(--ui-ink)]">
-                  Borromean Coupling &amp; Harmonic Manifold
-                </p>
-              </div>
-            )}
+          <div className="relative flex-1 overflow-hidden rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] shadow-[var(--ui-shadow-card)]">
+            <Image
+              src={heroImage}
+              alt="Interlocking brushed-brass and matte-graphite Borromean rings suspended with luminous acoustic wave ribbons representing the Real, Symbolic, and Imaginary manifold"
+              priority
+              className="h-full min-h-[340px] w-full object-cover lg:min-h-[520px]"
+            />
           </div>
           <p className="mt-2.5 flex items-center justify-between gap-4 font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
             <span>
-              Fig. 1 — Interlocking Real · Symbolic · Imaginary Manifold &amp;
-              Five-Line Staff Wavefield
+              Fig. 1 — Real · Symbolic · Imaginary Borromean Manifold &amp;
+              Harmonic Field
             </span>
             <span className="hidden shrink-0 sm:inline">
               Archival Paper Score Preserved

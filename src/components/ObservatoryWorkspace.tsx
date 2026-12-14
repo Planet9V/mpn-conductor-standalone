@@ -9,12 +9,16 @@ import React, {
 } from "react";
 import Link from "next/link";
 import {
+  Clapperboard,
   Download,
   Edit3,
   Film,
   FolderOpen,
   Image as ImageIcon,
   Layers,
+  Maximize2,
+  Mic2,
+  Minimize2,
   Music,
   Pause,
   Play,
@@ -31,8 +35,14 @@ import {
 import { useAuth, useStudio } from "@/context/AppProviders";
 import {
   SCENARIO_PRESETS,
+  recommendVoiceForActor,
+  type DramaticVoiceName,
   type GeneratedScore,
 } from "@/lib/psychometric-calculus";
+import {
+  extractPerformanceLibretto,
+  formatSceneForDisplay,
+} from "@/lib/play-script-parser";
 import {
   listUserScripts,
   type SavedPlayScript,
@@ -53,13 +63,28 @@ import {
   type SavedConcertFilm,
   type SavedVisualAsset,
 } from "@/lib/studio-session-cache";
-import { renderScoreToWavDataUrl } from "@/lib/playback-engine";
+import {
+  MPNPlaybackEngine,
+  renderScoreToWavDataUrl,
+} from "@/lib/playback-engine";
 import { stitchMasterPerformanceToWavBlob } from "@/lib/suite-audio";
 import {
+  extractAudioEnergyBands,
   renderObservatoryFrame,
+  type CinemaPresentationOptions,
   type ObservatoryLayerToggles,
+  type ObservatoryVisualMode,
 } from "@/lib/observatory-renderer";
-import { postJsonWithRetry, runAsyncMediaJob } from "@/lib/safe-fetch";
+import {
+  FastAttackEnvelopeTracker,
+  computeActiveCharacterImpulses,
+  resolveAudiblePlaybackTimeSec,
+} from "@/lib/audio-sync-clock";
+import {
+  postJsonWithRetry,
+  runAsyncAudioJob,
+  runAsyncMediaJob,
+} from "@/lib/safe-fetch";
 import { PercentageProgressBar } from "./PercentageProgressBar";
 
 interface ActiveAudioSource {
@@ -115,11 +140,33 @@ function extractBase64FromDataUrl(dataUrl: string): {
   };
 }
 
+function createInteractiveAudioContext(): AudioContext {
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext })
+      .webkitAudioContext;
+  try {
+    return new AudioCtx({ latencyHint: "interactive" });
+  } catch {
+    return new AudioCtx();
+  }
+}
+
 export function ObservatoryWorkspace() {
   const studio = useStudio();
   const { user } = useAuth();
 
   // Scope & visual configuration
+  const [visualMode, setVisualMode] =
+    useState<ObservatoryVisualMode>("diagnostic");
+  const [cinemaOptions, setCinemaOptions] = useState<CinemaPresentationOptions>({
+    letterbox: true,
+    showSubtitles: true,
+    showOpeningTitle: true,
+    emotionalIntensity: 0.92,
+  });
+  const [isTheaterFullscreen, setIsTheaterFullscreen] =
+    useState<boolean>(false);
   const [scope, setScope] = useState<ObservatoryScopeKind>("scene");
   const [selectedActorId, setSelectedActorId] = useState<string>("");
   const [selectedActName, setSelectedActName] = useState<string>("");
@@ -130,6 +177,8 @@ export function ObservatoryWorkspace() {
     showCinemaBackdrop: true,
   });
   const [backdropOpacity, setBackdropOpacity] = useState<number>(0.48);
+  const [avOffsetMs, setAvOffsetMs] = useState<number>(0);
+  const [showCinemaPrelude, setShowCinemaPrelude] = useState<boolean>(true);
   const [monitorAudioDuringExport, setMonitorAudioDuringExport] =
     useState<boolean>(true);
 
@@ -192,7 +241,8 @@ export function ObservatoryWorkspace() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
-  // Refs for canvas, live audio engine, backdrop media elements, and abort controllers
+  // Refs for canvas, theater stage container, live audio engine, backdrop media elements, and abort controllers
+  const stageWrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hoverNormXRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -208,6 +258,9 @@ export function ObservatoryWorkspace() {
   const cinemaAbortRef = useRef<AbortController | null>(null);
   const filmRecorderRef = useRef<MediaRecorder | null>(null);
   const filmAbortFlagRef = useRef<boolean>(false);
+  const liveScoreEngineRef = useRef<MPNPlaybackEngine | null>(null);
+  const usingLiveScoreEngineRef = useRef<boolean>(false);
+  const envelopeTrackerRef = useRef<FastAttackEnvelopeTracker | null>(null);
 
   const playKey = useMemo(
     () => normalizePlayCacheKey(studio.activeScriptId, studio.title),
@@ -390,6 +443,33 @@ export function ObservatoryWorkspace() {
     };
   }, [previewFilmUrl]);
 
+  // Sync Theater Fullscreen state cleanly with browser Fullscreen API
+  useEffect(() => {
+    const handleFsChange = () => {
+      setIsTheaterFullscreen(
+        Boolean(
+          document.fullscreenElement &&
+            document.fullscreenElement === stageWrapperRef.current
+        )
+      );
+    };
+    document.addEventListener("fullscreenchange", handleFsChange);
+    return () =>
+      document.removeEventListener("fullscreenchange", handleFsChange);
+  }, []);
+
+  const toggleTheaterFullscreen = useCallback(async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (stageWrapperRef.current?.requestFullscreen) {
+        await stageWrapperRef.current.requestFullscreen();
+      }
+    } catch {
+      // Gracefully ignore fullscreen rejection in restricted embeds
+    }
+  }, []);
+
   // Decode selected audio Data URL into a Web Audio AudioBuffer for zero-latency AnalyserNode playback
   const decodeAndBindAudio = useCallback(
     async (
@@ -402,12 +482,8 @@ export function ObservatoryWorkspace() {
       try {
         const res = await fetch(dataUrl);
         const arrayBuf = await res.arrayBuffer();
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext;
         if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
-          audioCtxRef.current = new AudioCtx();
+          audioCtxRef.current = createInteractiveAudioContext();
         }
         const ctx = audioCtxRef.current;
         const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
@@ -436,7 +512,7 @@ export function ObservatoryWorkspace() {
     []
   );
 
-  // Stop live audio playback cleanly
+  // Stop live audio playback cleanly (both decoded AudioBuffer & real-time MPNPlaybackEngine)
   const stopPlayback = useCallback((resetOffset = true) => {
     if (sourceNodeRef.current) {
       try {
@@ -448,6 +524,15 @@ export function ObservatoryWorkspace() {
       }
       sourceNodeRef.current = null;
     }
+    if (liveScoreEngineRef.current && usingLiveScoreEngineRef.current) {
+      if (resetOffset) {
+        liveScoreEngineRef.current.stop();
+      } else {
+        liveScoreEngineRef.current.pause();
+      }
+      usingLiveScoreEngineRef.current = false;
+    }
+    envelopeTrackerRef.current?.reset();
     isPlayingRef.current = false;
     setIsPlaying(false);
     if (resetOffset) {
@@ -457,7 +542,7 @@ export function ObservatoryWorkspace() {
     }
   }, []);
 
-  // Start live playback connected through Web Audio AnalyserNode
+  // Start live playback connected through interactive low-latency Web Audio AnalyserNode
   const startPlayback = useCallback(
     async (fromSec?: number) => {
       setErrorBanner(null);
@@ -471,12 +556,8 @@ export function ObservatoryWorkspace() {
       }
 
       if (decodedBufferRef.current) {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext;
         if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
-          audioCtxRef.current = new AudioCtx();
+          audioCtxRef.current = createInteractiveAudioContext();
         }
         const ctx = audioCtxRef.current;
         if (ctx.state === "suspended") await ctx.resume();
@@ -485,7 +566,7 @@ export function ObservatoryWorkspace() {
 
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 512;
-        analyser.smoothingTimeConstant = 0.78;
+        analyser.smoothingTimeConstant = 0.34;
         analyserRef.current = analyser;
 
         const src = ctx.createBufferSource();
@@ -510,20 +591,46 @@ export function ObservatoryWorkspace() {
         };
 
         sourceNodeRef.current = src;
+        usingLiveScoreEngineRef.current = false;
         src.start(0, clampedOffset);
         isPlayingRef.current = true;
         setIsPlaying(true);
       } else {
-        // Silent visual-only simulation mode (no audio loaded yet)
-        playbackOffsetRef.current =
-          startAt >= totalDurationSec - 0.05 ? 0 : startAt;
-        playbackStartCtxTimeRef.current =
-          performance.now() / 1000 - playbackOffsetRef.current;
+        // Real-time interactive Web Audio score playback when no pre-rendered WAV/MP3 is loaded
+        stopPlayback(false);
+        if (!liveScoreEngineRef.current) {
+          liveScoreEngineRef.current = new MPNPlaybackEngine();
+          liveScoreEngineRef.current.onEnded(() => {
+            if (usingLiveScoreEngineRef.current) {
+              usingLiveScoreEngineRef.current = false;
+              isPlayingRef.current = false;
+              setIsPlaying(false);
+              playbackOffsetRef.current = 0;
+              currentTimeRef.current = 0;
+              setCurrentTimeSec(0);
+            }
+          });
+        }
+        const engine = liveScoreEngineRef.current;
+        engine.setPracticumMastering(studio.practicumConfig);
+        engine.loadScore(activeScore);
+
+        const scoreDur =
+          (activeScore.barCount * activeScore.beatsPerMeasure * 60) /
+          Math.max(40, activeScore.tempo);
+        const clampedStart = startAt >= scoreDur - 0.05 ? 0 : startAt;
+        engine.seekToProgress(scoreDur > 0 ? clampedStart / scoreDur : 0);
+        engine.play();
+
+        analyserRef.current = engine.getAnalyserNode();
+        usingLiveScoreEngineRef.current = true;
+        playbackOffsetRef.current = clampedStart;
+        currentTimeRef.current = clampedStart;
         isPlayingRef.current = true;
         setIsPlaying(true);
       }
     },
-    [stopPlayback, totalDurationSec]
+    [activeScore, stopPlayback, studio.practicumConfig, totalDurationSec]
   );
 
   const pausePlayback = useCallback(() => {
@@ -531,36 +638,161 @@ export function ObservatoryWorkspace() {
     stopPlayback(false);
   }, [stopPlayback]);
 
-  // Cleanup audio context on unmount
+  // Cleanup audio context & live score engine on unmount
   useEffect(() => {
     return () => {
       stopPlayback(true);
+      if (liveScoreEngineRef.current) {
+        liveScoreEngineRef.current.dispose();
+        liveScoreEngineRef.current = null;
+      }
       if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
         void audioCtxRef.current.close();
       }
     };
   }, [stopPlayback]);
 
-  // Main 60 fps Canvas Animation Loop (renders live preview & feeds captureStream during film export)
+  const activeLoadingPrelude = useMemo(() => {
+    if (cinemaProgress.active) {
+      return {
+        caption:
+          cinemaProgress.stage || "Synthesizing theatrical cinema backdrop...",
+        progress: cinemaProgress.percent / 100,
+      };
+    }
+    if (plateProgress.active) {
+      return {
+        caption: plateProgress.stage || "Composing sculptural keyframe plate...",
+        progress: plateProgress.percent / 100,
+      };
+    }
+    if (audioProgress.active) {
+      return {
+        caption: audioProgress.stage || "Preparing acoustic performance...",
+        progress: audioProgress.percent / 100,
+      };
+    }
+    return null;
+  }, [
+    cinemaProgress.active,
+    cinemaProgress.stage,
+    cinemaProgress.percent,
+    plateProgress.active,
+    plateProgress.stage,
+    plateProgress.percent,
+    audioProgress.active,
+    audioProgress.stage,
+    audioProgress.percent,
+  ]);
+
+  const showBorromeanVideoOverlay =
+    Boolean(activeLoadingPrelude) ||
+    (visualMode === "cinema" &&
+      showCinemaPrelude &&
+      !isPlaying &&
+      currentTimeSec < 0.05);
+
+  // Mutable snapshot ref read by the persistent 60fps rAF loop so UI updates never tear down or drop frames
+  const renderConfigRef = useRef({
+    visualMode,
+    cinemaOptions,
+    scope,
+    playTitle: studio.title,
+    playAuthor: studio.author,
+    scopeLabel,
+    activeScore,
+    movements,
+    actMovements,
+    effectiveActorId,
+    interactions: studio.activeScene?.interactions ?? [],
+    totalDurationSec,
+    layers,
+    backdropOpacity,
+    avOffsetMs,
+  });
+
+  useEffect(() => {
+    renderConfigRef.current = {
+      visualMode,
+      cinemaOptions,
+      scope,
+      playTitle: studio.title,
+      playAuthor: studio.author,
+      scopeLabel,
+      activeScore,
+      movements,
+      actMovements,
+      effectiveActorId,
+      interactions: studio.activeScene?.interactions ?? [],
+      totalDurationSec,
+      layers,
+      backdropOpacity,
+      avOffsetMs,
+    };
+  }, [
+    visualMode,
+    cinemaOptions,
+    scope,
+    studio.title,
+    studio.author,
+    studio.activeScene?.interactions,
+    scopeLabel,
+    activeScore,
+    movements,
+    actMovements,
+    effectiveActorId,
+    totalDurationSec,
+    layers,
+    backdropOpacity,
+    avOffsetMs,
+  ]);
+
+  // Persistent Zero-Teardown 60fps Canvas Loop with Hardware DAC Sub-50ms Sync
   useEffect(() => {
     let rafId = 0;
     const freqBuf = new Uint8Array(256);
     const timeBuf = new Uint8Array(256);
+    if (!envelopeTrackerRef.current) {
+      envelopeTrackerRef.current = new FastAttackEnvelopeTracker();
+    }
+    const tracker = envelopeTrackerRef.current;
     let lastUiSyncMs = 0;
 
     const tick = (nowMs: number) => {
-      // Advance clock cleanly
+      const cfg = renderConfigRef.current;
+      let effectiveSkewMs = 12;
+      let dacLocked = false;
+
+      // Advance audible clock locked to Web Audio hardware DAC output timestamp
       if (isPlayingRef.current) {
         if (decodedBufferRef.current && audioCtxRef.current) {
-          const elapsed =
-            audioCtxRef.current.currentTime - playbackStartCtxTimeRef.current;
-          currentTimeRef.current = Math.max(
-            0,
-            Math.min(decodedBufferRef.current.duration, elapsed)
+          const resolved = resolveAudiblePlaybackTimeSec({
+            ctx: audioCtxRef.current,
+            playbackStartCtxTime: playbackStartCtxTimeRef.current,
+            frameNowMs: nowMs,
+            durationSec: decodedBufferRef.current.duration,
+            avOffsetMs: cfg.avOffsetMs,
+          });
+          currentTimeRef.current = resolved.audibleTimeSec;
+          effectiveSkewMs = resolved.effectiveSkewMs;
+          dacLocked = resolved.dacLocked;
+        } else if (usingLiveScoreEngineRef.current && liveScoreEngineRef.current) {
+          const engine = liveScoreEngineRef.current;
+          const liveCtx = engine.getAudioContext();
+          currentTimeRef.current = engine.getAudibleTimeSec(
+            nowMs,
+            cfg.avOffsetMs
           );
+          if (liveCtx && typeof liveCtx.getOutputTimestamp === "function") {
+            const ts = liveCtx.getOutputTimestamp();
+            dacLocked = Boolean(
+              ts && typeof ts.contextTime === "number" && ts.contextTime > 0
+            );
+            effectiveSkewMs = dacLocked ? 9.5 : 16.5;
+          }
         } else {
           const elapsed = nowMs / 1000 - playbackStartCtxTimeRef.current;
-          if (elapsed >= totalDurationSec) {
+          if (elapsed >= cfg.totalDurationSec) {
             playbackStartCtxTimeRef.current = nowMs / 1000;
             currentTimeRef.current = 0;
           } else {
@@ -591,47 +823,75 @@ export function ObservatoryWorkspace() {
             backdropVideoRef.current ?? backdropImageRef.current ?? null;
 
           // When in Act or Play scope, select the score matching the current playhead movement
-          let frameScore = activeScore;
-          if (scope === "act" && actMovements.length > 0 && totalDurationSec > 0) {
-            const idx = Math.min(
-              actMovements.length - 1,
-              Math.floor(
-                (currentTimeRef.current / totalDurationSec) * actMovements.length
-              )
-            );
-            frameScore = actMovements[idx].score;
-          } else if (
-            scope === "play" &&
-            movements.length > 0 &&
-            totalDurationSec > 0
+          let frameScore = cfg.activeScore;
+          let localScoreTimeSec = currentTimeRef.current;
+          if (
+            cfg.scope === "act" &&
+            cfg.actMovements.length > 0 &&
+            cfg.totalDurationSec > 0
           ) {
+            const sliceDur = cfg.totalDurationSec / cfg.actMovements.length;
             const idx = Math.min(
-              movements.length - 1,
-              Math.floor(
-                (currentTimeRef.current / totalDurationSec) * movements.length
-              )
+              cfg.actMovements.length - 1,
+              Math.floor(currentTimeRef.current / Math.max(0.01, sliceDur))
             );
-            frameScore = movements[idx].score;
+            frameScore = cfg.actMovements[idx].score;
+            localScoreTimeSec = Math.max(
+              0,
+              currentTimeRef.current - idx * sliceDur
+            );
+          } else if (
+            cfg.scope === "play" &&
+            cfg.movements.length > 0 &&
+            cfg.totalDurationSec > 0
+          ) {
+            const sliceDur = cfg.totalDurationSec / cfg.movements.length;
+            const idx = Math.min(
+              cfg.movements.length - 1,
+              Math.floor(currentTimeRef.current / Math.max(0.01, sliceDur))
+            );
+            frameScore = cfg.movements[idx].score;
+            localScoreTimeSec = Math.max(
+              0,
+              currentTimeRef.current - idx * sliceDur
+            );
           }
 
+          const rawBands = extractAudioEnergyBands(activeFreq, activeTime);
+          const tracked = isPlayingRef.current
+            ? tracker.update(rawBands, nowMs)
+            : { bands: rawBands, onsetFlux: 0 };
+          const characterImpulses = isPlayingRef.current
+            ? computeActiveCharacterImpulses(frameScore, localScoreTimeSec)
+            : {};
+
           renderObservatoryFrame(ctx, canvas.width, canvas.height, {
-            scope,
-            playTitle: studio.title,
-            playAuthor: studio.author,
-            scopeLabel,
+            visualMode: cfg.visualMode,
+            cinemaOptions: cfg.cinemaOptions,
+            scope: cfg.scope,
+            playTitle: cfg.playTitle,
+            playAuthor: cfg.playAuthor,
+            scopeLabel: cfg.scopeLabel,
             score: frameScore,
-            movements,
-            actMovements,
-            activeActorId: effectiveActorId,
-            interactions: studio.activeScene?.interactions ?? [],
+            movements: cfg.movements,
+            actMovements: cfg.actMovements,
+            activeActorId: cfg.effectiveActorId,
+            interactions: cfg.interactions,
             currentTimeSec: currentTimeRef.current,
-            totalDurationSec,
+            totalDurationSec: cfg.totalDurationSec,
             isPlaying: isPlayingRef.current,
             freqData: activeFreq,
             timeData: activeTime,
-            layers,
+            syncFrame: {
+              bands: tracked.bands,
+              onsetFlux: tracked.onsetFlux,
+              characterImpulses,
+              effectiveSkewMs,
+              dacLocked,
+            },
+            layers: cfg.layers,
             backdropMedia,
-            backdropOpacity,
+            backdropOpacity: cfg.backdropOpacity,
             hoverNormX: hoverNormXRef.current,
           });
         }
@@ -642,20 +902,7 @@ export function ObservatoryWorkspace() {
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [
-    scope,
-    studio.title,
-    studio.author,
-    studio.activeScene?.interactions,
-    scopeLabel,
-    activeScore,
-    movements,
-    actMovements,
-    effectiveActorId,
-    totalDurationSec,
-    layers,
-    backdropOpacity,
-  ]);
+  }, []);
 
   // --- Audio Pipeline Actions (Decoupled from Video, $0 Local Cost) ---
   const handleRenderExactScoreWav = async () => {
@@ -776,6 +1023,200 @@ export function ObservatoryWorkspace() {
     }
   };
 
+  const handleRenderStagedAudioWithVoices = async () => {
+    setErrorBanner(null);
+    stopPlayback(true);
+    const targetMovements =
+      scope === "part" || scope === "scene"
+        ? activeMovement
+          ? [activeMovement]
+          : []
+        : scope === "act" && actMovements.length > 0
+        ? actMovements
+        : movements;
+
+    if (targetMovements.length === 0) return;
+
+    const usedVoices = new Set<DramaticVoiceName>();
+    const canonicalActors = studio.actors.map((actor, idx) => {
+      const voice = recommendVoiceForActor(actor, idx, usedVoices);
+      usedVoices.add(voice);
+      return { ...actor, voiceName: voice };
+    });
+
+    setAudioProgress({
+      active: true,
+      percent: 6,
+      stage: `Preparing cast voices & orchestra for ${targetMovements.length} movement(s)...`,
+    });
+
+    try {
+      const voiceUrlByScene: Record<string, string> = {};
+      for (const [k, v] of Object.entries(studio.renderedVoiceSuite)) {
+        if (v?.audioDataUrl) voiceUrlByScene[k] = v.audioDataUrl;
+      }
+
+      let synthesizedCount = 0;
+      for (let i = 0; i < targetMovements.length; i++) {
+        const mv = targetMovements[i];
+        if (voiceUrlByScene[mv.sceneId]) continue;
+
+        const sc = studio.scenes.find((s) => s.id === mv.sceneId);
+        const isCurrentActive =
+          studio.activeScene && studio.activeScene.id === mv.sceneId;
+        const sceneText = isCurrentActive
+          ? studio.scriptText
+          : sc
+          ? formatSceneForDisplay(sc)
+          : "";
+        const sceneStaging = isCurrentActive
+          ? studio.stagingContext
+          : sc
+          ? {
+              playIntro: studio.playIntro,
+              playSetting: studio.playSetting,
+              sceneLabel: `${sc.act}, ${sc.sceneNumber} — ${sc.title}`,
+              sceneIntro: sc.intro,
+              sceneSetting: sc.setting,
+              stageDirections: sc.stageDirections,
+              dialogueLines: sc.dialogueLines,
+              interactions: sc.interactions,
+            }
+          : null;
+
+        const perf = extractPerformanceLibretto({
+          rawText: sceneText,
+          staging: sceneStaging,
+        });
+        if (perf.spokenLines.length === 0) continue;
+
+        const basePct = 10 + Math.round((i / Math.max(1, targetMovements.length)) * 55);
+        setAudioProgress({
+          active: true,
+          percent: basePct,
+          stage: `Synthesizing ${perf.distinctSpeakers.length} actor voices for ${mv.act}, ${mv.sceneNumber} (${i + 1}/${targetMovements.length})...`,
+        });
+
+        const res = await runAsyncAudioJob<{
+          audioDataUrl?: string;
+          mode?: string;
+          lineCount?: number;
+          durationSec?: number;
+          language?: typeof studio.performanceLanguage;
+          languageLabel?: string;
+          voiceAssignments?: Array<{ speaker: string; voiceName: string }>;
+          orderedTurns?: Array<{
+            order: number;
+            speaker: string;
+            voiceName: string;
+            lineCount: number;
+            text?: string;
+            preview: string;
+          }>;
+          error?: string;
+        }>(
+          "/api/voice/perform",
+          {
+            rawText: sceneText,
+            stagingContext: sceneStaging,
+            actors: canonicalActors,
+            psychometrics: sc?.psychometrics ?? studio.psychometrics,
+            language: studio.performanceLanguage,
+          },
+          {
+            onStage: (stageMsg) => {
+              setAudioProgress({
+                active: true,
+                percent: Math.min(68, basePct + 6),
+                stage: `${mv.sceneNumber} Cast — ${stageMsg}`,
+              });
+            },
+          }
+        );
+
+        if (!res.ok || !res.data.audioDataUrl) {
+          throw new Error(
+            res.data.error ||
+              `Voice synthesis failed for ${mv.act}, ${mv.sceneNumber}.`
+          );
+        }
+
+        const vTrack = {
+          audioDataUrl: res.data.audioDataUrl,
+          mode: res.data.mode || "ensemble",
+          voiceAssignments: res.data.voiceAssignments || [],
+          orderedTurns: res.data.orderedTurns,
+          sceneId: mv.sceneId,
+          lineCount: res.data.lineCount,
+          durationSec: res.data.durationSec,
+          language: res.data.language ?? studio.performanceLanguage,
+          languageLabel: res.data.languageLabel,
+        };
+        studio.setVoiceTrackForScene(mv.sceneId, vTrack);
+        if (isCurrentActive) {
+          studio.setVoiceAudition(vTrack);
+        }
+        voiceUrlByScene[mv.sceneId] = vTrack.audioDataUrl;
+        synthesizedCount += 1;
+      }
+
+      setAudioProgress({
+        active: true,
+        percent: 72,
+        stage: "Mixing spoken cast dialogue over orchestral score...",
+      });
+
+      const result = await stitchMasterPerformanceToWavBlob({
+        movements: targetMovements.map((m) => ({
+          act: m.act,
+          label: `${m.act}, ${m.sceneNumber} — ${m.title}`,
+          score: m.score,
+          musicDataUrl: studio.renderedSuite[m.sceneId]?.audioDataUrl ?? null,
+          voiceDataUrl: voiceUrlByScene[m.sceneId] ?? null,
+        })),
+        transitionMode: studio.transitionMode,
+        entractePauseSec: studio.entractePauseSec,
+        normalizeLoudness: studio.normalizeLoudness,
+        practicum: studio.practicumConfig,
+        onProgress: (cur, tot, lbl) => {
+          setAudioProgress({
+            active: true,
+            percent: Math.min(94, 72 + Math.round((cur / Math.max(1, tot)) * 20)),
+            stage: `Mixing movement ${cur}/${tot}: ${lbl}`,
+          });
+        },
+      });
+
+      await decodeAndBindAudio(
+        result.dataUrl,
+        `Staged Play (Orchestra + Actor Voices · ${scopeLabel})`,
+        "audio/wav",
+        "stitched_master"
+      );
+      setStatusNote(
+        `Loaded full staged performance audio with all actor voices${
+          synthesizedCount > 0 ? ` (${synthesizedCount} newly voiced)` : " (cached)"
+        }.`
+      );
+      setAudioProgress({
+        active: true,
+        percent: 100,
+        stage: "Full Staged Performance Audio (Orchestra + Voices) ready.",
+      });
+      setTimeout(
+        () => setAudioProgress({ active: false, percent: 0, stage: "" }),
+        1200
+      );
+    } catch (err) {
+      setAudioProgress({ active: false, percent: 0, stage: "" });
+      setErrorBanner(
+        err instanceof Error
+          ? err.message
+          : "Staged performance audio rendering failed."
+      );
+    }
+  };
+
   const handleUploadLocalAudio = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -848,6 +1289,16 @@ export function ObservatoryWorkspace() {
 
     try {
       const p = activeScore.psychometrics;
+      const castEmotionSummary = activeScore.staves
+        .slice(0, 5)
+        .map(
+          (st) =>
+            `${st.actorName} (${
+              st.psychometricDossier?.discourse ?? "Presence"
+            })`
+        )
+        .join(", ");
+
       const res = await postJsonWithRetry<{
         model: string;
         interactionId: string | null;
@@ -858,6 +1309,7 @@ export function ObservatoryWorkspace() {
         error?: string;
       }>("/api/visual/keyframe", {
         title: studio.title,
+        visualMode,
         scope,
         scopeLabel,
         dominantRegister: activeScore.dominantRegister,
@@ -866,6 +1318,7 @@ export function ObservatoryWorkspace() {
         setting: activeMovement?.setting || studio.playSetting,
         keySignature: `${activeScore.keyRoot} ${activeScore.mode}`,
         styleName: activeScore.style.name,
+        castEmotionSummary,
         trauma: p.trauma,
         entropy: p.entropy,
         stability: p.stability,
@@ -946,8 +1399,19 @@ export function ObservatoryWorkspace() {
 
     try {
       const p = activeScore.psychometrics;
+      const castEmotionSummary = activeScore.staves
+        .slice(0, 5)
+        .map(
+          (st) =>
+            `${st.actorName} (${
+              st.psychometricDossier?.discourse ?? "Presence"
+            })`
+        )
+        .join(", ");
+
       const payload: Record<string, unknown> = {
         title: studio.title,
+        visualMode,
         scope,
         scopeLabel,
         dominantRegister: activeScore.dominantRegister,
@@ -955,6 +1419,7 @@ export function ObservatoryWorkspace() {
           activeActorStave?.psychometricDossier?.discourse ?? "Master",
         setting: activeMovement?.setting || studio.playSetting,
         styleName: activeScore.style.name,
+        castEmotionSummary,
         trauma: p.trauma,
         entropy: p.entropy,
         stability: p.stability,
@@ -1080,19 +1545,15 @@ export function ObservatoryWorkspace() {
     stopPlayback(true);
     filmAbortFlagRef.current = false;
 
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext;
     if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
-      audioCtxRef.current = new AudioCtx();
+      audioCtxRef.current = createInteractiveAudioContext();
     }
     const ctx = audioCtxRef.current;
     if (ctx.state === "suspended") await ctx.resume();
 
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 512;
-    analyser.smoothingTimeConstant = 0.78;
+    analyser.smoothingTimeConstant = 0.34;
     analyserRef.current = analyser;
 
     const mediaDest = ctx.createMediaStreamDestination();
@@ -1200,13 +1661,15 @@ export function ObservatoryWorkspace() {
       stage: "Archiving finished concert film into Vault...",
     });
 
+    const modeSuffix =
+      visualMode === "cinema" ? "Theatrical Film" : "Diagnostic Film";
     const savedFilm: SavedConcertFilm = {
       key: `film_${Date.now().toString(36)}`,
       playKey,
       playTitle: studio.title,
       scope,
       scopeLabel,
-      name: `${studio.title} — ${scopeLabel} Film`,
+      name: `${studio.title} — ${scopeLabel} ${modeSuffix}`,
       mimeType: recordedBlob.type || mimeType,
       durationSec: duration,
       audioSourceLabel: audioLabel,
@@ -1373,13 +1836,49 @@ export function ObservatoryWorkspace() {
             </span>
             <span aria-hidden="true">·</span>
             <span className="text-[#0F766E]">
-              Live Diagnostic Stage: Local Zero-API Mode
+              {visualMode === "cinema"
+                ? "Theatrical Cinema Stage: Pure Visual Mode"
+                : "Live Diagnostic Stage: Local Zero-API Mode"}
             </span>
           </div>
         </div>
 
-        {/* 4-Scale Scope Segmented Control */}
+        {/* Visual Mode Toggle + 4-Scale Scope Segmented Control */}
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Visual presentation mode"
+            className="inline-flex items-center rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => setVisualMode("diagnostic")}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                visualMode === "diagnostic"
+                  ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                  : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span>Diagnostic</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setVisualMode("cinema");
+                setBackdropOpacity((prev) => (prev < 0.72 ? 0.78 : prev));
+              }}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                visualMode === "cinema"
+                  ? "bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                  : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+              }`}
+            >
+              <Clapperboard className="h-3.5 w-3.5" />
+              <span>Theatrical Cinema</span>
+            </button>
+          </div>
+
           <div className="inline-flex items-center rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-0.5">
             {(
               [
@@ -1686,11 +2185,23 @@ export function ObservatoryWorkspace() {
               <button
                 type="button"
                 disabled={audioProgress.active}
+                onClick={() => void handleRenderStagedAudioWithVoices()}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-[var(--ui-accent)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] transition-colors hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
+              >
+                <Mic2 className="h-3.5 w-3.5" />
+                <span>
+                  Render Full Staged Audio (Orchestra + All Actor Voices)
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={audioProgress.active}
                 onClick={() => void handleRenderExactScoreWav()}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[var(--ui-ink)] bg-[var(--ui-inverse-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-inverse-ink)] transition-colors hover:bg-[#292524] disabled:opacity-50"
               >
                 <Music className="h-3.5 w-3.5" />
-                <span>Synthesize Exact Score WAV (Local, Free)</span>
+                <span>Synthesize Instrumental Score WAV Only (Local, Free)</span>
               </button>
 
               <button
@@ -1935,45 +2446,134 @@ export function ObservatoryWorkspace() {
                 </span>
               </div>
 
-              {/* Diagnostic Layer Switches */}
+              {/* Mode-Aware Presentation Controls & Theater Fullscreen */}
               <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#CBD5E1]">
-                {(
-                  [
-                    { key: "showTopology", label: "Topology" },
-                    { key: "showWaveform", label: "Waveforms" },
-                    { key: "showMathemeHud", label: "Calculus HUD" },
-                    { key: "showCinemaBackdrop", label: "Backdrop" },
-                  ] as Array<{
-                    key: keyof ObservatoryLayerToggles;
-                    label: string;
-                  }>
-                ).map((item) => (
-                  <label
-                    key={item.key}
-                    className="inline-flex cursor-pointer items-center gap-1"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={layers[item.key]}
-                      onChange={(e) =>
-                        setLayers((prev) => ({
-                          ...prev,
-                          [item.key]: e.target.checked,
-                        }))
-                      }
-                      className="h-3 w-3 accent-[#06B6D4]"
-                    />
-                    <span>{item.label}</span>
-                  </label>
-                ))}
+                {visualMode === "diagnostic" ? (
+                  (
+                    [
+                      { key: "showTopology", label: "Topology" },
+                      { key: "showWaveform", label: "Waveforms" },
+                      { key: "showMathemeHud", label: "Calculus HUD" },
+                      { key: "showCinemaBackdrop", label: "Backdrop" },
+                    ] as Array<{
+                      key: keyof ObservatoryLayerToggles;
+                      label: string;
+                    }>
+                  ).map((item) => (
+                    <label
+                      key={item.key}
+                      className="inline-flex cursor-pointer items-center gap-1"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={layers[item.key]}
+                        onChange={(e) =>
+                          setLayers((prev) => ({
+                            ...prev,
+                            [item.key]: e.target.checked,
+                          }))
+                        }
+                        className="h-3 w-3 accent-[#06B6D4]"
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  ))
+                ) : (
+                  <>
+                    <label className="inline-flex cursor-pointer items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={cinemaOptions.letterbox}
+                        onChange={(e) =>
+                          setCinemaOptions((prev) => ({
+                            ...prev,
+                            letterbox: e.target.checked,
+                          }))
+                        }
+                        className="h-3 w-3 accent-[#F59E0B]"
+                      />
+                      <span>2.39:1 Scope</span>
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={cinemaOptions.showSubtitles}
+                        onChange={(e) =>
+                          setCinemaOptions((prev) => ({
+                            ...prev,
+                            showSubtitles: e.target.checked,
+                          }))
+                        }
+                        className="h-3 w-3 accent-[#F59E0B]"
+                      />
+                      <span>Subtitles</span>
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={showCinemaPrelude}
+                        onChange={(e) => setShowCinemaPrelude(e.target.checked)}
+                        className="h-3 w-3 accent-[#F59E0B]"
+                      />
+                      <span>14s Prelude</span>
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={cinemaOptions.showOpeningTitle}
+                        onChange={(e) =>
+                          setCinemaOptions((prev) => ({
+                            ...prev,
+                            showOpeningTitle: e.target.checked,
+                          }))
+                        }
+                        className="h-3 w-3 accent-[#F59E0B]"
+                      />
+                      <span>Title Card</span>
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={layers.showCinemaBackdrop}
+                        onChange={(e) =>
+                          setLayers((prev) => ({
+                            ...prev,
+                            showCinemaBackdrop: e.target.checked,
+                          }))
+                        }
+                        className="h-3 w-3 accent-[#F59E0B]"
+                      />
+                      <span>Plate</span>
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[#94A3B8]">Intensity</span>
+                      <input
+                        type="range"
+                        aria-label="Emotional visual intensity"
+                        min={0.45}
+                        max={1.35}
+                        step={0.05}
+                        value={cinemaOptions.emotionalIntensity}
+                        onChange={(e) =>
+                          setCinemaOptions((prev) => ({
+                            ...prev,
+                            emotionalIntensity: Number(e.target.value),
+                          }))
+                        }
+                        className="h-1.5 w-16 accent-[#F59E0B]"
+                      />
+                    </div>
+                  </>
+                )}
 
                 {(activePlate || activeCinema) && (
                   <div className="flex items-center gap-1.5">
                     <span className="text-[#94A3B8]">Opacity</span>
                     <input
                       type="range"
+                      aria-label="Backdrop opacity"
                       min={0.1}
-                      max={0.85}
+                      max={visualMode === "cinema" ? 0.95 : 0.85}
                       step={0.05}
                       value={backdropOpacity}
                       onChange={(e) =>
@@ -1993,11 +2593,32 @@ export function ObservatoryWorkspace() {
                     </button>
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => void toggleTheaterFullscreen()}
+                  title="Project stage in Theater Fullscreen"
+                  className="inline-flex items-center gap-1 rounded border border-[#334155] px-2 py-1 text-[11px] text-[#E2E8F0] transition-colors hover:border-[#94A3B8] hover:text-white"
+                >
+                  {isTheaterFullscreen ? (
+                    <Minimize2 className="h-3 w-3" />
+                  ) : (
+                    <Maximize2 className="h-3 w-3" />
+                  )}
+                  <span>Theater</span>
+                </button>
               </div>
             </div>
 
-            {/* 16:9 HiDPI Diagnostic Canvas */}
-            <div className="relative aspect-video w-full bg-[#07090E]">
+            {/* 16:9 HiDPI Stage Canvas (Supports Fullscreen Theater Projection) */}
+            <div
+              ref={stageWrapperRef}
+              className={`group relative w-full bg-black ${
+                isTheaterFullscreen
+                  ? "flex h-screen w-screen items-center justify-center"
+                  : "aspect-video"
+              }`}
+            >
               <canvas
                 ref={canvasRef}
                 width={1280}
@@ -2012,6 +2633,11 @@ export function ObservatoryWorkspace() {
                 }}
                 onClick={(e) => {
                   if (filmProgress.active) return;
+                  if (isTheaterFullscreen) {
+                    if (isPlaying) pausePlayback();
+                    else void startPlayback();
+                    return;
+                  }
                   const rect = e.currentTarget.getBoundingClientRect();
                   const norm = (e.clientX - rect.left) / Math.max(1, rect.width);
                   const targetSec =
@@ -2023,12 +2649,134 @@ export function ObservatoryWorkspace() {
                     void startPlayback(targetSec);
                   }
                 }}
-                className="h-full w-full cursor-crosshair block"
+                className={`block ${
+                  isTheaterFullscreen
+                    ? "max-h-full max-w-full aspect-video cursor-pointer"
+                    : visualMode === "cinema"
+                    ? "h-full w-full cursor-pointer"
+                    : "h-full w-full cursor-crosshair"
+                }`}
               />
+
+              {/* Pre-Cinematic & Loading Photorealistic 14-Second Full-Cycle Borromean Studio Film */}
+              <div
+                onClick={() => {
+                  if (!activeLoadingPrelude && !filmProgress.active) {
+                    void startPlayback();
+                  }
+                }}
+                className={`absolute inset-0 overflow-hidden bg-[#090B0E] transition-opacity duration-700 ${
+                  showBorromeanVideoOverlay
+                    ? activeLoadingPrelude
+                      ? "pointer-events-none opacity-100"
+                      : "cursor-pointer opacity-100"
+                    : "pointer-events-none opacity-0"
+                }`}
+                aria-hidden={!showBorromeanVideoOverlay}
+              >
+                <video
+                  src="/assets/borromean-prelude-loop.mp4"
+                  poster="/assets/borromean-prelude-poster.jpg"
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  preload="auto"
+                  className="h-full w-full object-cover"
+                />
+
+                {/* Optional 2.39:1 Anamorphic Letterbox Bars in Cinema Mode */}
+                {visualMode === "cinema" && cinemaOptions.letterbox && (
+                  <>
+                    <div className="pointer-events-none absolute inset-x-0 top-0 h-[10.5%] bg-black" />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[10.5%] bg-black" />
+                  </>
+                )}
+
+                {/* Quiet Editorial Title & Loading Progress Hairline */}
+                <div
+                  className={`pointer-events-none absolute inset-x-0 flex flex-col items-center justify-between px-6 ${
+                    visualMode === "cinema" && cinemaOptions.letterbox
+                      ? "inset-y-[12.5%]"
+                      : "inset-y-6"
+                  }`}
+                >
+                  <div className="text-center">
+                    {visualMode === "cinema" &&
+                      cinemaOptions.showOpeningTitle && (
+                        <p className="font-display text-lg font-medium tracking-[0.06em] text-[#F4EBDC]/90 drop-shadow-[0_2px_12px_rgba(0,0,0,0.8)] sm:text-2xl">
+                          {studio.title}
+                        </p>
+                      )}
+                  </div>
+
+                  <div className="flex flex-col items-center gap-2.5">
+                    <p className="font-mono-tabular text-[11px] tracking-[0.12em] text-[#DFD5C3]/85 drop-shadow-[0_1px_8px_rgba(0,0,0,0.85)]">
+                      {activeLoadingPrelude
+                        ? activeLoadingPrelude.caption
+                        : `${
+                            studio.author ? `${studio.author} · ` : ""
+                          }${scopeLabel}`}
+                    </p>
+                    {activeLoadingPrelude && (
+                      <div className="h-[2px] w-64 overflow-hidden rounded-full bg-white/15">
+                        <div
+                          className="h-full bg-gradient-to-r from-[#C8A670] to-[#FAF3E6] transition-all duration-300"
+                          style={{
+                            width: `${Math.max(
+                              4,
+                              Math.min(100, Math.round(activeLoadingPrelude.progress * 100))
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Hover-Only Minimal Transport Overlay during Theater Fullscreen */}
+              {isTheaterFullscreen && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                  <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-white/15 bg-black/75 px-4 py-2 text-xs text-white backdrop-blur-md">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        isPlaying ? pausePlayback() : void startPlayback()
+                      }
+                      className="inline-flex items-center gap-1.5 font-medium text-white hover:text-amber-300"
+                    >
+                      {isPlaying ? (
+                        <>
+                          <Pause className="h-3.5 w-3.5" />
+                          <span>Pause</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3.5 w-3.5" />
+                          <span>Play</span>
+                        </>
+                      )}
+                    </button>
+                    <span className="font-mono text-[11px] tabular-nums text-white/70">
+                      {formatClock(currentTimeSec)} /{" "}
+                      {formatClock(totalDurationSec)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void toggleTheaterFullscreen()}
+                      className="inline-flex items-center gap-1 border-l border-white/15 pl-3 text-white/80 hover:text-white"
+                    >
+                      <Minimize2 className="h-3.5 w-3.5" />
+                      <span>Exit Theater</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Interactive Timeline Scrubber */}
-            <div className="flex items-center gap-3 border-t border-[#1E293B] bg-[#0B0E17] px-3.5 py-2">
+            {/* Interactive Timeline Scrubber & Sub-50ms A/V Sync Calibration */}
+            <div className="flex flex-wrap items-center gap-3 border-t border-[#1E293B] bg-[#0B0E17] px-3.5 py-2">
               <input
                 type="range"
                 aria-label="Timeline scrubber"
@@ -2046,13 +2794,32 @@ export function ObservatoryWorkspace() {
                     void startPlayback(val);
                   }
                 }}
-                className="h-1.5 flex-1 accent-[#06B6D4]"
+                className="h-1.5 min-w-[140px] flex-1 accent-[#06B6D4]"
               />
               <span className="font-mono text-[11px] tabular-nums text-[#94A3B8]">
                 {totalDurationSec > 0
                   ? `${Math.round((currentTimeSec / totalDurationSec) * 100)}%`
                   : "0%"}
               </span>
+              <div
+                className="flex items-center gap-1.5 border-l border-[#1E293B] pl-3 text-[11px] text-[#94A3B8]"
+                title="Fine-tune audio-visual sync offset for external speakers or theater projection"
+              >
+                <span>A/V Trim</span>
+                <input
+                  type="range"
+                  aria-label="Audio-visual sync offset in milliseconds"
+                  min={-50}
+                  max={50}
+                  step={2}
+                  value={avOffsetMs}
+                  onChange={(e) => setAvOffsetMs(Number(e.target.value))}
+                  className="h-1.5 w-16 accent-[#F59E0B]"
+                />
+                <span className="w-11 text-right font-mono tabular-nums text-[#CBD5E1]">
+                  {avOffsetMs > 0 ? `+${avOffsetMs}` : avOffsetMs}ms
+                </span>
+              </div>
             </div>
           </section>
 
@@ -2061,13 +2828,14 @@ export function ObservatoryWorkspace() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-sm font-semibold text-[var(--ui-ink)]">
-                  Full Combined Audio + Visual Archival Film Export
+                  {visualMode === "cinema"
+                    ? "Full Combined Theatrical Cinema Film Export"
+                    : "Full Combined Audio + Visual Archival Film Export"}
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--ui-ink-secondary)]">
-                  Captures the live 1280×720 McKenney–Lacan diagnostic canvas
-                  (plus any selected Keyframe or Omni Cinema backdrop) locked
-                  frame-for-frame with your active stereo audio into a
-                  downloadable concert video saved in your Vault.
+                  {visualMode === "cinema"
+                    ? "Captures the pure 1280×720 abstract theatrical cinema stage (zero technical overlays, emotion-mapped light & character presences, optional 2.39:1 letterbox and subtitles) locked frame-for-frame with your active stereo audio."
+                    : "Captures the live 1280×720 McKenney–Lacan diagnostic canvas (plus any selected Keyframe or Omni Cinema backdrop) locked frame-for-frame with your active stereo audio into a downloadable concert video saved in your Vault."}
                 </p>
               </div>
 
@@ -2099,7 +2867,11 @@ export function ObservatoryWorkspace() {
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-4 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] transition-colors hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
                 >
                   <Film className="h-3.5 w-3.5" />
-                  <span>Render Combined Archival Film</span>
+                  <span>
+                    {visualMode === "cinema"
+                      ? "Render Theatrical Cinema Film"
+                      : "Render Combined Archival Film"}
+                  </span>
                 </button>
               </div>
             </div>

@@ -197,8 +197,8 @@ class MockAudioContext {
   }
 }
 
-describe("Tier 2: 15-Instrument DSP Synthesis, WAV Encoding & Playback Engine", () => {
-  it("dispatches all 15 orchestral instruments through distinct acoustic DSP graphs without errors", () => {
+describe("Tier 2: 23-Instrument DSP Synthesis, WAV Encoding & Playback Engine", () => {
+  it("dispatches all 23 instruments (15 orchestral + 8 native genre) through distinct acoustic DSP graphs without errors", () => {
     const snapshots = new Map<
       string,
       {
@@ -234,7 +234,11 @@ describe("Tier 2: 15-Instrument DSP Synthesis, WAV Encoding & Playback Engine", 
       );
 
       expect(patchUsed).toBe(inst.id);
-      expect(ctx.oscillators.length).toBeGreaterThanOrEqual(2);
+      if (inst.id === "jazz_brush_kit") {
+        expect(ctx.oscillators.length + ctx.bufferSources.length).toBeGreaterThanOrEqual(2);
+      } else {
+        expect(ctx.oscillators.length).toBeGreaterThanOrEqual(2);
+      }
       for (const osc of ctx.oscillators) {
         expect(osc.startedAt).not.toBeNull();
         expect(osc.stoppedAt).not.toBeNull();
@@ -298,6 +302,17 @@ describe("Tier 2: 15-Instrument DSP Synthesis, WAV Encoding & Playback Engine", 
     );
     expect(snapshots.get("flute")!.peakingFreqs.length).toBe(0);
     expect(snapshots.get("tenor_saxophone")!.peakingFreqs.length).toBe(2);
+
+    // Native genre patches verify distinct physical & analog DSP graphs
+    expect(snapshots.get("upright_bass_pizz")!.hasPitchDrop).toBe(true);
+    expect(snapshots.get("upright_bass_pizz")!.noiseCount).toBe(1);
+    expect(snapshots.get("harpsichord")!.noiseCount).toBe(1);
+    expect(snapshots.get("pipe_organ")!.oscTypes.length).toBe(5);
+    expect(snapshots.get("muted_trumpet")!.peakingFreqs).not.toEqual(
+      snapshots.get("trumpet")!.peakingFreqs
+    );
+    expect(snapshots.get("analog_synth")!.oscTypes).toContain("sawtooth");
+    expect(snapshots.get("ambient_electric_guitar")!.oscTypes.length).toBeGreaterThanOrEqual(4);
   });
 
   it("encodes stereo AudioBuffer into a valid RIFF/WAVE 16-bit PCM byte stream", () => {

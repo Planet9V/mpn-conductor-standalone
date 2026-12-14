@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   FLAGSHIP_GEMINI_MODELS,
   formatGeminiError,
-  getGeminiClient,
+  getGeminiBetaClient,
 } from "@/lib/server/gemini-client";
 import {
   completeRenderJob,
@@ -21,12 +21,14 @@ const ALLOWED_RESOLUTIONS = new Set(["720p", "1080p"]);
 
 interface CinemaRequestBody {
   title?: string;
+  visualMode?: "diagnostic" | "cinema";
   scope?: "part" | "scene" | "act" | "play";
   scopeLabel?: string;
   dominantRegister?: string;
   discourse?: string;
   setting?: string;
   styleName?: string;
+  castEmotionSummary?: string;
   trauma?: number;
   entropy?: number;
   stability?: number;
@@ -49,6 +51,7 @@ function buildCinemaMotionPrompt(
   isExtension: boolean
 ): string {
   const title = (body.title || "Dramatic Movement").slice(0, 140);
+  const visualMode = body.visualMode === "cinema" ? "cinema" : "diagnostic";
   const scopeLabel = (body.scopeLabel || "Active Scene").slice(0, 120);
   const register = (body.dominantRegister || "Symbolic").slice(0, 32);
   const discourse = (body.discourse || "Master").slice(0, 32);
@@ -56,9 +59,42 @@ function buildCinemaMotionPrompt(
     0,
     220
   );
+  const castEmotion = (body.castEmotionSummary || "").trim().slice(0, 260);
   const trauma = clamp01(body.trauma, 0.5);
   const entropy = clamp01(body.entropy, 0.45);
   const custom = (body.motionDirection || "").trim().slice(0, 300);
+
+  if (visualMode === "cinema") {
+    const theatricalMotion =
+      trauma > 0.72
+        ? "slow visceral anamorphic push-in through billowing crimson-amber stage mist and fracturing chiaroscuro shafts of theatrical light"
+        : entropy > 0.65
+        ? "hypnotic sweeping dolly drift across floating translucent silk veils, swirling golden dust motes, and rippling liquid reflections"
+        : "meditative unbroken long-take camera glide through luminous cathedral shadows, warm atmospheric light fields, and quiet breathing bokeh";
+
+    if (isExtension) {
+      return [
+        `Continue this theatrical abstract art-house cinema sequence seamlessly in one unbroken breath without cuts.`,
+        `Deepen the emotional lighting and atmospheric motion for "${title}" — ${scopeLabel}: ${theatricalMotion}.`,
+        castEmotion ? `Emotional resonance of characters: ${castEmotion}.` : "",
+        `Pure 35mm concert-hall cinema aesthetics, zero text, zero scientific graphics, zero UI overlays, zero watermarks.`,
+        custom ? `Director continuation note: ${custom}` : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    }
+
+    return [
+      `Widescreen 35mm anamorphic theatrical abstract cinema film (16:9) designed for concert-hall and theater projection.`,
+      `Emotional atmosphere of "${title}" — ${scopeLabel}. Setting essence: ${setting}.`,
+      castEmotion ? `Inner emotional currents of the cast: ${castEmotion}.` : "",
+      `Camera & light choreography (${register} register): ${theatricalMotion}.`,
+      `Rich painterly chiaroscuro light, organic filmic depth, visceral emotional immersion, and strictly zero text, zero numbers, zero diagrams, zero logos, zero literal faces.`,
+      custom ? `Director visual cue: ${custom}` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
 
   const cameraMotion =
     trauma > 0.72
@@ -135,7 +171,7 @@ export async function POST(req: NextRequest) {
         : undefined;
 
     // Validate API key eagerly before spawning background job
-    const ai = getGeminiClient();
+    const ai = getGeminiBetaClient();
     const promptUsed = buildCinemaMotionPrompt(body, Boolean(previousInteractionId));
 
     const job = createRenderJob(

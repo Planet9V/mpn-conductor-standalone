@@ -16,7 +16,9 @@ import {
   ORCHESTRATION_STYLES,
   SCENARIO_PRESETS,
   applyAiComposedMeasures,
+  applyGenreEnsembleToActors,
   generateOrchestratedScore,
+  getPerformanceLanguageSpec,
   reconcileActorsWithScenes,
   type ActorConfig,
   type AiComposedStavePayload,
@@ -25,6 +27,7 @@ import {
   type EngravingTier,
   type GeneratedScore,
   type LyriaModelId,
+  type PerformanceLanguageId,
   type PlayScene,
   type PlayStagingContext,
   type PsychometricState,
@@ -107,11 +110,14 @@ export interface VoiceAuditionTrack {
     speaker: string;
     voiceName: string;
     lineCount: number;
+    text?: string;
     preview: string;
   }>;
   sceneId?: string;
   lineCount?: number;
   durationSec?: number;
+  language?: PerformanceLanguageId;
+  languageLabel?: string;
 }
 
 export interface LoadPlayPayload {
@@ -169,6 +175,7 @@ interface StudioContextValue {
   barCount: number;
   singText: boolean;
   vocalStyle: VocalStyle;
+  performanceLanguage: PerformanceLanguageId;
   psychometrics: PsychometricState;
   calculusAuthority: number;
   engravingTier: EngravingTier;
@@ -211,6 +218,7 @@ interface StudioContextValue {
   setBarCount: (v: number) => void;
   setSingText: (v: boolean) => void;
   setVocalStyle: (v: VocalStyle) => void;
+  setPerformanceLanguage: (v: PerformanceLanguageId) => void;
   setPsychometrics: React.Dispatch<React.SetStateAction<PsychometricState>>;
   setCalculusAuthority: (v: number) => void;
   setEngravingTier: (v: EngravingTier) => void;
@@ -252,6 +260,9 @@ interface StudioContextValue {
   selectScene: (index: number) => void;
   updateActiveSceneStaging: (patch: Partial<PlayScene>) => void;
   applyStyleEnsemble: (targetStyleId?: string) => void;
+  previousActorsBeforeGenreSwitch: ActorConfig[] | null;
+  lastAutoAppliedGenreName: string | null;
+  revertGenreCast: () => void;
   loadPlayIntoStudio: (payload: LoadPlayPayload) => void;
 }
 
@@ -286,6 +297,37 @@ function getClientUiThemeSnapshot(): UiThemeId {
 
 function getServerUiThemeSnapshot(): UiThemeId {
   return DEFAULT_UI_THEME;
+}
+
+const PERFORMANCE_LANG_STORAGE_KEY = "mpn_performance_language_v1";
+const PERFORMANCE_LANG_EVENT = "mpn-performance-language-change";
+
+function subscribePerformanceLanguage(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === PERFORMANCE_LANG_STORAGE_KEY) callback();
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(PERFORMANCE_LANG_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(PERFORMANCE_LANG_EVENT, callback);
+  };
+}
+
+function getClientPerformanceLanguageSnapshot(): PerformanceLanguageId {
+  if (typeof window === "undefined") return "en";
+  try {
+    return getPerformanceLanguageSpec(
+      window.localStorage.getItem(PERFORMANCE_LANG_STORAGE_KEY)
+    ).id;
+  } catch {
+    return "en";
+  }
+}
+
+function getServerPerformanceLanguageSnapshot(): PerformanceLanguageId {
+  return "en";
 }
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
@@ -385,6 +427,22 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const [vocalStyleState, setVocalStyleState] = useState<VocalStyle>(
     initialPreset.vocalStyle
   );
+  const performanceLanguage = useSyncExternalStore(
+    subscribePerformanceLanguage,
+    getClientPerformanceLanguageSnapshot,
+    getServerPerformanceLanguageSnapshot
+  );
+  const setPerformanceLanguage = useCallback((nextLang: PerformanceLanguageId) => {
+    const resolved = getPerformanceLanguageSpec(nextLang).id;
+    try {
+      window.localStorage.setItem(PERFORMANCE_LANG_STORAGE_KEY, resolved);
+    } catch {
+      // Ignore storage quota / privacy mode restrictions
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(PERFORMANCE_LANG_EVENT));
+    }
+  }, []);
   const [psychometrics, setPsychometrics] = useState<PsychometricState>(
     initialScene?.psychometrics ?? initialPreset.psychometrics
   );
@@ -427,6 +485,15 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     useState<ConservatoryAdjudicationReport | null>(null);
   const [lastMasterCritique, setLastMasterCritique] =
     useState<MultimodalMasterCritique | null>(null);
+  const [previousActorsBeforeGenreSwitch, setPreviousActorsBeforeGenreSwitch] =
+    useState<ActorConfig[] | null>(null);
+  const [lastAutoAppliedGenreName, setLastAutoAppliedGenreName] =
+    useState<string | null>(null);
+
+  const actorsRef = useRef<ActorConfig[]>(actorsState);
+  useEffect(() => {
+    actorsRef.current = actorsState;
+  }, [actorsState]);
 
   const resetPracticumConfig = useCallback(() => {
     setPracticumConfig(DEFAULT_PRACTICUM_CONFIG);
@@ -579,6 +646,26 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         setTimeSignatureState(styleObj.defaultTimeSignature);
         setTempoOverride(undefined);
         setArticulationOverrideState(undefined);
+        // Auto-apply the genre's native ensemble instruments while snapshotting prior cast for one-click revert
+        const currentCast = actorsRef.current;
+        if (currentCast.length > 0 && styleObj.recommendedInstruments.length > 0) {
+          const { actors: adapted } = applyGenreEnsembleToActors(currentCast, nextStyle);
+          const changed = adapted.some(
+            (a, i) =>
+              a.instrumentId !== currentCast[i]?.instrumentId ||
+              a.vocalProfile?.mode !== currentCast[i]?.vocalProfile?.mode
+          );
+          if (changed) {
+            setPreviousActorsBeforeGenreSwitch(currentCast);
+            setLastAutoAppliedGenreName(styleObj.name);
+            setActorsState(adapted);
+          }
+        }
+        // Align default acoustic hall preset to the selected genre's acoustic room
+        setPracticumConfig((prev) => ({
+          ...prev,
+          hallPreset: styleObj.hallPreset,
+        }));
       }
       setAiComposedStaves(null);
       setScenes((prev) =>
@@ -594,23 +681,28 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   const applyStyleEnsemble = useCallback(
     (targetStyleId?: string) => {
-      const styleObj = ORCHESTRATION_STYLES.find(
-        (s) => s.id === (targetStyleId ?? styleIdState)
+      const resolvedId = targetStyleId ?? styleIdState;
+      const currentCast = actorsRef.current;
+      const { actors: adapted, appliedStyle } = applyGenreEnsembleToActors(
+        currentCast,
+        resolvedId
       );
-      if (!styleObj || styleObj.recommendedInstruments.length === 0) return;
-      setActorsState((prev) =>
-        prev.map((actor, idx) => ({
-          ...actor,
-          instrumentId:
-            styleObj.recommendedInstruments[
-              idx % styleObj.recommendedInstruments.length
-            ],
-        }))
-      );
+      if (!appliedStyle) return;
+      setPreviousActorsBeforeGenreSwitch(currentCast);
+      setLastAutoAppliedGenreName(appliedStyle.name);
+      setActorsState(adapted);
       setAiComposedStaves(null);
     },
     [styleIdState, setAiComposedStaves]
   );
+
+  const revertGenreCast = useCallback(() => {
+    if (!previousActorsBeforeGenreSwitch) return;
+    setActorsState(previousActorsBeforeGenreSwitch);
+    setPreviousActorsBeforeGenreSwitch(null);
+    setLastAutoAppliedGenreName(null);
+    setAiComposedStaves(null);
+  }, [previousActorsBeforeGenreSwitch, setAiComposedStaves]);
 
   const setKeyRoot = useCallback(
     (nextKey: string) => {
@@ -1178,6 +1270,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       barCount,
       singText,
       vocalStyle,
+      performanceLanguage,
       psychometrics,
       calculusAuthority: calculusAuthorityState,
       engravingTier,
@@ -1220,6 +1313,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       setBarCount,
       setSingText,
       setVocalStyle,
+      setPerformanceLanguage,
       setPsychometrics,
       setCalculusAuthority,
       setEngravingTier,
@@ -1253,6 +1347,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       selectScene,
       updateActiveSceneStaging,
       applyStyleEnsemble,
+      previousActorsBeforeGenreSwitch,
+      lastAutoAppliedGenreName,
+      revertGenreCast,
       loadPlayIntoStudio,
     }),
     [
@@ -1275,6 +1372,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       barCount,
       singText,
       vocalStyle,
+      performanceLanguage,
       psychometrics,
       calculusAuthorityState,
       engravingTier,
@@ -1308,6 +1406,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       setBarCount,
       setSingText,
       setVocalStyle,
+      setPerformanceLanguage,
       setCalculusAuthority,
       setActors,
       setAiComposedStaves,
@@ -1337,6 +1436,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       selectScene,
       updateActiveSceneStaging,
       applyStyleEnsemble,
+      previousActorsBeforeGenreSwitch,
+      lastAutoAppliedGenreName,
+      revertGenreCast,
       loadPlayIntoStudio,
     ]
   );

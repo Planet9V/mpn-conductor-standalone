@@ -30,6 +30,7 @@ import {
   INSTRUMENTS,
   KEY_ROOTS,
   ORCHESTRATION_STYLES,
+  PERFORMANCE_LANGUAGES,
   SCENARIO_PRESETS,
   TIME_SIGNATURES,
   VOCAL_FACH_LIST,
@@ -49,6 +50,7 @@ import {
   type DramaticVoiceName,
   type GenreCategory,
   type LyriaModelId,
+  type PerformanceLanguageId,
   type VocalFach,
   type VocalPerformanceMode,
   type VocalStyle,
@@ -63,7 +65,7 @@ import {
   type PlaybackPosition,
 } from "@/lib/playback-engine";
 import { exportScoreToPdf } from "@/lib/pdf-exporter";
-import { postJsonWithRetry, runAsyncAudioJob } from "@/lib/safe-fetch";
+import { runAsyncAudioJob, runAsyncJsonJob } from "@/lib/safe-fetch";
 import {
   buildSceneMovementSpec,
   concatenateMusicTracksToMasterBlob,
@@ -71,6 +73,15 @@ import {
   mixMusicAndVoiceScenesToWavBlob,
   toRomanNumeral,
 } from "@/lib/suite-audio";
+import {
+  classifyGenerationError,
+  createAuditRecordId,
+  estimatePayloadBytes,
+  saveGenerationAuditRecord,
+  type GenerationAuditRecord,
+  type GenerationCastAuditEntry,
+  type GenerationStageEvent,
+} from "@/lib/generation-audit-log";
 import { ScoreCanvas } from "./ScoreCanvas";
 import { CollapsibleCard } from "./CollapsibleCard";
 import { ScorePopoutModal } from "./ScorePopoutModal";
@@ -161,7 +172,7 @@ export function OrchestrationWizard() {
   const [isMixingMaster, setIsMixingMaster] = useState(false);
   const [paceVoiceToFullTrack, setPaceVoiceToFullTrack] = useState(true);
   const [syncVoiceWithMusic, setSyncVoiceWithMusic] = useState(true);
-  const [voiceOffsetSec, setVoiceOffsetSec] = useState(2.0);
+  const [voiceOffsetSec, setVoiceOffsetSec] = useState(0.5);
   const [voiceIsSpeaking, setVoiceIsSpeaking] = useState(false);
   const [voiceCurrentTime, setVoiceCurrentTime] = useState(0);
   const [voiceDuration, setVoiceDuration] = useState(0);
@@ -322,8 +333,12 @@ export function OrchestrationWizard() {
   ]);
 
   const compiledPromptPreview = useMemo(
-    () => compileLyriaOrchestrationPrompt(score, { model: lyriaModel }),
-    [score, lyriaModel]
+    () =>
+      compileLyriaOrchestrationPrompt(score, {
+        model: lyriaModel,
+        language: studio.performanceLanguage,
+      }),
+    [score, lyriaModel, studio.performanceLanguage]
   );
 
   // Initialize Web Audio Notation Audition engine
@@ -444,11 +459,14 @@ export function OrchestrationWizard() {
       lineCount?: number;
       durationSec?: number;
       voiceAssignments?: Array<{ speaker: string; voiceName: string }>;
+      language?: PerformanceLanguageId;
+      languageLabel?: string;
       orderedTurns?: Array<{
         order: number;
         speaker: string;
         voiceName: string;
         lineCount: number;
+        text?: string;
         preview: string;
       }>;
       error?: string;
@@ -460,6 +478,7 @@ export function OrchestrationWizard() {
         actors: canonicalActors,
         psychometrics: params.psychometrics,
         targetDurationSec: params.targetDurationSec,
+        language: studio.performanceLanguage,
       },
       { onStage: params.onStage }
     );
@@ -476,6 +495,10 @@ export function OrchestrationWizard() {
       sceneId: params.sceneKey,
       lineCount: result.data.lineCount,
       durationSec: result.data.durationSec,
+      language: result.data.language ?? studio.performanceLanguage,
+      languageLabel: result.data.languageLabel,
+      _jobId: result.data._jobId,
+      byteLength: Math.round((result.data.audioDataUrl.length * 3) / 4),
     };
   };
 
@@ -499,8 +522,64 @@ export function OrchestrationWizard() {
       renderMode === "music_and_voices" || renderMode === "voices_only";
 
     const sceneIndices = targetSceneIndices;
-
     const total = sceneIndices.length;
+
+    const runStartedAtMs = Date.now();
+    const startedAtIso = new Date(runStartedAtMs).toISOString();
+    const auditStages: GenerationStageEvent[] = [];
+    const pushStage = (
+      label: string,
+      status: GenerationStageEvent["status"] = "info"
+    ) => {
+      const last = auditStages[auditStages.length - 1];
+      if (last && last.label === label && last.status === status) return;
+      auditStages.push({
+        atMs: Date.now() - runStartedAtMs,
+        label,
+        status,
+      });
+    };
+
+    const castAudit: GenerationCastAuditEntry[] = canonicalActors.map(
+      (actor, actorIdx) => {
+        const vp = resolveActorVocalProfile(
+          actor,
+          actorIdx,
+          studio.singText,
+          studio.vocalStyle
+        );
+        return {
+          name: actor.name,
+          vocalMode: vp.mode,
+          vocalFach: vp.fach,
+          voiceName: actor.voiceName,
+          instrumentName: INSTRUMENTS.find((ins) => ins.id === actor.instrumentId)?.name,
+          tuningCents: vp.tuningCents,
+          isSinging: vp.mode !== "spoken",
+        };
+      }
+    );
+    const singingVoiceCount = castAudit.filter((c) => c.isSinging).length;
+    const spokenVoiceCount = castAudit.length - singingVoiceCount;
+
+    let totalPayloadBytes = 0;
+    let compiledPromptForAudit = "";
+    let musicJobId: string | undefined;
+    let composeJobId: string | undefined;
+    let transcribeJobId: string | undefined;
+    let voiceJobId: string | undefined;
+    let musicOutputBytes = 0;
+    let musicDurationSecTotal = 0;
+    let voiceOutputBytes = 0;
+    let voiceDurationSecTotal = 0;
+    let staveCount: number | undefined;
+    const notices: string[] = [];
+    let caughtError: unknown = null;
+
+    pushStage(
+      `Started wizard production render (${renderMode}, ${isScoreExactEngine ? "Exact Score Audio" : lyriaModel}, ${singingVoiceCount} singing / ${spokenVoiceCount} spoken)`
+    );
+
     let musicRendered = 0;
     let voicesRendered = 0;
 
@@ -524,12 +603,14 @@ export function OrchestrationWizard() {
           fallbackPsychometrics: studio.psychometrics,
           actors: canonicalActors,
           barCount: studio.barCount,
-          singText: studio.singText,
+          singText: wantsVoices ? false : studio.singText,
           vocalStyle: studio.vocalStyle,
           tempoOverride: studio.tempoOverride,
           articulationOverride: studio.articulationOverride,
           calculusAuthority: studio.calculusAuthority,
           model: lyriaModel,
+          forceInstrumental: wantsVoices,
+          language: studio.performanceLanguage,
         });
 
         const sceneBaseScore = isCurrentActive
@@ -577,10 +658,7 @@ export function OrchestrationWizard() {
               ? formatSceneForDisplay(sc)
               : "";
 
-            const composeRes = await postJsonWithRetry<{
-              staves?: AiComposedStavePayload[];
-              error?: string;
-            }>("/api/score/compose", {
+            const composePayload = {
               title: sceneBaseScore.title,
               styleName: sceneBaseScore.style.name,
               genreCategory: sceneBaseScore.style.genreCategory,
@@ -626,7 +704,26 @@ export function OrchestrationWizard() {
                 vocalTuningCents: st.vocalProfile?.tuningCents,
                 vocalBrightness: st.vocalProfile?.timbreBrightness,
               })),
+            };
+            totalPayloadBytes += estimatePayloadBytes(composePayload);
+            compiledPromptForAudit = `Wizard Exact Score · ${sceneBaseScore.style.name} (${sceneBaseScore.keyRoot} ${sceneBaseScore.mode}, ${sceneBaseScore.tempo} BPM, ${sceneBaseScore.barCount} bars)`;
+            pushStage(`Queued /api/score/compose for Mvt. ${toRomanNumeral(i + 1)}`);
+
+            const composeRes = await runAsyncJsonJob<{
+              staves?: AiComposedStavePayload[];
+              error?: string;
+            }>("/api/score/compose", composePayload, {
+              onStage: (stageMsg) => {
+                setSuiteProgress({
+                  current: stepIdx + 1,
+                  total,
+                  label: `Score · Mvt. ${toRomanNumeral(i + 1)} — ${stageMsg}`,
+                });
+                pushStage(`Compose: ${stageMsg}`);
+              },
             });
+
+            if (composeRes.data._jobId) composeJobId = composeRes.data._jobId;
 
             if (
               !composeRes.ok ||
@@ -641,6 +738,7 @@ export function OrchestrationWizard() {
               );
             }
 
+            staveCount = composeRes.data.staves.length;
             studio.setComposedStavesForScene(
               sceneKey,
               composeRes.data.staves
@@ -662,6 +760,8 @@ export function OrchestrationWizard() {
               mutedActors,
               soloActorId,
             });
+            musicOutputBytes += wavRender.byteLength;
+            musicDurationSecTotal += wavRender.durationSec;
 
             const track = {
               audioDataUrl: wavRender.audioDataUrl,
@@ -681,6 +781,7 @@ export function OrchestrationWizard() {
             }
             musicTrackUrl = track.audioDataUrl;
             musicRendered += 1;
+            pushStage(`Completed exact-score Mvt. ${toRomanNumeral(i + 1)}`, "ok");
           } else {
             setSuiteProgress({
               current: stepIdx + 1,
@@ -691,8 +792,20 @@ export function OrchestrationWizard() {
             });
 
             const musicPrompt = isCurrentActive
-              ? compileLyriaOrchestrationPrompt(score, { model: lyriaModel })
+              ? compileLyriaOrchestrationPrompt(score, {
+                  model: lyriaModel,
+                  forceInstrumental: wantsVoices,
+                  language: studio.performanceLanguage,
+                })
               : spec.prompt;
+
+            const musicPayload = {
+              prompt: musicPrompt,
+              model: lyriaModel,
+            };
+            totalPayloadBytes += estimatePayloadBytes(musicPayload);
+            compiledPromptForAudit = musicPrompt;
+            pushStage(`Queued /api/music/render (${lyriaModel})`);
 
             const res = await runAsyncAudioJob<{
               audioDataUrl?: string;
@@ -703,23 +816,18 @@ export function OrchestrationWizard() {
               byteLength?: number;
               notice?: string;
               error?: string;
-            }>(
-              "/api/music/render",
-              {
-                prompt: musicPrompt,
-                model: lyriaModel,
+            }>("/api/music/render", musicPayload, {
+              onStage: (stageMsg) => {
+                setSuiteProgress({
+                  current: stepIdx + 1,
+                  total,
+                  label: `Lyria 3 · Mvt. ${toRomanNumeral(i + 1)} — ${stageMsg}`,
+                });
+                pushStage(`Lyria 3: ${stageMsg}`);
               },
-              {
-                onStage: (stageMsg) =>
-                  setSuiteProgress({
-                    current: stepIdx + 1,
-                    total,
-                    label: `Lyria 3 · Mvt. ${toRomanNumeral(
-                      i + 1
-                    )} — ${stageMsg}`,
-                  }),
-              }
-            );
+            });
+
+            if (res.data._jobId) musicJobId = res.data._jobId;
 
             if (!res.ok || !res.data.audioDataUrl) {
               throw new Error(
@@ -727,6 +835,11 @@ export function OrchestrationWizard() {
                   res.data.error || "Lyria 3 rendering failed."
                 }`
               );
+            }
+
+            if (res.data.notice) {
+              notices.push(`Movement ${i + 1}: ${res.data.notice}`);
+              pushStage(res.data.notice, "warn");
             }
 
             const track = {
@@ -737,10 +850,13 @@ export function OrchestrationWizard() {
               compiledPrompt: res.data.compiledPrompt || musicPrompt,
               singText: spec.score.singText,
               vocalStyle: spec.score.vocalStyle,
-              byteLength: res.data.byteLength || 0,
+              byteLength:
+                res.data.byteLength ||
+                Math.round((res.data.audioDataUrl.length * 3) / 4),
               createdAtIso: new Date().toISOString(),
               sceneId: sceneKey,
             };
+            musicOutputBytes += track.byteLength;
             studio.setSuiteTrackForScene(sceneKey, track);
             if (isCurrentActive) {
               studio.setRenderedAudio(track);
@@ -748,7 +864,7 @@ export function OrchestrationWizard() {
             musicTrackUrl = track.audioDataUrl;
             musicRendered += 1;
 
-            // Transcribe Lyria 3 audio onto the Conductor Multi-Stave Score
+            // Transcribe Lyria 3 audio onto the Conductor Multi-Stave Score via server RAM buffer handoff
             setSuiteProgress({
               current: stepIdx + 1,
               total,
@@ -756,11 +872,10 @@ export function OrchestrationWizard() {
                 i + 1
               )}`,
             });
-            const transcribeRes = await postJsonWithRetry<{
-              staves?: AiComposedStavePayload[];
-              error?: string;
-            }>("/api/score/transcribe", {
-              audioDataUrl: track.audioDataUrl,
+            const transcribePayload = {
+              ...(res.data._jobId
+                ? { sourceJobId: res.data._jobId }
+                : { audioDataUrl: track.audioDataUrl }),
               title: sceneBaseScore.title,
               styleName: sceneBaseScore.style.name,
               keyRoot: sceneBaseScore.keyRoot,
@@ -778,32 +893,59 @@ export function OrchestrationWizard() {
                 minMidi: st.instrument.minMidi,
                 maxMidi: st.instrument.maxMidi,
               })),
+            };
+            totalPayloadBytes += estimatePayloadBytes(transcribePayload);
+            pushStage(
+              `Queued /api/score/transcribe (${res.data._jobId ? "server RAM buffer handoff" : "inline upload"})`
+            );
+
+            const transcribeRes = await runAsyncJsonJob<{
+              staves?: AiComposedStavePayload[];
+              error?: string;
+            }>("/api/score/transcribe", transcribePayload, {
+              onStage: (stageMsg) => {
+                setSuiteProgress({
+                  current: stepIdx + 1,
+                  total,
+                  label: `Transcribe · Mvt. ${toRomanNumeral(i + 1)} — ${stageMsg}`,
+                });
+                pushStage(`Transcribe: ${stageMsg}`);
+              },
             }).catch((err: unknown) => ({
               ok: false,
               status: 0,
               data: {
                 staves: undefined as AiComposedStavePayload[] | undefined,
+                _jobId: undefined as string | undefined,
                 error:
                   err instanceof Error
                     ? err.message
                     : "Audio transcription failed.",
               },
             }));
+
+            if (transcribeRes.data._jobId) {
+              transcribeJobId = transcribeRes.data._jobId;
+            }
+
             if (
               transcribeRes.ok &&
               Array.isArray(transcribeRes.data.staves) &&
               transcribeRes.data.staves.length > 0
             ) {
+              staveCount = transcribeRes.data.staves.length;
               studio.setComposedStavesForScene(
                 sceneKey,
                 transcribeRes.data.staves
               );
+              pushStage(`Transcribed ${transcribeRes.data.staves.length} staves`, "ok");
             } else {
-              setRenderNotice(
-                `Movement ${i + 1}: Lyria 3 audio rendered, but approximate score transcription could not be completed (${
-                  transcribeRes.data.error || "retry transcription"
-                }).`
-              );
+              const noticeMsg = `Movement ${i + 1}: Lyria 3 audio rendered, but approximate score transcription could not be completed (${
+                transcribeRes.data.error || "retry transcription"
+              }).`;
+              notices.push(noticeMsg);
+              setRenderNotice(noticeMsg);
+              pushStage(noticeMsg, "warn");
             }
           }
         }
@@ -850,24 +992,31 @@ export function OrchestrationWizard() {
               }
             }
 
+            pushStage(`Queued /api/voice/perform for Mvt. ${toRomanNumeral(i + 1)}`);
             const vTrack = await synthesizeVoiceForScene({
               sceneKey,
               rawText: sceneText,
               stagingContext: sceneStaging,
               psychometrics: sc?.psychometrics ?? studio.psychometrics,
               targetDurationSec,
-              onStage: (stageMsg) =>
+              onStage: (stageMsg) => {
                 setSuiteProgress({
                   current: stepIdx + 1,
                   total,
                   label: `All Voices · Mvt. ${toRomanNumeral(i + 1)} — ${stageMsg}`,
-                }),
+                });
+                pushStage(`Voices: ${stageMsg}`);
+              },
             });
+            if (vTrack._jobId) voiceJobId = vTrack._jobId;
+            voiceOutputBytes += vTrack.byteLength ?? 0;
+            voiceDurationSecTotal += vTrack.durationSec ?? 0;
             studio.setVoiceTrackForScene(sceneKey, vTrack);
             if (isCurrentActive) {
               studio.setVoiceAudition(vTrack);
             }
             voicesRendered += 1;
+            pushStage(`Completed voices for Mvt. ${toRomanNumeral(i + 1)}`, "ok");
           }
         }
       }
@@ -905,10 +1054,68 @@ export function OrchestrationWizard() {
         );
       }
     } catch (err) {
-      setRenderError(
-        err instanceof Error ? err.message : "Production rendering failed."
-      );
+      caughtError = err;
+      const classified = classifyGenerationError(err);
+      pushStage(`Failed: ${classified.message}`, "error");
+      setRenderError(classified.message);
     } finally {
+      const completedAtMs = Date.now();
+      const classified = caughtError ? classifyGenerationError(caughtError) : null;
+      const record: GenerationAuditRecord = {
+        id: createAuditRecordId(),
+        startedAtIso,
+        completedAtIso: new Date(completedAtMs).toISOString(),
+        durationMs: completedAtMs - runStartedAtMs,
+        source: "wizard",
+        status: caughtError
+          ? "failed"
+          : cancelRenderRef.current
+            ? "cancelled"
+            : notices.length > 0
+              ? "partial"
+              : "succeeded",
+        scope: "wizard-production",
+        engine:
+          renderMode === "voices_only"
+            ? "voice-only"
+            : isScoreExactEngine
+              ? "exact-score-audio"
+              : "lyria-3",
+        sceneTitle:
+          sceneIndices.length > 1
+            ? `${studio.title} (${sceneIndices.length} movements)`
+            : studio.activeScene
+              ? `${studio.activeScene.act}, ${studio.activeScene.sceneNumber} — ${studio.activeScene.title}`
+              : studio.title,
+        playTitle: studio.title,
+        styleName: score.style.name,
+        styleId: score.style.id,
+        tempoBpm: score.tempo,
+        totalBars: score.barCount,
+        singLyrics: studio.singText,
+        lyriaModel: !isScoreExactEngine ? lyriaModel : undefined,
+        singingVoiceCount,
+        spokenVoiceCount,
+        cast: castAudit,
+        requestPayloadBytes: totalPayloadBytes,
+        compiledPrompt: compiledPromptForAudit,
+        promptCharacterCount: compiledPromptForAudit.length,
+        musicJobId,
+        composeJobId,
+        transcribeJobId,
+        voiceJobId,
+        musicOutputBytes: musicOutputBytes || undefined,
+        musicDurationSec: musicDurationSecTotal || undefined,
+        voiceOutputBytes: voiceOutputBytes || undefined,
+        voiceDurationSec: voiceDurationSecTotal || undefined,
+        staveCount,
+        notices,
+        stages: auditStages,
+        errorMessage: classified?.message,
+        errorCategory: classified?.category,
+        diagnosticHint: classified?.diagnosticHint,
+      };
+      saveGenerationAuditRecord(record);
       setIsRendering(false);
       setSuiteProgress(null);
     }
@@ -1197,14 +1404,25 @@ export function OrchestrationWizard() {
                     .join(", ")}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => studio.applyStyleEnsemble(score.style.id)}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>Apply {score.style.name} Ensemble to Cast</span>
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                {studio.previousActorsBeforeGenreSwitch && (
+                  <button
+                    type="button"
+                    onClick={() => studio.revertGenreCast()}
+                    className="inline-flex shrink-0 items-center whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
+                  >
+                    Revert Cast
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => studio.applyStyleEnsemble(score.style.id)}
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Re-Apply {score.style.name} Ensemble</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -1571,14 +1789,42 @@ export function OrchestrationWizard() {
               </div>
 
               <div className="space-y-4 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-4">
-                <div className="font-display text-lg font-semibold text-[var(--ui-ink)]">
-                  Vocal Libretto Toggle (For Lyria 3 Singing)
+                <div>
+                  <label
+                    htmlFor="wizard-performance-language"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]"
+                  >
+                    Performance Language
+                  </label>
+                  <select
+                    id="wizard-performance-language"
+                    value={studio.performanceLanguage}
+                    onChange={(e) =>
+                      studio.setPerformanceLanguage(
+                        e.target.value as PerformanceLanguageId
+                      )
+                    }
+                    className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs text-[var(--ui-ink)]"
+                  >
+                    {PERFORMANCE_LANGUAGES.map((lang) => (
+                      <option key={lang.id} value={lang.id}>
+                        {lang.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <p className="text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
-                  Choose whether Lyria 3 sings the dialogue or stays purely
-                  instrumental (recommended when layering spoken multi-character
-                  voice-overs on Step 4).
-                </p>
+
+                <div className="border-t border-[var(--ui-border)] pt-3">
+                  <div className="font-display text-lg font-semibold text-[var(--ui-ink)]">
+                    Default Lead Singing (Lyria 3 Vocal Libretto)
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
+                    Optional shortcut that defaults the lead actor to singing
+                    when rendering with Lyria 3. Individual characters set to a
+                    singing Vocal Role on Step 2 already enable singing without
+                    toggling this switch.
+                  </p>
+                </div>
                 <div className="grid grid-cols-2 gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-1">
                   <button
                     type="button"
@@ -1589,7 +1835,7 @@ export function OrchestrationWizard() {
                         : "text-[var(--ui-ink-secondary)]"
                     }`}
                   >
-                    Instrumental Score
+                    Instrumental Default
                   </button>
                   <button
                     type="button"
@@ -1600,14 +1846,14 @@ export function OrchestrationWizard() {
                         : "text-[var(--ui-ink-secondary)]"
                     }`}
                   >
-                    Sung Libretto
+                    Default Lead Sung
                   </button>
                 </div>
 
                 {studio.singText && (
                   <div>
                     <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
-                      Vocal Ensemble Style
+                      Default Lead Vocal Style
                     </label>
                     <select
                       value={studio.vocalStyle}
@@ -2222,6 +2468,27 @@ export function OrchestrationWizard() {
                           audioRef.current.currentTime = 0;
                           void audioRef.current.play().catch(() => {});
                         }
+                        if (voiceAudioRef.current) {
+                          const vEl = voiceAudioRef.current;
+                          if (voiceOffsetSec <= 0.05) {
+                            vEl.muted = false;
+                            vEl.currentTime = 0;
+                            void vEl.play().catch(() => {});
+                          } else {
+                            vEl.muted = true;
+                            vEl.currentTime = 0;
+                            void vEl
+                              .play()
+                              .then(() => {
+                                vEl.pause();
+                                vEl.currentTime = 0;
+                                vEl.muted = false;
+                              })
+                              .catch(() => {
+                                vEl.muted = false;
+                              });
+                          }
+                        }
                       }}
                       className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                     >
@@ -2233,15 +2500,26 @@ export function OrchestrationWizard() {
 
                 {studio.voiceAudition.orderedTurns &&
                   studio.voiceAudition.orderedTurns.length > 0 && (
-                    <div className="border-t border-[var(--ui-border)] pt-2 text-[11px] text-[var(--ui-ink-secondary)]">
-                      <span className="font-semibold text-[var(--ui-ink)]">
-                        Rendered Script Order:{" "}
-                      </span>
-                      {studio.voiceAudition.orderedTurns
-                        .map(
-                          (t) => `${t.order}. ${t.speaker} (${t.voiceName})`
-                        )
-                        .join(" → ")}
+                    <div className="space-y-1 border-t border-[var(--ui-border)] pt-2 text-[11px] text-[var(--ui-ink-secondary)]">
+                      <div className="font-semibold text-[var(--ui-ink)]">
+                        Performed Script Order ({studio.voiceAudition.orderedTurns.length} turns):
+                      </div>
+                      <ol className="max-h-32 space-y-1 overflow-y-auto pr-1">
+                        {studio.voiceAudition.orderedTurns.map((t) => (
+                          <li key={`${t.order}-${t.speaker}`}>
+                            <span className="font-mono-tabular mr-1 text-[10px] text-[var(--ui-ink-muted)]">
+                              {t.order}.
+                            </span>
+                            <span className="font-semibold text-[var(--ui-ink)]">
+                              {t.speaker}
+                            </span>{" "}
+                            <span className="font-mono-tabular text-[10px] text-[var(--ui-accent)]">
+                              ({t.voiceName})
+                            </span>
+                            : {t.text || t.preview}
+                          </li>
+                        ))}
+                      </ol>
                     </div>
                   )}
               </div>

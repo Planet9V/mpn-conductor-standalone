@@ -12,47 +12,26 @@ import {
 } from "@/lib/server/render-jobs";
 import type { LyriaModelId } from "@/lib/psychometric-calculus";
 
+import {
+  buildDistilledInstrumentalFallback,
+  buildUltraSafeConcertFallback,
+  convertPromptToPureInstrumental,
+  softenTragicLyricsForAudioFilter,
+  stripProtectedNamesForLyria,
+} from "@/lib/lyria-prompt-recovery";
+
 export const maxDuration = 180;
-
-/**
- * Softens classical tragic trigger words inside sung lyrics ONLY if Lyria 3's
- * strict vocal audio safety filter silently drops audio on the first pass.
- */
-function softenTragicLyricsForAudioFilter(prompt: string): string {
-  const replacements: Array<[RegExp, string]> = [
-    [/\bto die\b/gi, "to fade"],
-    [/\bdie\b/gi, "fade"],
-    [/\bdeath\b/gi, "twilight"],
-    [/\bmurder(?:er|ed|s)?\b/gi, "betrayal"],
-    [/\bkill(?:ed|ing|s)?\b/gi, "silence"],
-    [/\bslaughter(?:ed|ing|s)?\b/gi, "ruin"],
-    [/\bblood(?:y)?\b/gi, "crimson"],
-    [/\bdagger(?:s)?\b/gi, "blade"],
-    [/\bpoison(?:ed|ous)?\b/gi, "venom"],
-    [/\btormenting flames\b/gi, "shadowed embers"],
-    [/\bsuicide\b/gi, "oblivion"],
-    [/\bslings and arrows\b/gi, "storms and shadows"],
-  ];
-  let out = prompt;
-  for (const [rx, rep] of replacements) {
-    out = out.replace(rx, rep);
-  }
-  return out;
-}
-
-/**
- * Strips any Lyrics block to guarantee a pure instrumental concert fallback
- * if vocal filtering persists.
- */
-function convertPromptToPureInstrumental(prompt: string): string {
-  const withoutLyrics = prompt.replace(/Vocal performance[\s\S]*$/i, "").trim();
-  return `${withoutLyrics}\n\nPurely instrumental acoustic recording with zero vocals and no speech.`;
-}
 
 async function runLyriaStream(
   model: LyriaModelId,
   prompt: string
-): Promise<{ audioChunks: Buffer[]; lyrics: string; mimeType: string }> {
+): Promise<{
+  audioChunks: Buffer[];
+  lyrics: string;
+  mimeType: string;
+  finishReason?: string;
+  blockReason?: string;
+}> {
   const ai = getGeminiBetaClient();
   const stream = await ai.models.generateContentStream({
     model,
@@ -62,24 +41,35 @@ async function runLyriaStream(
   const audioChunks: Buffer[] = [];
   let lyrics = "";
   let mimeType = "audio/mpeg";
+  let finishReason: string | undefined;
+  let blockReason: string | undefined;
 
   for await (const chunk of stream) {
-    const parts = chunk.candidates?.[0]?.content?.parts;
-    if (!parts) continue;
-    for (const part of parts) {
-      if (part.inlineData?.data) {
-        if (audioChunks.length === 0 && part.inlineData.mimeType) {
-          mimeType = part.inlineData.mimeType;
-        }
-        audioChunks.push(Buffer.from(part.inlineData.data, "base64"));
+    if (chunk.promptFeedback?.blockReason) {
+      blockReason = String(chunk.promptFeedback.blockReason);
+    }
+    const candidates = chunk.candidates ?? [];
+    for (const candidate of candidates) {
+      if (candidate.finishReason) {
+        finishReason = String(candidate.finishReason);
       }
-      if (part.text) {
-        lyrics += part.text;
+      const parts = candidate.content?.parts;
+      if (!parts) continue;
+      for (const part of parts) {
+        if (part.inlineData?.data) {
+          if (audioChunks.length === 0 && part.inlineData.mimeType) {
+            mimeType = part.inlineData.mimeType;
+          }
+          audioChunks.push(Buffer.from(part.inlineData.data, "base64"));
+        }
+        if (part.text) {
+          lyrics += part.text;
+        }
       }
     }
   }
 
-  return { audioChunks, lyrics, mimeType };
+  return { audioChunks, lyrics, mimeType, finishReason, blockReason };
 }
 
 async function executeMusicRenderPipeline(
@@ -95,17 +85,31 @@ async function executeMusicRenderPipeline(
   byteLength: number;
   notice?: string;
 }> {
+  // Always strip composer/artist/brand proper nouns upfront so Pass 1 succeeds immediately
+  // without tripping Lyria 3's artist-impersonation filter (PROHIBITED_CONTENT).
+  const sanitizedPrompt = stripProtectedNamesForLyria(prompt);
   let activeModel: LyriaModelId = requestedModel;
-  let activePrompt = prompt;
+  let activePrompt = sanitizedPrompt;
   let notice: string | undefined;
 
   onStage?.(`Synthesizing via ${activeModel}…`);
   let result = await runLyriaStream(activeModel, activePrompt);
 
-  if (result.audioChunks.length === 0) {
-    const softened = softenTragicLyricsForAudioFilter(prompt);
-    if (softened !== prompt) {
-      onStage?.("Adapting tragic lyric phrasing for Lyria 3 audio filter…");
+  // If Pass 1 returned empty due to tragic vocabulary (and NOT verbatim literary recitation),
+  // attempt poetic vocal adaptation before dropping to pure instrumental.
+  if (
+    result.audioChunks.length === 0 &&
+    result.finishReason !== "RECITATION"
+  ) {
+    console.warn("[Lyria 3] Pass 1 returned 0 audio chunks", {
+      model: activeModel,
+      finishReason: result.finishReason,
+      blockReason: result.blockReason,
+      promptLen: activePrompt.length,
+    });
+    const softened = softenTragicLyricsForAudioFilter(sanitizedPrompt);
+    if (softened !== sanitizedPrompt) {
+      onStage?.("Adapting classical tragic phrasing for Lyria 3 audio filter…");
       activePrompt = softened;
       result = await runLyriaStream(activeModel, activePrompt);
       if (result.audioChunks.length > 0) {
@@ -116,13 +120,45 @@ async function executeMusicRenderPipeline(
   }
 
   if (result.audioChunks.length === 0) {
-    onStage?.(`Retrying full-length instrumental master on ${requestedModel}…`);
+    const wasRecitation = result.finishReason === "RECITATION";
+    onStage?.(
+      wasRecitation
+        ? `Switching to full-length instrumental underscore on ${requestedModel}…`
+        : `Retrying full-length instrumental master on ${requestedModel}…`
+    );
     activeModel = requestedModel;
-    activePrompt = convertPromptToPureInstrumental(prompt);
+    activePrompt = convertPromptToPureInstrumental(sanitizedPrompt);
+    result = await runLyriaStream(activeModel, activePrompt);
+    if (result.audioChunks.length > 0) {
+      notice = wasRecitation
+        ? "Rendered as a full-length instrumental orchestral underscore because verbatim classic literary lyrics triggered Lyria 3's recitation filter. Use Voices or Music + Voices to hear the spoken cast."
+        : "Rendered as a full-length instrumental movement because the vocal text triggered Lyria 3's audio safety filter.";
+    }
+  }
+
+  if (result.audioChunks.length === 0) {
+    onStage?.(
+      `Retrying distilled concert master on ${requestedModel}…`
+    );
+    activeModel = requestedModel;
+    activePrompt = buildDistilledInstrumentalFallback(sanitizedPrompt);
     result = await runLyriaStream(activeModel, activePrompt);
     if (result.audioChunks.length > 0) {
       notice =
-        "Rendered as a full-length instrumental movement because the vocal text triggered Lyria 3's audio safety filter.";
+        "Rendered via a distilled instrumental orchestration brief after the full theatrical prompt returned an empty stream.";
+    }
+  }
+
+  if (result.audioChunks.length === 0) {
+    onStage?.(
+      `Retrying clean acoustic concert underscore on ${requestedModel}…`
+    );
+    activeModel = requestedModel;
+    activePrompt = buildUltraSafeConcertFallback(sanitizedPrompt);
+    result = await runLyriaStream(activeModel, activePrompt);
+    if (result.audioChunks.length > 0) {
+      notice =
+        "Rendered via a pure acoustic orchestral brief preserving the scene's key, tempo, and meter.";
     }
   }
 
@@ -132,7 +168,7 @@ async function executeMusicRenderPipeline(
   ) {
     onStage?.("Recovering via Lyria 3 Clip (30s) instrumental cue…");
     activeModel = FLAGSHIP_GEMINI_MODELS.musicClip;
-    activePrompt = convertPromptToPureInstrumental(prompt);
+    activePrompt = buildUltraSafeConcertFallback(sanitizedPrompt);
     result = await runLyriaStream(activeModel, activePrompt);
     if (result.audioChunks.length > 0) {
       notice =
@@ -141,6 +177,11 @@ async function executeMusicRenderPipeline(
   }
 
   if (result.audioChunks.length === 0) {
+    console.error("[Lyria 3] All fallback passes returned 0 audio chunks", {
+      requestedModel,
+      lastFinishReason: result.finishReason,
+      lastBlockReason: result.blockReason,
+    });
     throw new Error(
       "Lyria 3 completed without returning audio data. Please simplify the scene text or try Instrumental mode."
     );

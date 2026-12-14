@@ -10,6 +10,7 @@ export const maxDuration = 120;
 
 interface KeyframeRequestBody {
   title?: string;
+  visualMode?: "diagnostic" | "cinema";
   scope?: "part" | "scene" | "act" | "play";
   scopeLabel?: string;
   dominantRegister?: string;
@@ -17,6 +18,7 @@ interface KeyframeRequestBody {
   setting?: string;
   keySignature?: string;
   styleName?: string;
+  castEmotionSummary?: string;
   trauma?: number;
   entropy?: number;
   stability?: number;
@@ -31,6 +33,7 @@ function clamp01(v: unknown, fallback: number): number {
 
 function buildObservatoryKeyframePrompt(body: KeyframeRequestBody): string {
   const title = (body.title || "Dramatic Movement").slice(0, 140);
+  const visualMode = body.visualMode === "cinema" ? "cinema" : "diagnostic";
   const scopeLabel = (body.scopeLabel || "Active Scene").slice(0, 120);
   const register = (body.dominantRegister || "Symbolic").slice(0, 32);
   const discourse = (body.discourse || "Master").slice(0, 32);
@@ -40,10 +43,39 @@ function buildObservatoryKeyframePrompt(body: KeyframeRequestBody): string {
   );
   const keySignature = (body.keySignature || "D Minor").slice(0, 48);
   const styleName = (body.styleName || "Chamber Drama").slice(0, 64);
+  const castEmotion = (body.castEmotionSummary || "").trim().slice(0, 260);
   const trauma = clamp01(body.trauma, 0.5);
   const entropy = clamp01(body.entropy, 0.45);
   const stability = clamp01(body.stability, 0.55);
   const custom = (body.customArtDirection || "").trim().slice(0, 320);
+
+  if (visualMode === "cinema") {
+    const cinemaAtmosphere =
+      register.toLowerCase() === "real"
+        ? "volumetric velvet crimson mist, molten amber chiaroscuro shafts, deep obsidian shadow, raw visceral emotional intimacy"
+        : register.toLowerCase() === "imaginary"
+        ? "luminous golden twilight haze, warm champagne light refraction through silk veils, dreamlike reflective water mist, poetic nostalgia"
+        : "cathedral-scale nocturnal indigo light beams, silver moonlight dust suspended in dark vaulted space, poised solemn grandeur";
+
+    const emotionalIntensity =
+      trauma > 0.72
+        ? "heightened dramatic tension with fracturing beams of warm incandescent light cutting across deep theatrical shadow"
+        : stability > 0.65
+        ? "serene contemplative stillness with softly breathing pools of chiaroscuro stage light"
+        : "sweeping painterly currents of atmospheric mist and luminous floating ribbons evoking unspoken human longing";
+
+    return [
+      `Widescreen 35mm anamorphic theatrical art-house cinema still (16:9), crafted for large-scale concert hall and theater projection in the visual tradition of Olafur Eliasson, James Turrell, and Terrence Malick.`,
+      `Emotional evocation of "${title}" — ${scopeLabel} (${styleName}, ${keySignature}).`,
+      `Atmospheric setting essence: ${setting}.`,
+      castEmotion ? `Inner character emotional currents: ${castEmotion}.` : "",
+      `Chromatic & lighting direction: ${cinemaAtmosphere}; ${emotionalIntensity}.`,
+      `Full-frame immersive painterly abstraction with rich theatrical depth, organic optical bokeh, soft chiaroscuro shadows, and zero scientific diagrams, zero UI, zero graphs, zero text, zero letters, zero numbers, zero watermarks, zero literal human faces.`,
+      custom ? `Director visual note: ${custom}` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
 
   const registerPalette =
     register.toLowerCase() === "real"
