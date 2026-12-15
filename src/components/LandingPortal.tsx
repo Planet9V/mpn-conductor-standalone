@@ -100,8 +100,6 @@ const PROGRAMME_NOTES = [
     title: "How a Written Scene Becomes an Orchestral Score",
     subtitle: "Character temperament, dramatic pressure, and living cadence",
     body: "Great drama moves through poise, gathering pressure, sudden revelation, and resolution. Inside the Conservatory, every line of dialogue is examined for psychological tension and dramatic shift—translating the playwright's arc directly into engraved multi-stave music that breathes alongside the performance.",
-    href: "/wiki",
-    linkLabel: "Read the Conservatory Monograph",
   },
   {
     id: "seventeen-traditions",
@@ -109,8 +107,6 @@ const PROGRAMME_NOTES = [
     title: "Seventeen Musical Traditions, Cast Automatically",
     subtitle: "Authentic ensembles without manual configuration",
     body: "Switching from Classical Chamber Drama to Baroque Counterpoint, Jazz Noir, Impressionist Strings, or Gamelan immediately recasts the orchestra with faithful instruments and rhythmic phrasing—while always preserving a single-click Revert Cast safeguard for your own custom ensemble choices.",
-    href: "/wiki",
-    linkLabel: "Browse the Repertoire Catalogue",
   },
   {
     id: "six-languages",
@@ -118,8 +114,6 @@ const PROGRAMME_NOTES = [
     title: "Spoken Rehearsals and Sung Librettos in Six Languages",
     subtitle: "English, Dutch, German, French, Italian, and Spanish",
     body: "Stage directions shape orchestral color while up to sixteen distinct dramatic voices deliver the spoken dialogue in bar-locked alignment with the score. Whenever a scene calls for song, transition smoothly into sung vocal libretto performance across six European languages.",
-    href: "/wiki",
-    linkLabel: "Explore the Vocal & Libretto Guide",
   },
   {
     id: "complimentary-admission",
@@ -127,8 +121,6 @@ const PROGRAMME_NOTES = [
     title: "Complimentary Admission & Private Archival Preservation",
     subtitle: "Personal stewardship for playwrights, composers, and scholars",
     body: "Signing in with your Google account grants immediate, complimentary access to every hall of the Conservatory—the Studio, Observatory, Orchestration Guide, Script Library, and Voice Room. Your manuscripts, vocal castings, and conductor scores remain strictly private to your account.",
-    href: "/wiki",
-    linkLabel: "Visit the Public Reference Archive",
   },
 ];
 
@@ -505,14 +497,6 @@ export function LandingPortal() {
                   </span>
                   <ArrowRight className="arrow-glide h-3.5 w-3.5" />
                 </button>
-
-                <Link
-                  href="/wiki"
-                  className="link-archival inline-flex items-center gap-1.5 text-sm font-medium text-[#52525b] hover:text-[#141416]"
-                >
-                  <span>Public Reference Archive</span>
-                  <ArrowRight className="arrow-glide h-3.5 w-3.5" />
-                </Link>
               </div>
             </div>
           </div>
@@ -544,18 +528,9 @@ export function LandingPortal() {
                 Scholarship in Service of Performance
               </h2>
               <p className="mt-4 text-sm leading-relaxed text-[#52525b]">
-                Transparent musical theory and dramatic craft—open for every
-                visitor to inspect freely in our public reference library.
+                Transparent musical theory and dramatic craft—distilled directly
+                from the Conservatory&apos;s scoring and staging discipline.
               </p>
-              <div className="mt-6">
-                <Link
-                  href="/wiki"
-                  className="link-archival inline-flex items-center gap-1.5 text-sm font-medium text-[#141416]"
-                >
-                  <span>Open the Reference Archive</span>
-                  <ArrowRight className="arrow-glide h-3.5 w-3.5" />
-                </Link>
-              </div>
             </div>
 
             <div className="lg:col-span-8">
@@ -577,15 +552,6 @@ export function LandingPortal() {
                     }
                   >
                     <p className="text-[#3f3f46]">{note.body}</p>
-                    <div className="mt-3.5">
-                      <Link
-                        href={note.href}
-                        className="link-archival inline-flex items-center gap-1.5 text-xs font-medium text-[#141416]"
-                      >
-                        <span>{note.linkLabel}</span>
-                        <ArrowRight className="arrow-glide h-3.5 w-3.5" />
-                      </Link>
-                    </div>
                   </VelvetDisclosureItem>
                 ))}
               </div>

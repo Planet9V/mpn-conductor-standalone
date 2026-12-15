@@ -1,8 +1,6 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 
 type ExplainerTab = "borromean" | "discourses" | "catastrophe" | "application";
 
@@ -725,22 +723,6 @@ export function McKenneyLacanExplainer() {
               </div>
             </div>
           )}
-        </div>
-
-        {/* Quiet Academic Footer Bridge to Unified /wiki Archive */}
-        <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[#e2e2e6] pt-7">
-          <p className="text-xs text-[#6b6b73]">
-            Read the complete RSCH-33 through RSCH-43 manuscripts, 56-term
-            cross-referenced codex, and PhD committee critique in the Reference
-            Archive.
-          </p>
-          <Link
-            href="/wiki"
-            className="link-archival inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-medium text-[#141416]"
-          >
-            <span>Enter the Reference Archive</span>
-            <ArrowRight className="arrow-glide h-3.5 w-3.5" />
-          </Link>
         </div>
       </div>
     </section>

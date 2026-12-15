@@ -22,7 +22,6 @@ const NAV_ITEMS = [
   { href: "/mpn-conductor", label: "Wizard", requiresAuth: true },
   { href: "/scripts", label: "Scripts", requiresAuth: true },
   { href: "/voice-lab", label: "Voice Lab", requiresAuth: true },
-  { href: "/wiki", label: "Wiki", requiresAuth: false },
 ];
 
 export function NavigationHeader() {

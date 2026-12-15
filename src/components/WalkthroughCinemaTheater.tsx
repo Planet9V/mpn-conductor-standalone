@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  Captions,
   Globe,
   Loader2,
   Pause,
@@ -43,6 +44,8 @@ function GoogleMark({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
+const WALKTHROUGH_NARRATOR_VOICE = "Kore" as const;
+
 interface WalkthroughAct {
   id:
     | "act1-calculus"
@@ -57,7 +60,7 @@ interface WalkthroughAct {
   videoSrc: string;
   defaultAudioSrc: string;
   posterSrc: string;
-  voicePersona: string;
+  voicePersona: typeof WALKTHROUGH_NARRATOR_VOICE;
   transcripts: Record<string, string>;
   motionPrompt: string;
 }
@@ -76,9 +79,9 @@ const WALKTHROUGH_ACTS: WalkthroughAct[] = [
       "IV. Ensemble Swell",
     ],
     videoSrc: "/assets/walkthrough/act1-calculus.mp4",
-    defaultAudioSrc: "/assets/walkthrough/act1-calculus.wav",
+    defaultAudioSrc: "/assets/walkthrough/act1-calculus.m4a?v=3",
     posterSrc: venueStageSpotlight.src,
-    voicePersona: "Kore",
+    voicePersona: WALKTHROUGH_NARRATOR_VOICE,
     transcripts: {
       en: "Every great production begins in stillness—a single page of dialogue, waiting to be heard. Inside this conservatory, your dramatic text is read with the care of a dramaturg, sensing every quiet hesitation, rising confrontation, and emotional turning point until the scene unfolds across a full, living orchestral score.",
       nl: "Elke grote voorstelling begint in stilte—een enkele bladzijde dialoog, wachtend om gehoord te worden. In dit conservatorium wordt uw toneeltekst gelezen met de aandacht van een dramaturg, totdat de scène zich ontvouwt in een levende orkestpartituur.",
@@ -103,9 +106,9 @@ const WALKTHROUGH_ACTS: WalkthroughAct[] = [
       "IV. Grand Hall Pullback",
     ],
     videoSrc: "/assets/walkthrough/act2-ensemble.mp4?v=2",
-    defaultAudioSrc: "/assets/walkthrough/act2-ensemble.wav?v=2",
+    defaultAudioSrc: "/assets/walkthrough/act2-ensemble.m4a?v=3",
     posterSrc: venueRehearsalEnsemble.src,
-    voicePersona: "Kore",
+    voicePersona: WALKTHROUGH_NARRATOR_VOICE,
     transcripts: {
       en: "Music alone is only half the theater. Listen as seventeen distinct musical traditions—from Baroque chamber strings to midnight jazz noir—cast their own authentic instruments automatically, while up to sixteen character voices step forward to speak your lines or sing them aloud in six European languages.",
       nl: "Muziek alleen is slechts de helft van het theater. Luister hoe zeventien muzikale tradities automatisch hun authentieke instrumenten bezetten, terwijl zestien karakterstemmen uw tekst spreken of zingen in zes talen.",
@@ -130,9 +133,9 @@ const WALKTHROUGH_ACTS: WalkthroughAct[] = [
       "IV. The Vaulted Gallery",
     ],
     videoSrc: "/assets/walkthrough/act3-observatory.mp4?v=2",
-    defaultAudioSrc: "/assets/walkthrough/act3-observatory.wav?v=2",
+    defaultAudioSrc: "/assets/walkthrough/act3-observatory.m4a?v=3",
     posterSrc: venueDramaticStage.src,
-    voicePersona: "Kore",
+    voicePersona: WALKTHROUGH_NARRATOR_VOICE,
     transcripts: {
       en: "Step behind the curtain to study the hidden emotional architecture of every scene, trace how dramatic pressure gathers and resolves, and preserve every score and rehearsal take in your own private archive. Admission is complimentary with your Google account—the house is open whenever you are ready to begin.",
       nl: "Stap achter het doek om de verborgen emotionele architectuur van elke scène te bestuderen, zie hoe dramatische spanning zich opbouwt en oplost, en bewaar elke partituur veilig in uw eigen privéarchief.",
@@ -157,9 +160,9 @@ const WALKTHROUGH_ACTS: WalkthroughAct[] = [
       "IV. The Stage Awaits",
     ],
     videoSrc: "/assets/walkthrough/act4-invitation.mp4?v=2",
-    defaultAudioSrc: "/assets/walkthrough/act4-invitation.wav?v=2",
+    defaultAudioSrc: "/assets/walkthrough/act4-invitation.m4a?v=3",
     posterSrc: venueConservatoryLibrary.src,
-    voicePersona: "Kore",
+    voicePersona: WALKTHROUGH_NARRATOR_VOICE,
     transcripts: {
       en: "This is MPN Conservatory—where your written scenes are studied, scored across seventeen musical traditions, and performed aloud in six languages. Sign in free with your Google account, and step inside whenever you are ready.",
       nl: "Dit is MPN Conservatory—waar uw geschreven scènes worden bestudeerd, georkestreerd in zeventien muzikale tradities en uitgevoerd in zes talen. Log kosteloos in met uw Google-account en treed binnen wanneer u er klaar voor bent.",
@@ -190,6 +193,7 @@ export function WalkthroughCinemaTheater() {
   const [language, setLanguage] = useState<string>("en");
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [showCaptions, setShowCaptions] = useState(false);
   const [audioProgress, setAudioProgress] = useState(0);
   const [activeShotIdx, setActiveShotIdx] = useState(0);
   const [showClosingCta, setShowClosingCta] = useState(false);
@@ -206,12 +210,13 @@ export function WalkthroughCinemaTheater() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const autoAdvancePendingRef = useRef(false);
+  const fallbackAttemptedRef = useRef<Record<string, boolean>>({});
 
   const act = WALKTHROUGH_ACTS[activeIdx] ?? WALKTHROUGH_ACTS[0];
   const isFinaleAct = activeIdx === WALKTHROUGH_ACTS.length - 1;
   const audioKey = `${act.id}:${language}`;
   const currentAudioSrc =
-    language === "en" ? act.defaultAudioSrc : (audioCache[audioKey] ?? "");
+    audioCache[audioKey] ?? (language === "en" ? act.defaultAudioSrc : "");
   const currentVideoSrc = customVideoCache[act.id] ?? act.videoSrc;
   const currentTranscript = act.transcripts[language] ?? act.transcripts.en;
 
@@ -275,7 +280,10 @@ export function WalkthroughCinemaTheater() {
       }
 
       const key = `${targetAct.id}:${targetLang}`;
-      setAudioCache((prev) => ({ ...prev, [key]: data.audioDataUrl! }));
+      const preserveMasteredEnglish = includeVideo && targetLang === "en";
+      if (!preserveMasteredEnglish) {
+        setAudioCache((prev) => ({ ...prev, [key]: data.audioDataUrl! }));
+      }
       if (data.videoDataUrl) {
         setCustomVideoCache((prev) => ({
           ...prev,
@@ -283,7 +291,9 @@ export function WalkthroughCinemaTheater() {
         }));
       }
       return {
-        audioUrl: data.audioDataUrl,
+        audioUrl: preserveMasteredEnglish
+          ? targetAct.defaultAudioSrc
+          : data.audioDataUrl,
         videoUrl: data.videoDataUrl ?? null,
       };
     } catch {
@@ -305,9 +315,11 @@ export function WalkthroughCinemaTheater() {
     const targetKey = `${targetAct.id}:${language}`;
     const srcToPlay =
       overrideAudioSrc ||
-      (language === "en" ? targetAct.defaultAudioSrc : (audioCache[targetKey] ?? ""));
+      audioCache[targetKey] ||
+      (language === "en" ? targetAct.defaultAudioSrc : "");
 
     setShowClosingCta(false);
+    setStatusError(null);
 
     if (!srcToPlay && language !== "en") {
       const generated = await fetchLocalizedNarration(targetAct, language, false);
@@ -316,43 +328,83 @@ export function WalkthroughCinemaTheater() {
       return;
     }
 
-    if (vid) {
-      if (vid.ended || (vid.duration && vid.currentTime >= vid.duration - 0.25)) {
-        vid.currentTime = 0;
-      }
-      try {
-        await vid.play();
-      } catch {
-        // Autoplay restriction handled gracefully
-      }
-    }
-
+    // Start audio and video synchronously within the same user-gesture tick
+    // so mobile Safari/Chrome never block the voiceover track.
+    let audioPlayPromise: Promise<void> | null = null;
     if (aud && srcToPlay) {
-      if (aud.src !== srcToPlay && !aud.src.endsWith(srcToPlay)) {
+      const currentAttrSrc = aud.getAttribute("src") || "";
+      if (currentAttrSrc !== srcToPlay) {
         aud.src = srcToPlay;
+        aud.load();
       }
       if (aud.ended || (aud.duration && aud.currentTime >= aud.duration - 0.25)) {
         aud.currentTime = 0;
       }
       aud.muted = isMuted;
-      try {
-        await aud.play();
-      } catch {
-        // Silent video fallback if audio blocked
+      audioPlayPromise = aud.play();
+    }
+
+    let videoPlayPromise: Promise<void> | null = null;
+    if (vid) {
+      if (vid.ended || (vid.duration && vid.currentTime >= vid.duration - 0.25)) {
+        vid.currentTime = 0;
+      }
+      videoPlayPromise = vid.play();
+    }
+
+    const [audioResult] = await Promise.allSettled([
+      audioPlayPromise ?? Promise.resolve(),
+      videoPlayPromise ?? Promise.resolve(),
+    ]);
+
+    if (
+      audioResult.status === "rejected" &&
+      !overrideAudioSrc &&
+      !fallbackAttemptedRef.current[targetKey]
+    ) {
+      const errName =
+        audioResult.reason instanceof Error ? audioResult.reason.name : "";
+      if (errName !== "NotAllowedError" && errName !== "AbortError") {
+        fallbackAttemptedRef.current[targetKey] = true;
+        const generated = await fetchLocalizedNarration(
+          targetAct,
+          language,
+          false
+        );
+        if (generated) {
+          await startSynchronizedPlayback(generated.audioUrl, targetAct);
+          return;
+        }
       }
     }
+
     setIsPlaying(true);
   };
 
   useEffect(() => {
     const vid = videoRef.current;
+    const aud = audioRef.current;
     if (!vid) return;
     vid.load();
     if (autoAdvancePendingRef.current) {
       autoAdvancePendingRef.current = false;
-      void startSynchronizedPlayback(undefined, WALKTHROUGH_ACTS[activeIdx]);
-    } else if (isPlaying) {
-      void vid.play().catch(() => {});
+      const nextAct = WALKTHROUGH_ACTS[activeIdx];
+      if (aud && nextAct) {
+        const nextKey = `${nextAct.id}:${language}`;
+        const nextSrc =
+          audioCache[nextKey] ||
+          (language === "en" ? nextAct.defaultAudioSrc : "");
+        if (nextSrc) {
+          aud.src = nextSrc;
+          aud.load();
+        }
+      }
+      void startSynchronizedPlayback(undefined, nextAct);
+    } else {
+      aud?.load();
+      if (isPlaying) {
+        void vid.play().catch(() => {});
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentVideoSrc, activeIdx]);
@@ -531,7 +583,7 @@ export function WalkthroughCinemaTheater() {
             <audio
               ref={audioRef}
               src={currentAudioSrc || undefined}
-              preload="metadata"
+              preload="auto"
               data-testid="walkthrough-audio"
               onTimeUpdate={(e) => {
                 const el = e.currentTarget;
@@ -638,9 +690,10 @@ export function WalkthroughCinemaTheater() {
               </div>
             )}
 
-            {/* Quiet Documentary Caption Line */}
-            {!showClosingCta && (
+            {/* Quiet Documentary Caption Line (Off by default; toggled via transport icon) */}
+            {!showClosingCta && showCaptions && (
               <div
+                data-testid="walkthrough-captions"
                 className="pointer-events-none absolute inset-x-0 bottom-0 px-6 pb-5 pt-16 sm:px-9 sm:pb-6"
                 style={{
                   background:
@@ -729,6 +782,7 @@ export function WalkthroughCinemaTheater() {
               <button
                 type="button"
                 onClick={() => setIsMuted((prev) => !prev)}
+                aria-label={isMuted ? "Unmute narration" : "Mute narration"}
                 title={isMuted ? "Unmute narration" : "Mute narration"}
                 className="inline-flex h-8 w-8 items-center justify-center border border-white/15 text-white/70 transition-colors hover:border-white/40 hover:text-white"
               >
@@ -737,6 +791,22 @@ export function WalkthroughCinemaTheater() {
                 ) : (
                   <Volume2 className="h-3.5 w-3.5" />
                 )}
+              </button>
+
+              <button
+                type="button"
+                data-testid="walkthrough-captions-toggle"
+                onClick={() => setShowCaptions((prev) => !prev)}
+                aria-pressed={showCaptions}
+                aria-label={showCaptions ? "Hide captions" : "Show captions"}
+                title={showCaptions ? "Hide captions" : "Show captions"}
+                className={`inline-flex h-8 w-8 items-center justify-center border transition-colors ${
+                  showCaptions
+                    ? "border-white bg-white text-[#0c0d10]"
+                    : "border-white/15 text-white/70 hover:border-white/40 hover:text-white"
+                }`}
+              >
+                <Captions className="h-3.5 w-3.5" />
               </button>
 
               <span className="hidden font-mono-tabular text-[11px] text-white/45 sm:inline">

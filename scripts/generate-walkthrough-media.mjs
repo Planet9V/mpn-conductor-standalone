@@ -33,13 +33,17 @@ fs.mkdirSync(SHOTS_DIR, { recursive: true });
  * stitched with ffmpeg smooth cross-dissolves to match the exact duration of the
  * documentary voiceover — ZERO looping.
  */
+const WALKTHROUGH_NARRATOR_VOICE = "Kore";
+const WALKTHROUGH_NARRATOR_LANGUAGE = "en-GB";
+const WALKTHROUGH_NARRATOR_STYLE =
+  "Intimate, unhurried, deeply expressive British arts documentary female narrator speaking softly in a quiet concert hall, natural breath pauses between clauses, refined cinematic poise, warm and completely human, never rushed or mechanical";
+
 const ACTS = [
   {
     id: "act1-calculus",
-    voice: "Kore",
-    language: "en-GB",
-    voiceStyle:
-      "Intimate, unhurried, deeply expressive British arts documentary narrator speaking softly in a quiet concert hall, natural breath pauses between clauses, refined cinematic poise, warm and completely human, never rushed or mechanical",
+    voice: WALKTHROUGH_NARRATOR_VOICE,
+    language: WALKTHROUGH_NARRATOR_LANGUAGE,
+    voiceStyle: WALKTHROUGH_NARRATOR_STYLE,
     narration:
       "Every great production begins in stillness... a single page of dialogue, waiting to be heard. Inside this conservatory, your dramatic text is read with the care of a dramaturg—sensing every quiet hesitation, every rising confrontation, and every emotional turning point—until the scene unfolds across a full, living orchestral score.",
     shots: [
@@ -71,10 +75,9 @@ const ACTS = [
   },
   {
     id: "act2-ensemble",
-    voice: "Kore",
-    language: "en-GB",
-    voiceStyle:
-      "Intimate, unhurried, deeply expressive British arts documentary narrator speaking softly in a quiet concert hall, natural breath pauses between clauses, refined cinematic poise, warm and completely human, never rushed or mechanical",
+    voice: WALKTHROUGH_NARRATOR_VOICE,
+    language: WALKTHROUGH_NARRATOR_LANGUAGE,
+    voiceStyle: WALKTHROUGH_NARRATOR_STYLE,
     narration:
       "Music alone is only half the theater. Listen as seventeen distinct musical traditions—from Baroque chamber strings to midnight jazz noir—cast their own authentic instruments automatically... while up to sixteen character voices step forward to speak your lines, or sing them aloud in six European languages.",
     shots: [
@@ -106,10 +109,9 @@ const ACTS = [
   },
   {
     id: "act3-observatory",
-    voice: "Kore",
-    language: "en-GB",
-    voiceStyle:
-      "Intimate, unhurried, deeply expressive British arts documentary narrator speaking softly in a quiet concert hall, natural breath pauses between clauses, refined cinematic poise, warm and completely human, never rushed or mechanical",
+    voice: WALKTHROUGH_NARRATOR_VOICE,
+    language: WALKTHROUGH_NARRATOR_LANGUAGE,
+    voiceStyle: WALKTHROUGH_NARRATOR_STYLE,
     narration:
       "Step behind the curtain to study the hidden emotional architecture of every scene... trace how dramatic pressure gathers and resolves... and preserve every score and rehearsal take in your own private archive. Admission is complimentary with your Google account—the house is open whenever you are ready to begin.",
     shots: [
@@ -141,10 +143,9 @@ const ACTS = [
   },
   {
     id: "act4-invitation",
-    voice: "Kore",
-    language: "en-GB",
-    voiceStyle:
-      "Intimate, unhurried, deeply expressive British arts documentary narrator speaking softly in a quiet concert hall, natural breath pauses between clauses, refined cinematic poise, warm and completely human, never rushed or mechanical",
+    voice: WALKTHROUGH_NARRATOR_VOICE,
+    language: WALKTHROUGH_NARRATOR_LANGUAGE,
+    voiceStyle: WALKTHROUGH_NARRATOR_STYLE,
     narration:
       "This is M. P. N. Conservatory... where your written scenes are studied, scored across seventeen musical traditions, and performed aloud in six languages. Sign in free with your Google account... and step inside whenever you are ready.",
     shots: [
@@ -252,13 +253,13 @@ async function generateShot(shot) {
 }
 
 async function generateVoice(act) {
-  const outWav = path.join(OUT_DIR, `${act.id}.wav`);
-  if (!forceVoices && fs.existsSync(outWav) && fs.statSync(outWav).size > 20_000) {
-    console.log(`[voice] Cached ${act.id}.wav (${probeDurationSeconds(outWav).toFixed(1)}s)`);
-    return outWav;
+  const outM4a = path.join(OUT_DIR, `${act.id}.m4a`);
+  if (!forceVoices && fs.existsSync(outM4a) && fs.statSync(outM4a).size > 20_000) {
+    console.log(`[voice] Cached ${act.id}.m4a (${probeDurationSeconds(outM4a).toFixed(1)}s)`);
+    return outM4a;
   }
 
-  console.log(`[voice] Recording ${act.id}.wav via gemini-3.8-flash-tts (${act.language}, ${act.voice})...`);
+  console.log(`[voice] Recording ${act.id}.m4a via gemini-3.8-flash-tts (${act.language}, ${act.voice})...`);
   const interaction = await ai.interactions.create({
     model: "gemini-3.8-flash-tts",
     input: [
@@ -303,12 +304,36 @@ async function generateVoice(act) {
     throw new Error(`No audio returned for ${act.id}`);
   }
 
-  const buf = Buffer.from(audioB64, "base64");
-  fs.writeFileSync(outWav, buf);
-  console.log(
-    `[voice] Saved ${act.id}.wav (${(buf.byteLength / 1024).toFixed(1)} KB, ${probeDurationSeconds(outWav).toFixed(1)}s)`
+  const tmpWav = path.join("/tmp", `${act.id}-walkthrough.wav`);
+  fs.writeFileSync(tmpWav, Buffer.from(audioB64, "base64"));
+  execFileSync(
+    "ffmpeg",
+    [
+      "-y",
+      "-i",
+      tmpWav,
+      "-af",
+      "loudnorm=I=-16:TP=-1.5:LRA=11",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      "-ar",
+      "44100",
+      "-ac",
+      "1",
+      "-movflags",
+      "+faststart",
+      outM4a,
+    ],
+    { stdio: "pipe" }
   );
-  return outWav;
+  fs.unlinkSync(tmpWav);
+  const sizeKb = (fs.statSync(outM4a).size / 1024).toFixed(1);
+  console.log(
+    `[voice] Saved ${act.id}.m4a (${sizeKb} KB, ${probeDurationSeconds(outM4a).toFixed(1)}s)`
+  );
+  return outM4a;
 }
 
 function stitchActFilm(act, shotPaths, voiceWavPath) {

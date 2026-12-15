@@ -26,7 +26,9 @@ const LANGUAGE_MAP: Record<string, { code: string; label: string }> = {
   es: { code: "es-ES", label: "Español" },
 };
 
-const ALLOWED_VOICES = new Set(["Charon", "Kore", "Fenrir", "Puck", "Zephyr"]);
+const WALKTHROUGH_NARRATOR_VOICE = "Kore" as const;
+const WALKTHROUGH_NARRATOR_STYLE =
+  "Intimate, unhurried, deeply expressive British arts documentary female narrator speaking softly in a quiet concert hall, natural breath pauses between clauses, refined cinematic poise, warm and completely human, never rushed or mechanical";
 
 const CHAPTER_SCRIPTS: Record<string, Record<string, string>> = {
   "act1-calculus": {
@@ -54,7 +56,7 @@ const CHAPTER_SCRIPTS: Record<string, Record<string, string>> = {
     es: "Adéntrese entre bastidores para estudiar la arquitectura emocional de cada escena, observar cómo crece y se resuelve la tensión dramática, y conservar cada partitura en su archivo privado. La admisión es gratuita con su cuenta de Google—la casa está abierta.",
   },
   "act4-invitation": {
-    en: "This is MPN Conservatory... where your written scenes are studied, scored across seventeen musical traditions, and performed aloud in six languages. Sign in free with your Google account... and step inside whenever you are ready.",
+    en: "This is M. P. N. Conservatory... where your written scenes are studied, scored across seventeen musical traditions, and performed aloud in six languages. Sign in free with your Google account... and step inside whenever you are ready.",
     nl: "Dit is MPN Conservatory... waar uw geschreven scènes worden bestudeerd, georkestreerd in zeventien muzikale tradities en uitgevoerd in zes talen. Log kosteloos in met uw Google-account... en treed binnen wanneer u er klaar voor bent.",
     de: "Dies ist das MPN Conservatory... wo Ihre geschriebenen Szenen studiert, in siebzehn musikalischen Traditionen orchestriert und in sechs Sprachen zum Leben erweckt werden. Melden Sie sich kostenlos mit Ihrem Google-Konto an... und treten Sie ein, wann immer Sie bereit sind.",
     fr: "Voici MPN Conservatory... où vos scènes écrites sont étudiées, orchestrées selon dix-sept traditions musicales et interprétées en six langues. Connectez-vous gratuitement avec votre compte Google... et entrez dès que vous êtes prêt.",
@@ -73,8 +75,7 @@ export async function POST(req: NextRequest) {
     const langKey =
       body.language && body.language in LANGUAGE_MAP ? body.language : "en";
     const langSpec = LANGUAGE_MAP[langKey];
-    const voice =
-      body.voice && ALLOWED_VOICES.has(body.voice) ? body.voice : "Kore";
+    const voice = WALKTHROUGH_NARRATOR_VOICE;
 
     const script =
       (body.customScript || "").trim().slice(0, 600) ||
@@ -91,8 +92,7 @@ export async function POST(req: NextRequest) {
           annotations: [
             {
               type: "speech_metadata",
-              style:
-                "Intimate, unhurried, deeply expressive British arts documentary narrator speaking softly in a quiet concert hall, natural breath pauses between clauses, refined cinematic poise, warm and completely human, never rushed or mechanical",
+              style: WALKTHROUGH_NARRATOR_STYLE,
             },
           ],
         },

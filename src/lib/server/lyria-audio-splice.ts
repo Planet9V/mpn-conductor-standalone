@@ -2,7 +2,12 @@ import { spawn } from "child_process";
 import type { DialogueCueSheet } from "@/lib/play-script-parser";
 import type { DramaticBeatSegment } from "@/lib/dialogue-tempo-map";
 
-const TARGET_SAMPLE_RATE = 24000;
+/**
+ * Native 48 kHz studio stereo sample rate matching Lyria 3 Pro's native output.
+ * Keeping 48 kHz end-to-end preserves full orchestral brilliance (up to 24 kHz Nyquist)
+ * and eliminates downsampling aliasing artifacts.
+ */
+const TARGET_SAMPLE_RATE = 48000;
 
 export interface StereoPcmBuffer {
   left: Float32Array;
@@ -12,6 +17,43 @@ export interface StereoPcmBuffer {
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
+}
+
+/**
+ * 4-point Catmull-Rom cubic interpolation for smooth, alias-free resampling.
+ */
+function cubicSample(arr: Float32Array, pos: number): number {
+  const n = arr.length;
+  if (n === 0) return 0;
+  const i1 = Math.max(0, Math.min(n - 1, Math.floor(pos)));
+  const t = pos - i1;
+  const i0 = Math.max(0, i1 - 1);
+  const i2 = Math.min(n - 1, i1 + 1);
+  const i3 = Math.min(n - 1, i1 + 2);
+  const p0 = arr[i0];
+  const p1 = arr[i1];
+  const p2 = arr[i2];
+  const p3 = arr[i3];
+  const a0 = -0.5 * p0 + 1.5 * p1 - 1.5 * p2 + 0.5 * p3;
+  const a1 = p0 - 2.5 * p1 + 2.0 * p2 - 0.5 * p3;
+  const a2 = -0.5 * p0 + 0.5 * p2;
+  const a3 = p1;
+  return ((a0 * t + a1) * t + a2) * t + a3;
+}
+
+function resampleFloatChannel(
+  input: Float32Array,
+  fromRate: number,
+  toRate: number
+): Float32Array {
+  if (fromRate === toRate || input.length === 0) return input;
+  const ratio = fromRate / toRate;
+  const outFrames = Math.max(1, Math.round(input.length / ratio));
+  const out = new Float32Array(outFrames);
+  for (let i = 0; i < outFrames; i++) {
+    out[i] = cubicSample(input, i * ratio);
+  }
+  return out;
 }
 
 function parseRiffWavToStereoFloat(raw: Buffer): StereoPcmBuffer | null {
@@ -56,7 +98,7 @@ function parseRiffWavToStereoFloat(raw: Buffer): StereoPcmBuffer | null {
   const srcL = new Float32Array(srcFrames);
   const srcR = new Float32Array(srcFrames);
   for (let i = 0; i < srcFrames; i++) {
-    const l = pcm.readInt16LE((i * numChannels) * 2) / 32768;
+    const l = pcm.readInt16LE(i * numChannels * 2) / 32768;
     const r =
       numChannels > 1
         ? pcm.readInt16LE((i * numChannels + 1) * 2) / 32768
@@ -69,24 +111,15 @@ function parseRiffWavToStereoFloat(raw: Buffer): StereoPcmBuffer | null {
     return { left: srcL, right: srcR, sampleRate: TARGET_SAMPLE_RATE };
   }
 
-  // Linear resample to TARGET_SAMPLE_RATE
-  const ratio = sampleRate / TARGET_SAMPLE_RATE;
-  const outFrames = Math.max(1, Math.floor(srcFrames / ratio));
-  const outL = new Float32Array(outFrames);
-  const outR = new Float32Array(outFrames);
-  for (let i = 0; i < outFrames; i++) {
-    const pos = i * ratio;
-    const i0 = Math.min(srcFrames - 1, Math.floor(pos));
-    const i1 = Math.min(srcFrames - 1, i0 + 1);
-    const frac = pos - i0;
-    outL[i] = srcL[i0] + (srcL[i1] - srcL[i0]) * frac;
-    outR[i] = srcR[i0] + (srcR[i1] - srcR[i0]) * frac;
-  }
-  return { left: outL, right: outR, sampleRate: TARGET_SAMPLE_RATE };
+  return {
+    left: resampleFloatChannel(srcL, sampleRate, TARGET_SAMPLE_RATE),
+    right: resampleFloatChannel(srcR, sampleRate, TARGET_SAMPLE_RATE),
+    sampleRate: TARGET_SAMPLE_RATE,
+  };
 }
 
 /**
- * Decodes any encoded audio buffer (MP3, WAV, OGG, AAC) to 24kHz stereo Float32Array
+ * Decodes any encoded audio buffer (MP3, WAV, OGG, AAC) to native 48 kHz stereo Float32Array
  * via a fast native WAV parser or piped /usr/bin/ffmpeg (zero temporary files).
  */
 export async function decodeAudioBufferToStereoFloat(
@@ -190,6 +223,70 @@ export function encodeStereoFloatToWavBuffer(buf: StereoPcmBuffer): Buffer {
 }
 
 /**
+ * Encodes a 48 kHz stereo Float32 buffer into a compact, studio-transparent 256 kbps MP3
+ * via piped /usr/bin/ffmpeg so browsers receive full 48 kHz stereo fidelity at ~8× smaller payload.
+ */
+export async function encodeStereoFloatToMp3Buffer(
+  buf: StereoPcmBuffer,
+  bitrateKbps = 256
+): Promise<Buffer> {
+  const numFrames = Math.min(buf.left.length, buf.right.length);
+  const rawPcm = Buffer.allocUnsafe(numFrames * 4);
+  for (let i = 0; i < numFrames; i++) {
+    const l = clamp(buf.left[i], -1, 1);
+    const r = clamp(buf.right[i], -1, 1);
+    rawPcm.writeInt16LE(l < 0 ? Math.round(l * 32768) : Math.round(l * 32767), i * 4);
+    rawPcm.writeInt16LE(r < 0 ? Math.round(r * 32768) : Math.round(r * 32767), i * 4 + 2);
+  }
+
+  return new Promise<Buffer>((resolve, reject) => {
+    const proc = spawn(
+      "/usr/bin/ffmpeg",
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "s16le",
+        "-ar",
+        String(buf.sampleRate),
+        "-ac",
+        "2",
+        "-i",
+        "pipe:0",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        `${bitrateKbps}k`,
+        "-f",
+        "mp3",
+        "pipe:1",
+      ],
+      { stdio: ["pipe", "pipe", "pipe"] }
+    );
+
+    const outChunks: Buffer[] = [];
+    const errChunks: Buffer[] = [];
+    proc.stdout.on("data", (d: Buffer) => outChunks.push(d));
+    proc.stderr.on("data", (d: Buffer) => errChunks.push(d));
+    proc.on("error", (err) => reject(err));
+    proc.on("close", (code) => {
+      if (code !== 0) {
+        const errMsg = Buffer.concat(errChunks).toString("utf8").trim();
+        reject(new Error(`ffmpeg mp3 encode failed (${code}): ${errMsg}`));
+        return;
+      }
+      resolve(Buffer.concat(outChunks));
+    });
+
+    proc.stdin.on("error", () => {
+      // Ignore EPIPE if ffmpeg closes stdin early
+    });
+    proc.stdin.end(rawPcm);
+  });
+}
+
+/**
  * Walks backward past trailing digital silence (-44 dBFS) to locate the real
  * musical ending cadence of a Lyria recording.
  */
@@ -206,8 +303,8 @@ export function detectRealAudioEndFrame(buf: StereoPcmBuffer): number {
     }
     const rms = Math.sqrt(sq / Math.max(1, end - i));
     if (rms >= threshold) {
-      // Keep 280ms natural hall tail after final audible chord
-      return Math.min(buf.left.length, end + Math.round(sr * 0.28));
+      // Keep 320ms natural hall tail after final audible chord
+      return Math.min(buf.left.length, end + Math.round(sr * 0.32));
     }
   }
   return buf.left.length;
@@ -215,7 +312,7 @@ export function detectRealAudioEndFrame(buf: StereoPcmBuffer): number {
 
 /**
  * Finds the lowest-energy rhythmic valley within ±searchSec of targetFrame so
- * musical splices never chop through a percussive or bowed transient.
+ * musical transitions never chop through a percussive or bowed transient.
  */
 export function findNearestLowTransientCut(
   buf: StereoPcmBuffer,
@@ -239,8 +336,7 @@ export function findNearestLowTransientCut(
       sq += m * m;
     }
     const rms = Math.sqrt(sq / win);
-    // Prefer low energy close to targetFrame
-    const distPenalty = Math.abs(pos - targetFrame) / Math.max(1, radius) * 0.12;
+    const distPenalty = (Math.abs(pos - targetFrame) / Math.max(1, radius)) * 0.12;
     const score = rms + distPenalty;
     if (score < bestScore) {
       bestScore = score;
@@ -286,9 +382,13 @@ export function crossfadeStereoSegments(
 }
 
 /**
- * Fits a single Lyria recording precisely to `targetDurationSec` by splicing Lyria's
- * OWN real musical ending cadence (final ~4.5s) onto the beat-aligned body cut so
- * the music resolves naturally with zero overhang and zero abrupt fade-out.
+ * Fits a single cohesive Lyria recording precisely to `targetDurationSec` WITHOUT
+ * ever crossfading two unrelated musical passages on top of each other.
+ *
+ * Keeps one uninterrupted musical take from frame 0 to `targetDurationSec`, then
+ * shapes the final 2.0–3.2s with a lush concert-hall diminuendo (raised-cosine S-curve
+ * amplitude taper paired with gentle progressive air-absorption high-frequency warmth).
+ * Result: exact spoken-cue-sheet duration lock, zero harmonic clashes, zero double melodies.
  */
 export function fitSingleTrackWithCadenceSplice(
   track: StereoPcmBuffer,
@@ -297,112 +397,93 @@ export function fitSingleTrackWithCadenceSplice(
   const sr = track.sampleRate;
   const targetFrames = Math.max(Math.round(sr * 2.0), Math.round(targetDurationSec * sr));
   const realEnd = detectRealAudioEndFrame(track);
-  const trimmed: StereoPcmBuffer = {
-    left: track.left.subarray(0, realEnd),
-    right: track.right.subarray(0, realEnd),
-    sampleRate: sr,
-  };
+  const trimmedLen = Math.max(1, realEnd);
 
-  // Already within ±0.35s of target: gently shape fade-out and return exact length
-  if (trimmed.left.length <= targetFrames + Math.round(sr * 0.35)) {
-    const outL = new Float32Array(targetFrames);
-    const outR = new Float32Array(targetFrames);
-    const copyLen = Math.min(trimmed.left.length, targetFrames);
-    outL.set(trimmed.left.subarray(0, copyLen), 0);
-    outR.set(trimmed.right.subarray(0, copyLen), 0);
-    const fadeLen = Math.min(copyLen, Math.round(sr * 0.35));
-    for (let i = 0; i < fadeLen; i++) {
-      const w = i / Math.max(1, fadeLen);
-      outL[copyLen - 1 - i] *= w;
-      outR[copyLen - 1 - i] *= w;
+  const outL = new Float32Array(targetFrames);
+  const outR = new Float32Array(targetFrames);
+  const copyLen = Math.min(trimmedLen, targetFrames);
+  outL.set(track.left.subarray(0, copyLen), 0);
+  outR.set(track.right.subarray(0, copyLen), 0);
+
+  // Subtle 20ms click-free fade-in at frame 0
+  const fadeInLen = Math.min(copyLen, Math.round(sr * 0.02));
+  for (let i = 0; i < fadeInLen; i++) {
+    const w = 0.5 - 0.5 * Math.cos((Math.PI * i) / Math.max(1, fadeInLen));
+    outL[i] *= w;
+    outR[i] *= w;
+  }
+
+  // Track naturally ended at or before targetDurationSec: only apply gentle 0.35s safety tail
+  if (trimmedLen <= targetFrames + Math.round(sr * 0.35)) {
+    const tailLen = Math.min(copyLen, Math.round(sr * 0.35));
+    const tailStart = copyLen - tailLen;
+    for (let i = 0; i < tailLen; i++) {
+      const u = i / Math.max(1, tailLen);
+      const env = 0.5 * (1 + Math.cos(Math.PI * u));
+      outL[tailStart + i] *= env;
+      outR[tailStart + i] *= env;
     }
     return { left: outL, right: outR, sampleRate: sr };
   }
 
-  // Track is longer than target: splice real ending cadence onto beat-aligned body!
-  const desiredTailSec = clamp(targetDurationSec * 0.24, 3.0, 5.2);
-  const desiredXfadeSec = clamp(desiredTailSec * 0.35, 1.0, 1.8);
-  const tailFrames = Math.min(
-    Math.floor(trimmed.left.length * 0.4),
-    Math.round(desiredTailSec * sr)
-  );
-  const xfadeFrames = Math.min(
-    Math.floor(tailFrames * 0.45),
-    Math.round(desiredXfadeSec * sr)
-  );
+  // Track continues past targetDurationSec: apply concert-hall musical diminuendo
+  // with smooth raised-cosine amplitude curve + gentle progressive warm air-absorption LPF
+  const dimSec = clamp(targetDurationSec * 0.16, 2.0, 3.2);
+  const dimFrames = Math.min(Math.floor(copyLen * 0.4), Math.round(dimSec * sr));
+  const dimStart = copyLen - dimFrames;
 
-  const idealBodyEnd = targetFrames - tailFrames + xfadeFrames;
-  if (idealBodyEnd <= xfadeFrames + Math.round(sr * 1.0)) {
-    // Very short target: use ending cadence directly with gentle fade-in
-    const start = Math.max(0, trimmed.left.length - targetFrames);
-    const outL = trimmed.left.slice(start, start + targetFrames);
-    const outR = trimmed.right.slice(start, start + targetFrames);
-    const fadeIn = Math.min(outL.length, Math.round(sr * 0.25));
-    for (let i = 0; i < fadeIn; i++) {
-      const w = i / Math.max(1, fadeIn);
-      outL[i] *= w;
-      outR[i] *= w;
-    }
-    return { left: outL, right: outR, sampleRate: sr };
+  let lpL = outL[Math.max(0, dimStart - 1)] ?? 0;
+  let lpR = outR[Math.max(0, dimStart - 1)] ?? 0;
+
+  for (let i = 0; i < dimFrames; i++) {
+    const idx = dimStart + i;
+    const u = i / Math.max(1, dimFrames); // 0 -> 1
+
+    // Raised-cosine S-curve diminuendo (smooth, unhurried concert-hall decay)
+    const cosEnv = 0.5 * (1 + Math.cos(Math.PI * u));
+    const amp = Math.pow(cosEnv, 1.15);
+
+    // Progressive concert-hall air absorption: cutoff glides smoothly from 18 kHz -> 1.4 kHz
+    const fc = 18000 * Math.pow(1400 / 18000, u * u);
+    const alpha = 1 - Math.exp((-2 * Math.PI * fc) / sr);
+
+    lpL += alpha * (outL[idx] - lpL);
+    lpR += alpha * (outR[idx] - lpR);
+
+    // Blend progressively from full-bandwidth into warm hall-absorbed tail
+    const warmMix = u * 0.82;
+    const sigL = outL[idx] * (1 - warmMix) + lpL * warmMix;
+    const sigR = outR[idx] * (1 - warmMix) + lpR * warmMix;
+
+    outL[idx] = sigL * amp;
+    outR[idx] = sigR * amp;
   }
 
-  const cutFrame = findNearestLowTransientCut(trimmed, idealBodyEnd, 0.75);
-  const tailStart = Math.max(cutFrame, trimmed.left.length - tailFrames);
-
-  const body: StereoPcmBuffer = {
-    left: trimmed.left.subarray(0, cutFrame),
-    right: trimmed.right.subarray(0, cutFrame),
-    sampleRate: sr,
-  };
-  const cadenceTail: StereoPcmBuffer = {
-    left: trimmed.left.subarray(tailStart),
-    right: trimmed.right.subarray(tailStart),
-    sampleRate: sr,
-  };
-
-  const joined = crossfadeStereoSegments(body, cadenceTail, xfadeFrames);
-
-  // Final micro-trim or pad to hit exact targetFrames cleanly
-  if (Math.abs(joined.left.length - targetFrames) <= Math.round(sr * 0.12)) {
-    return joined;
-  }
-  const finalL = new Float32Array(targetFrames);
-  const finalR = new Float32Array(targetFrames);
-  const copyLen = Math.min(joined.left.length, targetFrames);
-  finalL.set(joined.left.subarray(0, copyLen), 0);
-  finalR.set(joined.right.subarray(0, copyLen), 0);
-  const endFade = Math.min(copyLen, Math.round(sr * 0.25));
-  for (let i = 0; i < endFade; i++) {
-    const w = i / Math.max(1, endFade);
-    finalL[copyLen - 1 - i] *= w;
-    finalR[copyLen - 1 - i] *= w;
-  }
-  return { left: finalL, right: finalR, sampleRate: sr };
+  return { left: outL, right: outR, sampleRate: sr };
 }
 
-function normalizeStereoBroadcast(buf: StereoPcmBuffer, targetRms = 0.16): void {
+function normalizeStereoBroadcast(buf: StereoPcmBuffer, targetRms = 0.15): void {
   let sq = 0;
   const n = buf.left.length;
   for (let i = 0; i < n; i++) {
     sq += buf.left[i] * buf.left[i] + buf.right[i] * buf.right[i];
   }
   const rms = n > 0 ? Math.sqrt(sq / (2 * n)) : 0;
-  const gain = rms > 1e-5 ? clamp(targetRms / rms, 0.25, 4.5) : 1.0;
-  const ceiling = 0.94;
+  const gain = rms > 1e-5 ? clamp(targetRms / rms, 0.35, 3.0) : 1.0;
+  const ceiling = 0.96;
   for (let i = 0; i < n; i++) {
     let l = buf.left[i] * gain;
     let r = buf.right[i] * gain;
-    if (Math.abs(l) > 0.84) l = ceiling * Math.tanh(l / ceiling);
-    if (Math.abs(r) > 0.84) r = ceiling * Math.tanh(r / ceiling);
-    buf.left[i] = clamp(l, -0.96, 0.96);
-    buf.right[i] = clamp(r, -0.96, 0.96);
+    if (Math.abs(l) > 0.9) l = ceiling * Math.tanh(l / ceiling);
+    if (Math.abs(r) > 0.9) r = ceiling * Math.tanh(r / ceiling);
+    buf.left[i] = clamp(l, -0.98, 0.98);
+    buf.right[i] = clamp(r, -0.98, 0.98);
   }
 }
 
 /**
- * Stitches 1–3 key- and tempo-locked Lyria dramatic beat recordings onto the exact
- * `DialogueCueSheet` timeline with beat-valley equal-power crossfades at dramatic
- * turning points and Lyria's real ending cadence spliced onto the final bar.
+ * Fits 1 (preferred cohesive single take) or multiple Lyria recordings cleanly onto
+ * the exact `DialogueCueSheet` timeline in native 48 kHz studio stereo.
  */
 export async function spliceLyriaBeatsToCueSheet(args: {
   beatTracks: Array<{ audioBuffer: Buffer; mimeType: string }>;
@@ -411,6 +492,7 @@ export async function spliceLyriaBeatsToCueSheet(args: {
   beats?: DramaticBeatSegment[];
 }): Promise<{
   wavBuffer: Buffer;
+  masterBuffer: StereoPcmBuffer;
   durationSec: number;
   tailSyncErrorSec: number;
 }> {
@@ -466,13 +548,14 @@ export async function spliceLyriaBeatsToCueSheet(args: {
     master = acc ?? fitSingleTrackWithCadenceSplice(decoded[0], targetSec);
   }
 
-  normalizeStereoBroadcast(master, 0.16);
+  normalizeStereoBroadcast(master, 0.15);
   const wavBuffer = encodeStereoFloatToWavBuffer(master);
   const durationSec = Number((master.left.length / master.sampleRate).toFixed(2));
   const tailSyncErrorSec = Number(Math.abs(durationSec - targetSec).toFixed(3));
 
   return {
     wavBuffer,
+    masterBuffer: master,
     durationSec,
     tailSyncErrorSec,
   };

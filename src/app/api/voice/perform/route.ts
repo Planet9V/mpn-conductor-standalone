@@ -24,7 +24,6 @@ import {
 } from "@/lib/play-script-parser";
 import {
   VOCAL_FACH_SPECS,
-  VOCAL_STYLES,
   findMatchingActor,
   getPerformanceLanguageSpec,
   normalizeCharacterName,
@@ -178,23 +177,20 @@ function buildConversationalStyleDirective(args: {
   prevLine?: SpokenLine;
   langSpec?: PerformanceLanguageSpec;
 }): string {
-  const { actor, linePsych, line, prevLine, langSpec } = args;
+  const { actor, linePsych, line, langSpec } = args;
   const vp = actor?.vocalProfile;
   const fachLabel = vp ? VOCAL_FACH_SPECS[vp.fach]?.label ?? "Mezzo-Soprano" : "";
-  const styleDef = vp
-    ? VOCAL_STYLES.find((s) => s.id === vp.mode)
-    : undefined;
 
   let openingCue =
-    "Natural, emotionally truthful stage actor delivering live dramatic dialogue with organic human breath and conversational presence — never reading character names or stage cues";
+    "Natural, clear, emotionally truthful stage actor delivering dramatic dialogue with warm human presence and natural pacing";
   if (vp?.mode === "art_song") {
-    openingCue = `Classical ${fachLabel} art-song recital vocalist delivering lines with lyrical musical phrasing, poised breath support, and intimate chamber warmth — never reading character names or stage cues`;
+    openingCue = `Classical ${fachLabel} art-song vocalist delivering lines with lyrical phrasing and intimate concert-hall warmth`;
   } else if (vp?.mode === "operatic") {
-    openingCue = `Commanding ${fachLabel} operatic dramatic soloist projecting lines with resonant bel canto intensity, expressive sostenuto, and theatrical grandeur — never reading character names or stage cues`;
+    openingCue = `Expressive ${fachLabel} operatic soloist projecting lines with poised bel canto resonance and theatrical clarity`;
   } else if (vp?.mode === "chamber_choir") {
-    openingCue = `Refined chamber-choir (${fachLabel} section) vocal ensemble intonation delivering lines with luminous, sustained polyphonic poise — never reading character names or stage cues`;
+    openingCue = `Refined chamber-choir ${fachLabel} ensemble intonation with luminous, poised clarity`;
   } else if (vp?.mode === "dramatic_recitative") {
-    openingCue = `Theatrical ${fachLabel} operatic recitative performer blending crisp dramatic speech inflection with poised musical cadence — never reading character names or stage cues`;
+    openingCue = `Theatrical ${fachLabel} dramatic recitative blending crisp natural speech inflection with poised musical cadence`;
   }
 
   const cues: string[] = [];
@@ -202,66 +198,29 @@ function buildConversationalStyleDirective(args: {
     cues.push(langSpec.speechDirective);
   }
   cues.push(openingCue);
-  if (styleDef && vp && vp.mode !== "spoken") {
-    cues.push(`vocal idiom: ${styleDef.promptCue}`);
-    if (vp.timbreBrightness >= 0.7) cues.push("bright crystalline vocal timbre");
-    else if (vp.timbreBrightness <= 0.32) cues.push("dark velvety warm vocal timbre");
-    if (vp.breathiness >= 0.45) cues.push("intimate airy breath inflection");
-    if (vp.vibratoDepth >= 0.7) cues.push("rich sustained vocal vibrato");
-  }
-  if (actor?.role) cues.push(`character role: ${actor.role}`);
   if (actor?.voicePersona?.trim()) {
-    cues.push(`character voice persona: ${actor.voicePersona.trim()}`);
+    cues.push(actor.voicePersona.trim());
+  } else if (actor?.role) {
+    cues.push(`role: ${actor.role}`);
   }
-  if (prevLine) {
-    if (prevLine.speaker.toLowerCase() !== line.speaker.toLowerCase()) {
-      cues.push(
-        `responding naturally in live conversation directly after ${prevLine.speaker}`
-      );
-    } else {
-      cues.push("continuing the same thought seamlessly");
-    }
-  }
-  if (line.targetSpeaker) cues.push(`addressed directly to ${line.targetSpeaker}`);
-  if (line.dramaticBeat) cues.push(`dramatic beat: ${line.dramaticBeat}`);
-  if (line.tone) cues.push(`emotional tone: ${line.tone}`);
-  if (line.pace) cues.push(`vocal pacing: ${line.pace}`);
-  if (line.cueDirection) cues.push(`delivery nuance: ${line.cueDirection}`);
-  if (actor?.discourse) {
-    cues.push(`Lacanian ${actor.discourse} rhetorical stance`);
-  }
+  if (line.tone) cues.push(`tone: ${line.tone}`);
+  if (line.cueDirection) cues.push(line.cueDirection);
 
-  // Per-line dynamic psychometric emotion direction (not flat scene-wide!)
+  // Subtle, natural per-line dramatic weight without overloading TTS prosody
   if (linePsych.trauma >= 0.75) {
-    cues.push("raw, tense tragic urgency with restrained weight");
+    cues.push("deep tragic urgency and emotional weight");
   } else if (linePsych.trauma >= 0.56) {
-    cues.push("charged emotional gravity and rising inner tension");
+    cues.push("quietly charged emotional gravity");
   } else if (linePsych.trauma <= 0.34) {
-    cues.push("poised, lucid, intimate composure");
-  }
-  if (linePsych.entropy >= 0.72) {
-    cues.push("breathless, agitated momentum");
-  } else if (linePsych.stability >= 0.7) {
-    cues.push("grounded, unhurried stillness");
+    cues.push("calm, lucid, intimate composure");
   }
 
-  return cues.join("; ");
+  return cues.join(", ");
 }
 
 function prepareSpokenTextWithOrganicBurst(line: SpokenLine): string {
-  const base = line.text.trim();
-  if (!base) return base;
-  const burst = line.vocalBurst;
-  if (!burst || burst === "none") return base;
-  // gemini-3.8-flash-tts natively supports <breath>, <gasp>, <laugh>
-  const tag =
-    burst === "gasp"
-      ? "<gasp>"
-      : burst === "laugh"
-      ? "<laugh>"
-      : "<breath>";
-  if (base.includes(tag)) return base;
-  return `${tag} ${base}`;
+  // Keep dialogue text clean and natural without synthetic vocal-burst tags that disrupt phrasing
+  return line.text.trim();
 }
 
 /**
@@ -376,9 +335,9 @@ function parseWavOrPcm(raw: Buffer, mimeType?: string): ParsedWav {
 }
 
 /**
- * Applies per-character acoustic shaping (micro-tuning, spectral tilt, projection gain),
- * resamples cleanly to 24kHz mono Float32Array, and trims dead TTS leading/trailing silence
- * via 10ms RMS gating (-42 dBFS) while preserving natural breath attack & decay.
+ * Decodes raw Gemini 3.8 TTS audio transparently to 24kHz mono Float32Array
+ * without destructive pitch-warping or harsh first-difference EQ filters,
+ * and trims dead leading/trailing silence while preserving full natural breath & decay.
  */
 function processAndTrimLineToMonoFloat(
   seg: ParsedWav,
@@ -388,7 +347,7 @@ function processAndTrimLineToMonoFloat(
   const srcFrames = Math.floor(seg.pcm.length / (2 * chCount));
   if (srcFrames < 8) return new Float32Array(0);
 
-  // Decode to mono float at source rate
+  // Decode bit-exact to mono float at source rate
   const monoSrc = new Float32Array(srcFrames);
   for (let f = 0; f < srcFrames; f++) {
     let sum = 0;
@@ -398,39 +357,37 @@ function processAndTrimLineToMonoFloat(
     monoSrc[f] = sum / chCount;
   }
 
-  // Optional per-character micro-tuning + resample to target SAMPLE_RATE
-  const tuningCents = Math.max(-50, Math.min(50, vocalProfile?.tuningCents ?? 0));
-  const brightness = Math.max(0, Math.min(1, vocalProfile?.timbreBrightness ?? 0.55));
-  const gain = Math.max(0.45, Math.min(1.5, vocalProfile?.projectionGain ?? 1.0));
-
-  const pitchRatio = Math.abs(tuningCents) >= 1.5 ? Math.pow(2, tuningCents / 1200) : 1.0;
-  const rateRatio = (seg.sampleRate / SAMPLE_RATE) * pitchRatio;
-  const outFrames = Math.max(1, Math.floor(srcFrames / rateRatio));
-  const resampled = new Float32Array(outFrames);
-
-  const needsTone = Math.abs(brightness - 0.55) >= 0.08;
-  const tiltAmount = (brightness - 0.55) * 0.72;
-  let prevIn = 0;
-
-  for (let f = 0; f < outFrames; f++) {
-    const srcPos = f * rateRatio;
-    const idx0 = Math.min(srcFrames - 1, Math.floor(srcPos));
-    const idx1 = Math.min(srcFrames - 1, idx0 + 1);
-    const frac = srcPos - idx0;
-    const sample = monoSrc[idx0] + (monoSrc[idx1] - monoSrc[idx0]) * frac;
-    const diff = sample - prevIn;
-    prevIn = sample;
-    const tilted = needsTone ? sample + tiltAmount * diff : sample;
-    const amplified = tilted * gain;
-    resampled[f] =
-      Math.abs(amplified) > 0.92
-        ? Math.tanh(amplified * 1.15) / Math.tanh(1.15)
-        : amplified;
+  // Only resample when source sample rate genuinely differs from SAMPLE_RATE (cubic Catmull-Rom)
+  const gain = Math.max(0.7, Math.min(1.25, vocalProfile?.projectionGain ?? 1.0));
+  let resampled: Float32Array;
+  if (seg.sampleRate === SAMPLE_RATE) {
+    resampled = new Float32Array(srcFrames);
+    for (let f = 0; f < srcFrames; f++) {
+      resampled[f] = monoSrc[f] * gain;
+    }
+  } else {
+    const ratio = seg.sampleRate / SAMPLE_RATE;
+    const outFrames = Math.max(1, Math.floor(srcFrames / ratio));
+    resampled = new Float32Array(outFrames);
+    for (let f = 0; f < outFrames; f++) {
+      const pos = f * ratio;
+      const i1 = Math.min(srcFrames - 1, Math.floor(pos));
+      const t = pos - i1;
+      const y0 = monoSrc[Math.max(0, i1 - 1)];
+      const y1 = monoSrc[i1];
+      const y2 = monoSrc[Math.min(srcFrames - 1, i1 + 1)];
+      const y3 = monoSrc[Math.min(srcFrames - 1, i1 + 2)];
+      const a0 = -0.5 * y0 + 1.5 * y1 - 1.5 * y2 + 0.5 * y3;
+      const a1 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3;
+      const a2 = -0.5 * y0 + 0.5 * y2;
+      const sample = ((a0 * t + a1) * t + a2) * t + y1;
+      resampled[f] = sample * gain;
+    }
   }
 
-  // RMS silence trimming (-42 dBFS threshold = ~0.0079 linear)
-  const winSamples = Math.max(1, Math.round(SAMPLE_RATE * 0.01)); // 10ms frames
-  const threshold = 0.008;
+  // Clean RMS silence trimming (-44 dBFS threshold) preserving natural breath attack & decay
+  const winSamples = Math.max(1, Math.round(SAMPLE_RATE * 0.01));
+  const threshold = 0.0063;
   let firstActive = 0;
   let lastActive = resampled.length - 1;
   let foundVoice = false;
@@ -461,17 +418,28 @@ function processAndTrimLineToMonoFloat(
     }
   }
 
-  // Preserve 35ms natural breath attack and 75ms natural vocal tail decay
-  const padHead = Math.round(SAMPLE_RATE * 0.035);
-  const padTail = Math.round(SAMPLE_RATE * 0.075);
+  // Generous 50ms breath head and 120ms vocal resonance tail so syllables never clip
+  const padHead = Math.round(SAMPLE_RATE * 0.05);
+  const padTail = Math.round(SAMPLE_RATE * 0.12);
   const trimStart = Math.max(0, firstActive - padHead);
   const trimEnd = Math.min(resampled.length, lastActive + padTail);
   const trimmed = resampled.slice(trimStart, Math.max(trimStart + 1, trimEnd));
 
-  // Apply 8ms raised-cosine micro-fade at boundaries to prevent any click
+  // Gentle peak normalization per line so all cast members sit evenly in the mix without distortion
+  let linePeak = 0;
+  for (let i = 0; i < trimmed.length; i++) {
+    const a = Math.abs(trimmed[i]);
+    if (a > linePeak) linePeak = a;
+  }
+  if (linePeak > 0.92) {
+    const s = 0.9 / linePeak;
+    for (let i = 0; i < trimmed.length; i++) trimmed[i] *= s;
+  }
+
+  // Smooth 12ms raised-cosine micro-fade at boundaries to prevent any click
   const fadeSamples = Math.min(
     Math.floor(trimmed.length / 4),
-    Math.round(SAMPLE_RATE * 0.008)
+    Math.round(SAMPLE_RATE * 0.012)
   );
   for (let i = 0; i < fadeSamples; i++) {
     const w = 0.5 - 0.5 * Math.cos((Math.PI * i) / Math.max(1, fadeSamples));
@@ -591,24 +559,9 @@ function renderSoundstageAndCueSheet(
   // Voice WAV carries prelude + all dialogue + 0.35s natural acoustic decay
   const voiceAudioDurationSec = lastSpeechEndSec + 0.35;
   const totalFrames = Math.max(1, Math.ceil(voiceAudioDurationSec * SAMPLE_RATE));
+  // Clean zero-hiss stereo soundstage (orchestra naturally fills room ambience)
   const outL = new Float32Array(totalFrames);
   const outR = new Float32Array(totalFrames);
-
-  // Subtle warm low-pass theatre room tone (-62 dBFS ≈ 0.00078)
-  let seed = 4242421;
-  let lpL = 0;
-  let lpR = 0;
-  const roomLevel = 0.00075;
-  for (let i = 0; i < totalFrames; i++) {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    const wL = (seed / 0xffffffff) * 2 - 1;
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    const wR = (seed / 0xffffffff) * 2 - 1;
-    lpL = lpL * 0.92 + wL * 0.08;
-    lpR = lpR * 0.92 + wR * 0.08;
-    outL[i] = lpL * roomLevel;
-    outR[i] = lpR * roomLevel;
-  }
 
   // Mix each spoken line onto the stereo soundstage at its exact cue startSec
   for (let i = 0; i < items.length; i++) {
@@ -617,8 +570,8 @@ function renderSoundstageAndCueSheet(
     const startFrame = Math.max(0, Math.round(cue.startSec * SAMPLE_RATE));
     // Constant-power stereo panning
     const angle = ((item.stagePan + 1) * Math.PI) / 4;
-    const gainL = Math.cos(angle) * 1.18;
-    const gainR = Math.sin(angle) * 1.18;
+    const gainL = Math.cos(angle) * 1.15;
+    const gainR = Math.sin(angle) * 1.15;
 
     const src = item.pcmMonoFloat;
     const len = Math.min(src.length, totalFrames - startFrame);
@@ -744,11 +697,11 @@ export async function POST(req: NextRequest) {
       usedVoices.add(voice);
       speakerVoiceMap.set(speaker.toLowerCase(), voice);
       speakerVoiceMap.set(normalizeCharacterName(speaker), voice);
-      // Subtle theatrical stage blocking (-0.22 to +0.22)
+      // Intimate centered theatrical stage blocking (-0.14 to +0.14)
       const pan =
         distinctSpeakers.length <= 1
           ? 0
-          : -0.22 + (idx / (distinctSpeakers.length - 1)) * 0.44;
+          : -0.14 + (idx / (distinctSpeakers.length - 1)) * 0.28;
       speakerPanMap.set(speaker.toLowerCase(), pan);
       speakerPanMap.set(normalizeCharacterName(speaker), pan);
       voiceAssignments.push({
@@ -842,13 +795,13 @@ export async function POST(req: NextRequest) {
           const spokenText = prepareSpokenTextWithOrganicBurst(line);
 
           const cacheKey = buildLineCacheKey({
-            v: 2,
+            v: 3,
             model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
             voiceName,
             bcp47Lang,
             styleDirective,
             spokenText,
-            vp: actor?.vocalProfile ?? null,
+            projectionGain: actor?.vocalProfile?.projectionGain ?? 1.0,
           });
 
           onStage?.(
@@ -860,7 +813,7 @@ export async function POST(req: NextRequest) {
             let lastErr: unknown = null;
             for (let attempt = 1; attempt <= 2; attempt++) {
               try {
-                // Dedicated v1beta Interactions API (gemini-3.8-flash-tts)
+                // Dedicated v1beta Interactions API (gemini-3.8-flash-tts) — native WAV master
                 const interaction = await ttsAi.interactions.create({
                   model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
                   input: [
@@ -877,8 +830,6 @@ export async function POST(req: NextRequest) {
                   ],
                   response_format: {
                     type: "audio",
-                    mime_type: "audio/l16",
-                    sample_rate: SAMPLE_RATE,
                   },
                   generation_config: {
                     speech_config: [

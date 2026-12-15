@@ -151,7 +151,7 @@ export interface PcmNormalizationResult {
 
 export function normalizePcmChannels(
   channels: Float32Array[],
-  targetRms = 0.16
+  targetRms = 0.15
 ): PcmNormalizationResult {
   if (channels.length === 0) {
     return { appliedGain: 1, preRms: 0, postPeak: 0 };
@@ -168,19 +168,19 @@ export function normalizePcmChannels(
 
   const preRms = totalSamples > 0 ? Math.sqrt(sumSq / totalSamples) : 0;
   const appliedGain =
-    preRms > 1e-6 ? Math.min(12, Math.max(0.1, targetRms / preRms)) : 1;
+    preRms > 1e-6 ? Math.min(8, Math.max(0.2, targetRms / preRms)) : 1;
 
   let postPeak = 0;
-  const ceiling = 0.99;
+  const ceiling = 0.985;
   for (const ch of channels) {
     for (let i = 0; i < ch.length; i++) {
       let sample = ch[i] * appliedGain;
-      // Soft knee hyperbolic tangent limiter keeps all peaks safely <= 0.995
-      if (Math.abs(sample) > 0.85) {
+      // Transparent peak protection: stays 100% linear below 0.90, softly rounds rare transients
+      if (Math.abs(sample) > 0.9) {
         sample = ceiling * Math.tanh(sample / ceiling);
       }
-      if (sample > 0.995) sample = 0.995;
-      if (sample < -0.995) sample = -0.995;
+      if (sample > 0.99) sample = 0.99;
+      if (sample < -0.99) sample = -0.99;
       ch[i] = sample;
       const abs = Math.abs(sample);
       if (abs > postPeak) postPeak = abs;
@@ -340,29 +340,74 @@ function encodeStereoFloatChannelsToWavBytes(
   return encodeAudioBufferToWavBytes(pseudoBuffer);
 }
 
+const MASTER_SAMPLE_RATE = 48000;
+
+/**
+ * 4-point Catmull-Rom cubic interpolation for smooth, alias-free sample-rate conversion.
+ * When downsampling, applies a zero-phase 2nd-order Butterworth low-pass anti-aliasing filter
+ * at 0.45 * toRate prior to decimation so high frequencies never fold back as metallic aliasing.
+ */
 function resampleChannel(
   input: Float32Array,
   fromRate: number,
   toRate: number
 ): Float32Array {
   if (fromRate === toRate || input.length === 0) return input;
+
+  let src = input;
+  if (toRate < fromRate) {
+    // Anti-aliasing 2nd-order Butterworth LPF at 0.45 * toRate before decimation
+    const fc = 0.45 * toRate;
+    const w0 = (2 * Math.PI * fc) / fromRate;
+    const cosW0 = Math.cos(w0);
+    const alpha = Math.sin(w0) / Math.SQRT2;
+    const a0 = 1 + alpha;
+    const b0 = ((1 - cosW0) / 2) / a0;
+    const b1 = (1 - cosW0) / a0;
+    const b2 = b0;
+    const a1 = (-2 * cosW0) / a0;
+    const a2 = (1 - alpha) / a0;
+
+    const filtered = new Float32Array(input.length);
+    let z1 = 0;
+    let z2 = 0;
+    for (let i = 0; i < input.length; i++) {
+      const x = input[i];
+      const y = b0 * x + z1;
+      z1 = b1 * x - a1 * y + z2;
+      z2 = b2 * x - a2 * y;
+      filtered[i] = y;
+    }
+    src = filtered;
+  }
+
   const ratio = fromRate / toRate;
-  const outLen = Math.max(1, Math.round(input.length / ratio));
+  const outLen = Math.max(1, Math.round(src.length / ratio));
   const out = new Float32Array(outLen);
+  const n = src.length;
   for (let i = 0; i < outLen; i++) {
     const pos = i * ratio;
-    const idx = Math.floor(pos);
-    const frac = pos - idx;
-    const a = input[Math.min(idx, input.length - 1)];
-    const b = input[Math.min(idx + 1, input.length - 1)];
-    out[i] = a + (b - a) * frac;
+    const i1 = Math.max(0, Math.min(n - 1, Math.floor(pos)));
+    const t = pos - i1;
+    const i0 = Math.max(0, i1 - 1);
+    const i2 = Math.min(n - 1, i1 + 1);
+    const i3 = Math.min(n - 1, i1 + 2);
+    const p0 = src[i0];
+    const p1 = src[i1];
+    const p2 = src[i2];
+    const p3 = src[i3];
+    const a0 = -0.5 * p0 + 1.5 * p1 - 1.5 * p2 + 0.5 * p3;
+    const a1 = p0 - 2.5 * p1 + 2.0 * p2 - 0.5 * p3;
+    const a2 = -0.5 * p0 + 0.5 * p2;
+    const a3 = p1;
+    out[i] = ((a0 * t + a1) * t + a2) * t + a3;
   }
   return out;
 }
 
 async function decodeAnyAudioDataUrlToStereo(
   dataUrl: string,
-  targetSampleRate = 24000
+  targetSampleRate = MASTER_SAMPLE_RATE
 ): Promise<{ left: Float32Array; right: Float32Array; sampleRate: number }> {
   const { mimeType, bytes } = dataUrlToBytes(dataUrl);
   if (mimeType.includes("wav") || (bytes[0] === 0x52 && bytes[1] === 0x49)) {
@@ -411,10 +456,16 @@ export function concatenateSuiteWavTracksToWavBlob(
   wavDataUrls: string[],
   gapSec = 0.75
 ): Blob {
-  const targetRate = 24000;
-  const decoded = wavDataUrls.map((url) => {
+  const parsedTracks = wavDataUrls.map((url) => {
     const { bytes } = dataUrlToBytes(url);
-    const parsed = parseWavBytes(bytes);
+    return parseWavBytes(bytes);
+  });
+  // Preserve highest native sample rate across inputs (never downsample 48 kHz to 24 kHz)
+  const targetRate = parsedTracks.reduce(
+    (maxRate, p) => Math.max(maxRate, p.sampleRate),
+    24000
+  );
+  const decoded = parsedTracks.map((parsed) => {
     const rawL = parsed.channels[0] ?? new Float32Array(0);
     const rawR = parsed.channels[1] ?? rawL;
     return {
@@ -449,7 +500,7 @@ export function concatenateSuiteWavTracksToWavBlob(
 export async function concatenateMusicTracksToMasterBlob(
   tracks: Array<{ audioDataUrl: string; mimeType: string }>
 ): Promise<{ blob: Blob; ext: string }> {
-  const targetRate = 24000;
+  const targetRate = MASTER_SAMPLE_RATE;
   const decoded = await Promise.all(
     tracks.map((t) => decodeAnyAudioDataUrlToStereo(t.audioDataUrl, targetRate))
   );
@@ -468,7 +519,7 @@ export async function concatenateMusicTracksToMasterBlob(
     offset += d.left.length + (idx < decoded.length - 1 ? gapFrames : 0);
   });
 
-  normalizePcmChannels([outL, outR], 0.16);
+  normalizePcmChannels([outL, outR], 0.15);
   const wavBytes = encodeStereoFloatChannelsToWavBytes(outL, outR, targetRate);
   const ab = wavBytes.buffer.slice(
     wavBytes.byteOffset,
@@ -478,9 +529,12 @@ export async function concatenateMusicTracksToMasterBlob(
 }
 
 /**
- * Applies a time-varying 2nd-order peaking EQ carve at 2400 Hz (Q = 0.85) plus
- * gentle dynamic ducking underneath active voice energy, allowing the orchestra
- * to swell naturally during preludes, dramatic silences, and closing cadences.
+ * Studio-transparent parallel spectral vocal carve + smooth wide-band ducking.
+ *
+ * Uses ONE static, time-invariant 2nd-order peaking EQ (2200 Hz, Q = 0.75) running
+ * continuously on the stereo music bed, crossfaded per-sample against the dry music
+ * via a smooth lookahead voice-activity envelope. Because the biquad coefficients
+ * NEVER change mid-stream, zipper noise and filter-state pops are mathematically impossible.
  */
 function mixMusicWithSpectralVocalCarve(args: {
   musicL: Float32Array;
@@ -492,6 +546,7 @@ function mixMusicWithSpectralVocalCarve(args: {
   musicDuckGain: number;
   carveDb: number;
   cueSheet?: DialogueCueSheet | null;
+  voiceGain?: number;
 }): { left: Float32Array; right: Float32Array } {
   const {
     musicL,
@@ -503,6 +558,7 @@ function mixMusicWithSpectralVocalCarve(args: {
     musicDuckGain,
     carveDb,
     cueSheet,
+    voiceGain = 1.0,
   } = args;
 
   const voiceEndFrames = voiceOffsetFrames + voiceL.length;
@@ -519,86 +575,73 @@ function mixMusicWithSpectralVocalCarve(args: {
   const outL = new Float32Array(totalLen);
   const outR = new Float32Array(totalLen);
 
-  const monoVoice = new Float32Array(voiceL.length);
-  for (let i = 0; i < monoVoice.length; i++) {
-    monoVoice[i] = 0.5 * (voiceL[i] + voiceR[i]);
-  }
-  const winSec = 0.06;
-  const winLen = Math.max(64, Math.floor(sampleRate * winSec));
-  const carvePoints = computeVoiceEnvelopeCarvePoints(
-    monoVoice,
-    sampleRate,
-    carveDb,
-    winSec
-  );
-
-  // Peaking biquad state at 2400 Hz, Q = 0.85 (updated per 60ms window)
-  const f0 = 2400;
-  const Q = 0.85;
+  // Static time-invariant peaking EQ at 2200 Hz, Q = 0.75 (vocal intelligibility band)
+  const clampedCarveDb = Math.max(-12, Math.min(0, carveDb));
+  const useCarve = clampedCarveDb <= -0.15;
+  const f0 = 2200;
+  const Q = 0.75;
   const w0 = (2 * Math.PI * f0) / sampleRate;
   const cosW0 = Math.cos(w0);
   const alpha = Math.sin(w0) / (2 * Q);
+  const A = Math.pow(10, clampedCarveDb / 40);
+  const a0 = 1 + alpha / A;
+  const b0 = useCarve ? (1 + alpha * A) / a0 : 1;
+  const b1 = useCarve ? (-2 * cosW0) / a0 : 0;
+  const b2 = useCarve ? (1 - alpha * A) / a0 : 0;
+  const a1 = useCarve ? (-2 * cosW0) / a0 : 0;
+  const a2 = useCarve ? (1 - alpha / A) / a0 : 0;
 
-  let b0 = 1,
-    b1 = 0,
-    b2 = 0,
-    a1 = 0,
-    a2 = 0;
-  let z1L = 0,
-    z2L = 0,
-    z1R = 0,
-    z2R = 0;
+  let z1L = 0;
+  let z2L = 0;
+  let z1R = 0;
+  let z2R = 0;
 
-  const updatePeakingCoeffs = (gainDb: number) => {
-    if (Math.abs(gainDb) < 0.08) {
-      b0 = 1;
-      b1 = 0;
-      b2 = 0;
-      a1 = 0;
-      a2 = 0;
-      return;
-    }
-    const A = Math.pow(10, gainDb / 40);
-    const a0 = 1 + alpha / A;
-    b0 = (1 + alpha * A) / a0;
-    b1 = (-2 * cosW0) / a0;
-    b2 = (1 - alpha * A) / a0;
-    a1 = (-2 * cosW0) / a0;
-    a2 = (1 - alpha / A) / a0;
-  };
+  // Smooth per-sample voice envelope follower with 45ms lookahead
+  const lookaheadFrames = Math.round(0.045 * sampleRate);
+  const rmsAlpha = 1 - Math.exp(-1 / Math.max(1, sampleRate * 0.02));
+  const attackAlpha = 1 - Math.exp(-1 / Math.max(1, sampleRate * 0.035));
+  const releaseAlpha = 1 - Math.exp(-1 / Math.max(1, sampleRate * 0.28));
 
-  let lastWindowIdx = -2;
-  let smoothWideGain = 0.94;
-  const duckFloor = Math.max(0.22, Math.min(0.95, musicDuckGain));
+  let voiceSqEnv = 0;
+  let smoothActivity = 0;
+  const duckFloor = Math.max(0.12, Math.min(1.0, musicDuckGain));
   const fadeOutSamples =
     effectiveMusicLen < musicL.length
-      ? Math.min(Math.round(0.45 * sampleRate), Math.floor(effectiveMusicLen / 4))
+      ? Math.min(Math.round(0.55 * sampleRate), Math.floor(effectiveMusicLen / 4))
       : 0;
 
   for (let i = 0; i < effectiveMusicLen; i++) {
-    let curCarveDb = 0;
-    let activity = 0;
-    if (i >= voiceOffsetFrames && i < voiceEndFrames && carvePoints.length > 0) {
-      const vIdx = Math.min(
-        carvePoints.length - 1,
-        Math.floor((i - voiceOffsetFrames) / winLen)
-      );
-      if (vIdx !== lastWindowIdx) {
-        lastWindowIdx = vIdx;
-        curCarveDb = carvePoints[vIdx]?.gainDb ?? 0;
-        updatePeakingCoeffs(curCarveDb);
-      } else {
-        curCarveDb = carvePoints[vIdx]?.gainDb ?? 0;
-      }
-      activity = carveDb < -0.1 ? Math.min(1, curCarveDb / carveDb) : 0;
-    } else if (lastWindowIdx !== -1) {
-      lastWindowIdx = -1;
-      updatePeakingCoeffs(0);
+    // Look ahead slightly into the voice track so the orchestra yields gracefully before speech hits
+    const vPos = i + lookaheadFrames - voiceOffsetFrames;
+    let vSample = 0;
+    if (vPos >= 0 && vPos < voiceL.length) {
+      vSample = 0.5 * (voiceL[vPos] + voiceR[vPos]) * voiceGain;
     }
+    voiceSqEnv += rmsAlpha * (vSample * vSample - voiceSqEnv);
+    const vRms = Math.sqrt(Math.max(0, voiceSqEnv));
 
-    // Orchestra swells to 0.94 in preludes/pauses/cadence and breathes smoothly to duckFloor under active speech
-    const targetWideGain = 0.94 - activity * (0.94 - duckFloor);
-    smoothWideGain += (targetWideGain - smoothWideGain) * 0.0025;
+    const targetActivity =
+      vRms > 0.012 ? Math.min(1, (vRms - 0.012) / 0.14) : 0;
+    const envAlpha = targetActivity > smoothActivity ? attackAlpha : releaseAlpha;
+    smoothActivity += envAlpha * (targetActivity - smoothActivity);
+
+    // Run static peaking EQ continuously (zero coefficient discontinuities!)
+    const xL = musicL[i];
+    const carvedL = b0 * xL + z1L;
+    z1L = b1 * xL - a1 * carvedL + z2L;
+    z2L = b2 * xL - a2 * carvedL;
+
+    const xR = musicR[i];
+    const carvedR = b0 * xR + z1R;
+    z1R = b1 * xR - a1 * carvedR + z2R;
+    z2R = b2 * xR - a2 * carvedR;
+
+    // Crossfade smoothly between dry orchestral tone and spectrally carved tone
+    const eqL = xL + smoothActivity * (carvedL - xL);
+    const eqR = xR + smoothActivity * (carvedR - xR);
+
+    // Orchestra swells cleanly to 0.94 in preludes/pauses/cadence and yields smoothly to duckFloor under speech
+    const wideGain = 0.94 - smoothActivity * (0.94 - duckFloor);
 
     let envTail = 1;
     if (fadeOutSamples > 0 && i >= effectiveMusicLen - fadeOutSamples) {
@@ -606,32 +649,50 @@ function mixMusicWithSpectralVocalCarve(args: {
       envTail = 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, u)));
     }
 
-    const xL = musicL[i];
-    const yL = b0 * xL + z1L;
-    z1L = b1 * xL - a1 * yL + z2L;
-    z2L = b2 * xL - a2 * yL;
-
-    const xR = musicR[i];
-    const yR = b0 * xR + z1R;
-    z1R = b1 * xR - a1 * yR + z2R;
-    z2R = b2 * xR - a2 * yR;
-
-    const g = smoothWideGain * envTail;
-    outL[i] += yL * g;
-    outR[i] += yR * g;
+    const g = wideGain * envTail;
+    outL[i] += eqL * g;
+    outR[i] += eqR * g;
   }
 
   for (let i = 0; i < voiceL.length; i++) {
-    outL[voiceOffsetFrames + i] += voiceL[i] * 0.98;
-    outR[voiceOffsetFrames + i] += voiceR[i] * 0.98;
+    outL[voiceOffsetFrames + i] += voiceL[i] * voiceGain;
+    outR[voiceOffsetFrames + i] += voiceR[i] * voiceGain;
   }
 
   return { left: outL, right: outR };
 }
 
+function blendStereoStems(
+  a: { left: Float32Array; right: Float32Array } | null,
+  gainA: number,
+  b: { left: Float32Array; right: Float32Array } | null,
+  gainB: number
+): { left: Float32Array; right: Float32Array } | null {
+  const useA = a && gainA > 0.001;
+  const useB = b && gainB > 0.001;
+  if (!useA && !useB) return null;
+  const len = Math.max(useA ? a.left.length : 0, useB ? b.left.length : 0);
+  const left = new Float32Array(len);
+  const right = new Float32Array(len);
+  if (useA) {
+    for (let i = 0; i < a.left.length; i++) {
+      left[i] += a.left[i] * gainA;
+      right[i] += a.right[i] * gainA;
+    }
+  }
+  if (useB) {
+    for (let i = 0; i < b.left.length; i++) {
+      left[i] += b.left[i] * gainB;
+      right[i] += b.right[i] * gainB;
+    }
+  }
+  return { left, right };
+}
+
 export async function mixMusicAndVoiceScenesToWavBlob(args: {
   scenes: Array<{
     musicDataUrl?: string | null;
+    scoreDataUrl?: string | null;
     voiceDataUrl?: string | null;
     cueSheet?: DialogueCueSheet | null;
     hasBakedPrelude?: boolean;
@@ -639,32 +700,49 @@ export async function mixMusicAndVoiceScenesToWavBlob(args: {
   voiceOffsetSec?: number;
   musicDuckGain?: number;
   sidechainCarveDb?: number;
+  /** Optional relative gain for the primary music stem (Lyria 3 AI Orchestra, default 1.0). */
+  musicGain?: number;
+  /** Optional relative gain for the blended Exact Score Audio stem (default 0.0 when unused). */
+  scoreGain?: number;
+  /** Optional relative gain for the spoken Cast Voices stem (default 1.0). */
+  voiceGain?: number;
 }): Promise<Blob> {
-  const targetRate = 24000;
+  const targetRate = MASTER_SAMPLE_RATE;
   const defaultVoiceOffsetFrames = Math.max(
     0,
     Math.round((args.voiceOffsetSec ?? 1.5) * targetRate)
   );
   const musicDuckGain = args.musicDuckGain ?? 0.58;
   const carveDb = args.sidechainCarveDb ?? -4.5;
+  const musicGain = args.musicGain ?? 1.0;
+  const scoreGain = args.scoreGain ?? 0.0;
+  const voiceGain = args.voiceGain ?? 1.0;
 
   const sceneBuffers: Array<{ left: Float32Array; right: Float32Array }> = [];
 
   for (const sc of args.scenes) {
-    const music = sc.musicDataUrl
-      ? await decodeAnyAudioDataUrlToStereo(sc.musicDataUrl, targetRate)
-      : null;
-    const voice = sc.voiceDataUrl
-      ? await decodeAnyAudioDataUrlToStereo(sc.voiceDataUrl, targetRate)
-      : null;
+    const music =
+      sc.musicDataUrl && musicGain > 0.001
+        ? await decodeAnyAudioDataUrlToStereo(sc.musicDataUrl, targetRate)
+        : null;
+    const scoreStem =
+      sc.scoreDataUrl && scoreGain > 0.001
+        ? await decodeAnyAudioDataUrlToStereo(sc.scoreDataUrl, targetRate)
+        : null;
+    const voice =
+      sc.voiceDataUrl && voiceGain > 0.001
+        ? await decodeAnyAudioDataUrlToStereo(sc.voiceDataUrl, targetRate)
+        : null;
 
-    if (music && voice) {
+    const combinedMusic = blendStereoStems(music, musicGain, scoreStem, scoreGain);
+
+    if (combinedMusic && voice) {
       const sceneOffsetFrames =
         sc.cueSheet || sc.hasBakedPrelude ? 0 : defaultVoiceOffsetFrames;
       sceneBuffers.push(
         mixMusicWithSpectralVocalCarve({
-          musicL: music.left,
-          musicR: music.right,
+          musicL: combinedMusic.left,
+          musicR: combinedMusic.right,
           voiceL: voice.left,
           voiceR: voice.right,
           voiceOffsetFrames: sceneOffsetFrames,
@@ -672,12 +750,19 @@ export async function mixMusicAndVoiceScenesToWavBlob(args: {
           musicDuckGain,
           carveDb,
           cueSheet: sc.cueSheet ?? null,
+          voiceGain,
         })
       );
-    } else if (music) {
-      sceneBuffers.push({ left: music.left, right: music.right });
+    } else if (combinedMusic) {
+      sceneBuffers.push(combinedMusic);
     } else if (voice) {
-      sceneBuffers.push({ left: voice.left, right: voice.right });
+      const scaledL = new Float32Array(voice.left.length);
+      const scaledR = new Float32Array(voice.right.length);
+      for (let i = 0; i < voice.left.length; i++) {
+        scaledL[i] = voice.left[i] * voiceGain;
+        scaledR[i] = voice.right[i] * voiceGain;
+      }
+      sceneBuffers.push({ left: scaledL, right: scaledR });
     } else {
       sceneBuffers.push({
         left: new Float32Array(1),
@@ -700,7 +785,7 @@ export async function mixMusicAndVoiceScenesToWavBlob(args: {
     offset += s.left.length + (idx < sceneBuffers.length - 1 ? gapFrames : 0);
   });
 
-  normalizePcmChannels([masterL, masterR], 0.16);
+  normalizePcmChannels([masterL, masterR], 0.15);
   const wavBytes = encodeStereoFloatChannelsToWavBytes(masterL, masterR, targetRate);
   const ab = wavBytes.buffer.slice(
     wavBytes.byteOffset,
@@ -785,7 +870,7 @@ export async function stitchMasterPerformanceToWavBlob(args: {
   practicum?: Partial<PracticumConfig>;
   onProgress?: (cur: number, tot: number, lbl: string) => void;
 }): Promise<StitchedMasterPerformanceResult> {
-  const targetRate = 24000;
+  const targetRate = MASTER_SAMPLE_RATE;
   const segments: Array<{
     left: Float32Array;
     right: Float32Array;

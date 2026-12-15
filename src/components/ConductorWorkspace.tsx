@@ -22,6 +22,7 @@ import {
   Loader2,
   Maximize2,
   Mic2,
+  Minimize2,
   Music,
   Pause,
   Play,
@@ -127,6 +128,10 @@ import { GenreQaJuryPanel } from "./GenreQaJuryPanel";
 import { GenerationAuditPanel } from "./GenerationAuditPanel";
 import { CloudSessionsBar } from "./CloudSessionsBar";
 import { VelvetAccordion } from "./VelvetDisclosure";
+import {
+  StudioAudioMixer,
+  type StudioMixerState,
+} from "./StudioAudioMixer";
 import { applyPracticumRefinements } from "@/lib/practicum-musicality";
 
 type ConservatoryDeckTab =
@@ -169,13 +174,13 @@ export function ConductorWorkspace() {
     null
   );
   const [musicEngine, setMusicEngine] =
-    useState<MusicEngineMode>("score_exact");
+    useState<MusicEngineMode>("lyria");
   const [lyriaModel, setLyriaModel] = useState<LyriaModelId>(
     "lyria-3-pro-preview"
   );
   const [directorNote, setDirectorNote] = useState("");
 
-  // Generation progress & feedback
+  // Generation progress & feedback (real stage-weighted progress for all 3 generate actions)
   const [activeGenerationMode, setActiveGenerationMode] =
     useState<StudioGenerationMode | null>(null);
   const [suiteProgress, setSuiteProgress] = useState<{
@@ -183,13 +188,26 @@ export function ConductorWorkspace() {
     total: number;
     label: string;
   } | null>(null);
+  const [generationProgressPct, setGenerationProgressPct] = useState(0);
+  const [generationElapsedSec, setGenerationElapsedSec] = useState(0);
+  const generationStartMsRef = useRef<number | null>(null);
+  const generationTargetPctRef = useRef(0);
   const [renderStage, setRenderStage] = useState("");
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderNotice, setRenderNotice] = useState<string | null>(null);
   const [isMixingMaster, setIsMixingMaster] = useState(false);
   const cancelRef = useRef(false);
 
-  // UI disclosures (advanced tools stay cleanly tucked away until opened)
+  // Collapsible studio cards & disclosures (Steve Jobs calm canvas discipline)
+  const [setupCardOpen, setSetupCardOpen] = useState(true);
+  const [productionCardOpen, setProductionCardOpen] = useState(true);
+  const [scoreCardOpen, setScoreCardOpen] = useState(true);
+  const [deckCardOpen, setDeckCardOpen] = useState(false);
+  const [castSectionOpen, setCastSectionOpen] = useState(true);
+  const [scriptSectionOpen, setScriptSectionOpen] = useState(true);
+  const [scenesListOpen, setScenesListOpen] = useState(true);
+  const [showMixer, setShowMixer] = useState(false);
+
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showDialectic, setShowDialectic] = useState(false);
   const [showPromptPreview, setShowPromptPreview] = useState(false);
@@ -255,15 +273,78 @@ export function ConductorWorkspace() {
   const [continuousSuitePlay, setContinuousSuitePlay] = useState(true);
   const pendingAutoplayRef = useRef(false);
 
-  // Character Voices <audio> element & mixing controls
+  // Character Voices <audio> element & 3-channel Studio Audio Mixer
   const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
   const voiceAudition = studio.voiceAudition;
   const [syncVoiceWithMusic, setSyncVoiceWithMusic] = useState(true);
   const [voiceOffsetSec, setVoiceOffsetSec] = useState(0.5);
-  const [musicBedLevel, setMusicBedLevel] = useState(0.42);
+  const [mixer, setMixer] = useState<StudioMixerState>({
+    voiceLevel: 1.0,
+    voiceMuted: false,
+    lyriaLevel: 0.62,
+    lyriaMuted: false,
+    scoreLevel: 0.0,
+    scoreMuted: false,
+    autoDuckUnderSpeech: true,
+    musicBedLevel: 0.42,
+  });
   const [voiceIsSpeaking, setVoiceIsSpeaking] = useState(false);
   const [voiceCurrentTime, setVoiceCurrentTime] = useState(0);
   const [voiceDuration, setVoiceDuration] = useState(0);
+
+  const handleMixerChange = useCallback((patch: Partial<StudioMixerState>) => {
+    setMixer((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleApplyMixerPreset = useCallback(
+    (preset: "dialogue" | "balanced" | "blend" | "orchestra") => {
+      if (preset === "dialogue") {
+        setMixer({
+          voiceLevel: 1.0,
+          voiceMuted: false,
+          lyriaLevel: 0.46,
+          lyriaMuted: false,
+          scoreLevel: 0.0,
+          scoreMuted: false,
+          autoDuckUnderSpeech: true,
+          musicBedLevel: 0.36,
+        });
+      } else if (preset === "balanced") {
+        setMixer({
+          voiceLevel: 1.0,
+          voiceMuted: false,
+          lyriaLevel: 0.64,
+          lyriaMuted: false,
+          scoreLevel: 0.0,
+          scoreMuted: false,
+          autoDuckUnderSpeech: true,
+          musicBedLevel: 0.5,
+        });
+      } else if (preset === "blend") {
+        setMixer({
+          voiceLevel: 1.0,
+          voiceMuted: false,
+          lyriaLevel: 0.54,
+          lyriaMuted: false,
+          scoreLevel: 0.38,
+          scoreMuted: false,
+          autoDuckUnderSpeech: true,
+          musicBedLevel: 0.44,
+        });
+      } else {
+        setMixer((prev) => ({
+          ...prev,
+          voiceMuted: true,
+          lyriaLevel: 0.9,
+          lyriaMuted: false,
+          scoreLevel: 0.0,
+          scoreMuted: false,
+          autoDuckUnderSpeech: false,
+        }));
+      }
+    },
+    []
+  );
 
   // Load user's saved plays from Firestore when signed in
   useEffect(() => {
@@ -638,11 +719,40 @@ export function ConductorWorkspace() {
     [suiteMovements, studio.renderedAudio, voiceAudition]
   );
 
-  // True when we should play an external Lyria MP3 track rather than the live exact-score Web Audio engine
-  const isPlayingLyriaTrack =
-    musicEngine === "lyria" &&
-    Boolean(studio.renderedAudio) &&
-    studio.renderedAudio?.model !== "score-exact-wav";
+  const hasLyriaTrack = Boolean(
+    studio.renderedAudio && studio.renderedAudio.model !== "score-exact-wav"
+  );
+  // True when Lyria 3 AI Orchestra is the primary transport clock
+  const isPlayingLyriaTrack = musicEngine === "lyria" && hasLyriaTrack;
+
+  // True when Exact Score Audio is intentionally blended simultaneously on top of Lyria 3
+  const isBlendingScoreWithLyria =
+    isPlayingLyriaTrack && !mixer.scoreMuted && mixer.scoreLevel > 0.005;
+
+  // Smooth stage-weighted progress bar driver for all 3 generate actions
+  useEffect(() => {
+    if (!activeGenerationMode) {
+      generationStartMsRef.current = null;
+      return;
+    }
+    if (generationStartMsRef.current === null) {
+      generationStartMsRef.current = Date.now();
+    }
+    const timer = window.setInterval(() => {
+      if (generationStartMsRef.current !== null) {
+        setGenerationElapsedSec(
+          Math.floor((Date.now() - generationStartMsRef.current) / 1000)
+        );
+      }
+      setGenerationProgressPct((prev) => {
+        const cap = Math.max(prev, Math.min(97, generationTargetPctRef.current));
+        if (prev >= cap) return prev;
+        const delta = Math.max(0.45, (cap - prev) * 0.075);
+        return Math.min(cap, Number((prev + delta).toFixed(1)));
+      });
+    }, 300);
+    return () => window.clearInterval(timer);
+  }, [activeGenerationMode]);
 
   const pendingScoreAutoplayRef = useRef(false);
   const exactScoreEndedHandlerRef = useRef<() => void>(() => {});
@@ -710,17 +820,52 @@ export function ConductorWorkspace() {
     engineRef.current?.setMutedActors(effectiveMuted);
   }, [mutedActors, soloActorId, studio.actors]);
 
-  // Master volume + automatic spectral vocal carving & ducking underneath character speech
+  // 3-Channel Studio Mixer: real-time volume + automatic speech ducking so full orchestra never overcomes voices
   useEffect(() => {
-    const shouldDuck = syncVoiceWithMusic && voiceIsSpeaking;
-    const duckedMusicVol = shouldDuck
-      ? Math.max(0.12, volume * musicBedLevel)
-      : volume;
-    engineRef.current?.setVolume(duckedMusicVol);
+    const shouldDuck =
+      syncVoiceWithMusic && mixer.autoDuckUnderSpeech && voiceIsSpeaking;
+    const duckMultiplier = shouldDuck ? mixer.musicBedLevel : 1.0;
+
+    // Channel 1: Lyria 3 AI Orchestra (independent fader + auto-ducking)
+    const rawLyriaGain = mixer.lyriaMuted ? 0 : mixer.lyriaLevel;
+    const effectiveLyriaVol = Math.max(
+      0,
+      Math.min(1, volume * rawLyriaGain * duckMultiplier)
+    );
+    if (audioRef.current) {
+      audioRef.current.volume = effectiveLyriaVol;
+    }
+
+    // Channel 2: Exact Score Audio (standalone default 0.78 when no Lyria track, or live blend fader when Lyria is active)
+    const rawScoreGain = mixer.scoreMuted
+      ? 0
+      : isPlayingLyriaTrack
+      ? mixer.scoreLevel
+      : mixer.scoreLevel > 0.005
+      ? mixer.scoreLevel
+      : 0.78;
+    const effectiveScoreVol = Math.max(
+      0,
+      Math.min(1, volume * rawScoreGain * duckMultiplier)
+    );
+    engineRef.current?.setVolume(effectiveScoreVol);
     engineRef.current?.setSpeechPresence(shouldDuck);
-    if (audioRef.current) audioRef.current.volume = duckedMusicVol;
-    if (voiceAudioRef.current) voiceAudioRef.current.volume = Math.min(1, volume);
-  }, [volume, syncVoiceWithMusic, voiceIsSpeaking, musicBedLevel]);
+
+    // Channel 3: Cast Voices (priority foreground lead — never ducked)
+    const rawVoiceGain = mixer.voiceMuted ? 0 : mixer.voiceLevel;
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.volume = Math.max(
+        0,
+        Math.min(1, volume * rawVoiceGain)
+      );
+    }
+  }, [
+    volume,
+    syncVoiceWithMusic,
+    voiceIsSpeaking,
+    mixer,
+    isPlayingLyriaTrack,
+  ]);
 
   // Cue-synced voice tracks bake preludeSec directly into the stereo WAV so t=0 aligns with music t=0.
   const effectiveVoiceOffsetSec = voiceAudition?.cueSheet ? 0 : voiceOffsetSec;
@@ -889,16 +1034,46 @@ export function ConductorWorkspace() {
     effectiveVoiceOffsetSec,
   ]);
 
+  // Seamlessly engage/disengage live Exact Score Audio blend when user moves its fader during Lyria playback
+  useEffect(() => {
+    if (!isPlayingLyriaTrack) return;
+    if (audioPlaying && isBlendingScoreWithLyria) {
+      if (!notationPos.isPlaying && engineRef.current) {
+        const curSec = audioRef.current?.currentTime ?? 0;
+        const ratio = scoreDurationSec > 0 ? Math.min(0.995, curSec / scoreDurationSec) : 0;
+        engineRef.current.seekToProgress(ratio);
+        engineRef.current.play();
+      }
+    } else if (notationPos.isPlaying) {
+      engineRef.current?.pause();
+    }
+  }, [
+    isPlayingLyriaTrack,
+    audioPlaying,
+    isBlendingScoreWithLyria,
+    notationPos.isPlaying,
+    scoreDurationSec,
+  ]);
+
   const toggleTransport = useCallback(() => {
     if (isPlayingLyriaTrack && audioRef.current) {
-      engineRef.current?.pause();
       if (audioRef.current.paused) {
         userStoppedRef.current = false;
+        const curSec = audioRef.current.currentTime;
         void audioRef.current.play();
-        unlockAndSyncVoiceOnGesture(audioRef.current.currentTime);
+        if (isBlendingScoreWithLyria && engineRef.current) {
+          const ratio =
+            scoreDurationSec > 0 ? Math.min(0.995, curSec / scoreDurationSec) : 0;
+          engineRef.current.seekToProgress(ratio);
+          engineRef.current.play();
+        } else {
+          engineRef.current?.pause();
+        }
+        unlockAndSyncVoiceOnGesture(curSec);
       } else {
         userStoppedRef.current = true;
         audioRef.current.pause();
+        engineRef.current?.pause();
         if (syncVoiceWithMusic && voiceAudioRef.current) {
           voiceAudioRef.current.pause();
         }
@@ -927,6 +1102,8 @@ export function ConductorWorkspace() {
     }
   }, [
     isPlayingLyriaTrack,
+    isBlendingScoreWithLyria,
+    scoreDurationSec,
     syncVoiceWithMusic,
     unlockAndSyncVoiceOnGesture,
     notationPos.isPlaying,
@@ -960,6 +1137,11 @@ export function ConductorWorkspace() {
         targetSec = clamped * audioDuration;
         audioRef.current.currentTime = targetSec;
         setAudioCurrentTime(targetSec);
+        if (isBlendingScoreWithLyria && engineRef.current && scoreDurationSec > 0) {
+          engineRef.current.seekToProgress(
+            Math.max(0, Math.min(0.995, targetSec / scoreDurationSec))
+          );
+        }
       } else {
         targetSec = clamped * scoreDurationSec;
         engineRef.current?.seekToProgress(clamped);
@@ -975,6 +1157,7 @@ export function ConductorWorkspace() {
     },
     [
       isPlayingLyriaTrack,
+      isBlendingScoreWithLyria,
       audioDuration,
       scoreDurationSec,
       syncVoiceWithMusic,
@@ -1173,7 +1356,31 @@ export function ConductorWorkspace() {
     const total = indices.length;
 
     setActiveGenerationMode(mode);
+    setGenerationProgressPct(4);
+    setGenerationElapsedSec(0);
+    generationStartMsRef.current = Date.now();
+    generationTargetPctRef.current = 12;
     cancelRef.current = false;
+
+    const setScenePhaseProgress = (
+      stepIdx: number,
+      phaseStart: number,
+      phaseEnd: number
+    ) => {
+      const floorPct = Math.max(
+        4,
+        Math.min(98, Math.round(((stepIdx + phaseStart) / Math.max(1, total)) * 100))
+      );
+      const targetPct = Math.max(
+        floorPct + 2,
+        Math.min(98, Math.round(((stepIdx + phaseEnd) / Math.max(1, total)) * 100))
+      );
+      setGenerationProgressPct((prev) => Math.max(prev, floorPct));
+      generationTargetPctRef.current = Math.max(
+        generationTargetPctRef.current,
+        targetPct
+      );
+    };
 
     const runStartedAtMs = Date.now();
     const startedAtIso = new Date(runStartedAtMs).toISOString();
@@ -1288,6 +1495,11 @@ export function ConductorWorkspace() {
               );
             }
           } else {
+            setScenePhaseProgress(
+              stepIdx,
+              0.04,
+              wantsMusic ? 0.42 : 0.94
+            );
             setSuiteProgress({
               current: stepIdx + 1,
               total,
@@ -1391,6 +1603,11 @@ export function ConductorWorkspace() {
 
           if (musicEngine === "score_exact") {
             // Compose real genre-authentic multi-stave music locked to the dialogue tempo map
+            setScenePhaseProgress(
+              stepIdx,
+              wantsVoices ? 0.44 : 0.06,
+              wantsVoices ? 0.78 : 0.66
+            );
             setSuiteProgress({
               current: stepIdx + 1,
               total,
@@ -1500,6 +1717,11 @@ export function ConductorWorkspace() {
             );
 
             // Render THAT EXACT WRITTEN SCORE note-for-note to stereo WAV audio
+            setScenePhaseProgress(
+              stepIdx,
+              wantsVoices ? 0.8 : 0.68,
+              0.98
+            );
             setRenderStage(
               `Rendering variable-tempo concert-hall audio for ${sceneLabel}…`
             );
@@ -1541,7 +1763,12 @@ export function ConductorWorkspace() {
             }
             musicCompleted += 1;
           } else {
-            // Lyria 3 AI Orchestra (dramatic-beat cadence splice to cueSheet) + Audio-to-Score Transcription
+            // Lyria 3 AI Orchestra (cohesive 48 kHz studio stereo synced to cueSheet) + Audio-to-Score Transcription
+            setScenePhaseProgress(
+              stepIdx,
+              wantsVoices ? 0.44 : 0.06,
+              wantsVoices ? 0.82 : 0.72
+            );
             setSuiteProgress({
               current: stepIdx + 1,
               total,
@@ -1649,6 +1876,11 @@ export function ConductorWorkspace() {
 
             // Transcribe the actual Lyria 3 audio onto the Conductor Multi-Stave Score
             if (!cancelRef.current) {
+              setScenePhaseProgress(
+                stepIdx,
+                wantsVoices ? 0.84 : 0.74,
+                0.98
+              );
               setRenderStage(
                 `Transcribing Lyria 3 audio onto the Conductor Multi-Stave Score for ${sceneLabel}…`
               );
@@ -1830,6 +2062,8 @@ export function ConductorWorkspace() {
         diagnosticHint: classified?.diagnosticHint,
       };
       setAuditRecords(saveGenerationAuditRecord(record));
+      setGenerationProgressPct(caughtError ? 0 : 100);
+      generationTargetPctRef.current = 0;
       setActiveGenerationMode(null);
       setSuiteProgress(null);
       setRenderStage("");
@@ -1914,20 +2148,52 @@ export function ConductorWorkspace() {
     setRenderError(null);
     setIsMixingMaster(true);
     try {
+      const wantsScoreBlend =
+        hasLyriaTrack && !mixer.scoreMuted && mixer.scoreLevel > 0.005;
+      const effectiveMusicGain = mixer.lyriaMuted ? 0 : mixer.lyriaLevel;
+      const effectiveScoreGain = mixer.scoreMuted
+        ? 0
+        : hasLyriaTrack
+        ? mixer.scoreLevel
+        : mixer.scoreLevel > 0.005
+        ? mixer.scoreLevel
+        : 0.78;
+      const effectiveVoiceGain = mixer.voiceMuted ? 0 : mixer.voiceLevel;
+
       let orderedScenes: Array<{
         musicDataUrl?: string | null;
+        scoreDataUrl?: string | null;
         voiceDataUrl?: string | null;
         cueSheet?: DialogueCueSheet | null;
       }>;
 
       if (suiteMovements.length > 1) {
-        orderedScenes = suiteMovements
-          .filter((m) => m.track !== null || m.voiceTrack !== null)
-          .map((m) => ({
+        const mappedScenes: Array<{
+          musicDataUrl?: string | null;
+          scoreDataUrl?: string | null;
+          voiceDataUrl?: string | null;
+          cueSheet?: DialogueCueSheet | null;
+        }> = [];
+        for (const m of suiteMovements) {
+          if (m.track === null && m.voiceTrack === null) continue;
+          let blendedScoreUrl: string | null = null;
+          if (wantsScoreBlend && m.idx === studio.activeSceneIndex) {
+            const wav = await renderScoreToWavDataUrl(score, {
+              mutedActors,
+              soloActorId,
+              practicum: studio.practicumConfig,
+              cueSheet: m.voiceTrack?.cueSheet ?? null,
+            });
+            blendedScoreUrl = wav.audioDataUrl;
+          }
+          mappedScenes.push({
             musicDataUrl: m.track?.audioDataUrl ?? null,
+            scoreDataUrl: blendedScoreUrl,
             voiceDataUrl: m.voiceTrack?.audioDataUrl ?? null,
             cueSheet: m.voiceTrack?.cueSheet ?? null,
-          }));
+          });
+        }
+        orderedScenes = mappedScenes;
       } else {
         const hasCustomMix = mutedActors.size > 0 || soloActorId !== null;
         let musicUrl =
@@ -1935,18 +2201,21 @@ export function ConductorWorkspace() {
           !(studio.renderedAudio.model === "score-exact-wav" && hasCustomMix)
             ? studio.renderedAudio.audioDataUrl
             : null;
-        if (!musicUrl) {
+        let scoreStemUrl: string | null = null;
+        if (!musicUrl || wantsScoreBlend) {
           const wav = await renderScoreToWavDataUrl(score, {
             mutedActors,
             soloActorId,
             practicum: studio.practicumConfig,
             cueSheet: voiceAudition?.cueSheet ?? null,
           });
-          musicUrl = wav.audioDataUrl;
+          if (!musicUrl) musicUrl = wav.audioDataUrl;
+          else scoreStemUrl = wav.audioDataUrl;
         }
         orderedScenes = [
           {
             musicDataUrl: musicUrl,
+            scoreDataUrl: scoreStemUrl,
             voiceDataUrl: voiceAudition?.audioDataUrl ?? null,
             cueSheet: voiceAudition?.cueSheet ?? null,
           },
@@ -1956,8 +2225,11 @@ export function ConductorWorkspace() {
       const blob = await mixMusicAndVoiceScenesToWavBlob({
         scenes: orderedScenes,
         voiceOffsetSec: effectiveVoiceOffsetSec,
-        musicDuckGain: musicBedLevel,
+        musicDuckGain: mixer.autoDuckUnderSpeech ? mixer.musicBedLevel : 0.94,
         sidechainCarveDb: studio.practicumConfig.sidechainVocalCarveDb,
+        musicGain: hasLyriaTrack ? effectiveMusicGain : effectiveScoreGain,
+        scoreGain: wantsScoreBlend ? effectiveScoreGain : 0,
+        voiceGain: effectiveVoiceGain,
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -2128,6 +2400,38 @@ export function ConductorWorkspace() {
   };
 
   const isGenerating = activeGenerationMode !== null;
+  const isScoreFocused = !setupCardOpen && !productionCardOpen && scoreCardOpen;
+  const toggleFocusScore = () => {
+    if (isScoreFocused) {
+      setSetupCardOpen(true);
+      setProductionCardOpen(true);
+    } else {
+      setSetupCardOpen(false);
+      setProductionCardOpen(false);
+      setScoreCardOpen(true);
+    }
+  };
+  const activeGenerationTitle =
+    activeGenerationMode === "both"
+      ? "Staging Full Play (Music + Voices)"
+      : activeGenerationMode === "voices"
+      ? "Generating Voices Only"
+      : activeGenerationMode === "music"
+      ? "Composing Music Only"
+      : "";
+  const activeMixerSummary = [
+    voiceAudition
+      ? `Voices ${mixer.voiceMuted ? "Muted" : `${Math.round(mixer.voiceLevel * 100)}%`}`
+      : null,
+    hasLyriaTrack
+      ? `Orch ${mixer.lyriaMuted ? "Muted" : `${Math.round(mixer.lyriaLevel * 100)}%`}`
+      : null,
+    !mixer.scoreMuted && (mixer.scoreLevel > 0.005 || !hasLyriaTrack)
+      ? `Score ${Math.round((mixer.scoreLevel > 0.005 ? mixer.scoreLevel : 0.78) * 100)}%`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="space-y-5">
@@ -2146,6 +2450,7 @@ export function ConductorWorkspace() {
             onPause={() => setAudioPlaying(false)}
             onEnded={() => {
               setAudioPlaying(false);
+              engineRef.current?.pause();
               if (continuousSuitePlay && studio.scenes.length > 1) {
                 const nextMvt = suiteMovements.find(
                   (m) =>
@@ -2164,7 +2469,8 @@ export function ConductorWorkspace() {
             }
             onLoadedMetadata={(e) => {
               setAudioDuration(e.currentTarget.duration || 0);
-              e.currentTarget.volume = volume;
+              const lyriaGain = mixer.lyriaMuted ? 0 : mixer.lyriaLevel;
+              e.currentTarget.volume = Math.max(0, Math.min(1, volume * lyriaGain));
               if (pendingAutoplayRef.current) {
                 pendingAutoplayRef.current = false;
                 void e.currentTarget.play().catch(() => {});
@@ -2327,18 +2633,56 @@ export function ConductorWorkspace() {
       {/* AUTOMATIC CLOUD SESSION CONTINUITY & SNAPSHOTS */}
       <CloudSessionsBar />
 
-      {/* CLEAN 3-STEP WORKSPACE */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* STEP 1 (LEFT COLUMN): PLAY, GENRE & CAST */}
-        <section className="space-y-4 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 lg:col-span-4">
-          <div className="border-b border-[var(--ui-border)] pb-2.5">
-            <h2 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
-              1. Genre, Cast &amp; Script
-            </h2>
-            <p className="text-xs text-[var(--ui-ink-muted)]">
-              Changes here update the Conductor Score immediately.
-            </p>
+      {/* TOP CREATOR ROW: STEP 1 (GENRE, CAST & SCRIPT) + STEP 2 (GENERATE, MIX & PLAY) */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* STEP 1 (LEFT COLUMN): PLAY, GENRE, CAST & SCRIPT — COLLAPSIBLE */}
+        <section
+          data-testid="card-setup"
+          className={`rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 ${
+            setupCardOpen && productionCardOpen
+              ? "lg:col-span-5"
+              : setupCardOpen && !productionCardOpen
+              ? "lg:col-span-12"
+              : !setupCardOpen && !productionCardOpen
+              ? "lg:col-span-6"
+              : "lg:col-span-12"
+          }`}
+        >
+          <div
+            className={`flex items-center justify-between gap-3 ${
+              setupCardOpen ? "border-b border-[var(--ui-border)] pb-2.5" : ""
+            }`}
+          >
+            <button
+              type="button"
+              aria-expanded={setupCardOpen}
+              onClick={() => setSetupCardOpen((v) => !v)}
+              className="group flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
+            >
+              <div className="min-w-0">
+                <h2 className="font-display text-lg font-semibold text-[var(--ui-ink)] group-hover:text-[var(--ui-accent)]">
+                  1. Genre, Cast &amp; Script
+                </h2>
+                <p className="truncate text-xs text-[var(--ui-ink-muted)]">
+                  {setupCardOpen
+                    ? "Changes here update the Conductor Score immediately."
+                    : `${score.style.name} · ${studio.keyRoot} ${score.mode} · ${studio.timeSignature} · ${canonicalActors.length} Cast · ${performanceLibretto.spokenLines.length} lines`}
+                </p>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink-secondary)] group-hover:border-[var(--ui-accent)] group-hover:text-[var(--ui-ink)]">
+                <span>{setupCardOpen ? "Collapse" : "Expand"}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-300 ${
+                    setupCardOpen ? "rotate-180 text-[var(--ui-accent)]" : ""
+                  }`}
+                  style={{ transitionTimingFunction: "var(--ease-architectural)" }}
+                />
+              </span>
+            </button>
           </div>
+
+          <VelvetAccordion open={setupCardOpen}>
+            <div className="mt-4 space-y-4">
 
           {/* Musical Genre */}
           <div className="space-y-1.5">
@@ -2508,17 +2852,26 @@ export function ConductorWorkspace() {
             </p>
           </div>
 
-          {/* Cast Instruments & Vocal Soloists */}
-          <div className="space-y-2 border-t border-[var(--ui-border)] pt-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
-                Cast Instruments &amp; Vocal Soloists
-              </div>
-              <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
-                Per-character
+          {/* Cast Instruments & Vocal Soloists (Collapsible Sub-section) */}
+          <div className="border-t border-[var(--ui-border)] pt-3">
+            <button
+              type="button"
+              aria-expanded={castSectionOpen}
+              onClick={() => setCastSectionOpen((v) => !v)}
+              className="group flex w-full items-center justify-between gap-2 text-left"
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)] group-hover:text-[var(--ui-ink)]">
+                Cast Instruments &amp; Vocal Soloists ({canonicalActors.length})
               </span>
-            </div>
-            <div className="space-y-2.5">
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-[var(--ui-ink-muted)] transition-transform duration-300 ${
+                  castSectionOpen ? "rotate-180 text-[var(--ui-accent)]" : ""
+                }`}
+                style={{ transitionTimingFunction: "var(--ease-architectural)" }}
+              />
+            </button>
+            <VelvetAccordion open={castSectionOpen}>
+              <div className="mt-2.5 space-y-2.5">
               {canonicalActors.map((actor, idx) => {
                 const resolvedVp = resolveActorVocalProfile(
                   actor,
@@ -2672,18 +3025,29 @@ export function ConductorWorkspace() {
                   </div>
                 );
               })}
-            </div>
+              </div>
+            </VelvetAccordion>
           </div>
 
-          {/* Active Scene Dialogue */}
-          <div className="space-y-1.5 border-t border-[var(--ui-border)] pt-3">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="studio-script-editor"
-                className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]"
+          {/* Active Scene Dialogue (Collapsible Sub-section) */}
+          <div className="border-t border-[var(--ui-border)] pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-expanded={scriptSectionOpen}
+                onClick={() => setScriptSectionOpen((v) => !v)}
+                className="group inline-flex items-center gap-1.5 text-left"
               >
-                Active Scene Script
-              </label>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)] group-hover:text-[var(--ui-ink)]">
+                  Active Scene Script ({performanceLibretto.spokenLines.length} lines)
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-[var(--ui-ink-muted)] transition-transform duration-300 ${
+                    scriptSectionOpen ? "rotate-180 text-[var(--ui-accent)]" : ""
+                  }`}
+                  style={{ transitionTimingFunction: "var(--ease-architectural)" }}
+                />
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -2698,14 +3062,18 @@ export function ConductorWorkspace() {
                 Analyze Emotion
               </button>
             </div>
-            <textarea
-              id="studio-script-editor"
-              rows={5}
-              value={studio.scriptText}
-              onChange={(e) => studio.setScriptText(e.target.value)}
-              placeholder="Paste scene dialogue (e.g. HAMLET: To be, or not to be...)"
-              className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-2.5 text-xs leading-relaxed text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
-            />
+            <VelvetAccordion open={scriptSectionOpen}>
+              <div className="mt-2">
+                <textarea
+                  id="studio-script-editor"
+                  rows={5}
+                  value={studio.scriptText}
+                  onChange={(e) => studio.setScriptText(e.target.value)}
+                  placeholder="Paste scene dialogue (e.g. HAMLET: To be, or not to be...)"
+                  className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-2.5 text-xs leading-relaxed text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
+                />
+              </div>
+            </VelvetAccordion>
           </div>
 
           {/* Single Collapsed Drawer for Advanced Calculus, Libretto & Staging */}
@@ -2878,57 +3246,124 @@ export function ConductorWorkspace() {
               </div>
             </VelvetAccordion>
           </div>
+            </div>
+          </VelvetAccordion>
         </section>
 
-        {/* RIGHT COLUMN: STEP 2 (GENERATE & PLAY) + STEP 3 (LIVE CONDUCTOR SCORE) */}
-        <div className="space-y-5 lg:col-span-8">
-          {/* STEP 2: GENERATE & PLAY AUDIO */}
-          <section className="space-y-4 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border)] pb-3">
-              <div>
-                <h2 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
-                  2. Generate &amp; Play Audio
+        {/* STEP 2 (RIGHT COLUMN — EXPANDS FULL WIDTH WHEN STEP 1 COLLAPSES): GENERATE, MIX & PLAY AUDIO */}
+        <section
+          data-testid="card-production"
+          className={`rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 ${
+            setupCardOpen && productionCardOpen
+              ? "lg:col-span-7"
+              : !setupCardOpen && !productionCardOpen
+              ? "lg:col-span-6"
+              : "lg:col-span-12"
+          }`}
+        >
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 ${
+              productionCardOpen ? "border-b border-[var(--ui-border)] pb-3" : ""
+            }`}
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              {!productionCardOpen && (
+                <button
+                  type="button"
+                  onClick={toggleTransport}
+                  aria-label={isAnyPlaying ? "Pause playback" : "Play playback"}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)] transition-colors hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
+                >
+                  {isAnyPlaying ? (
+                    <Pause className="h-3.5 w-3.5" />
+                  ) : (
+                    <Play className="ml-0.5 h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                aria-expanded={productionCardOpen}
+                onClick={() => setProductionCardOpen((v) => !v)}
+                className="group min-w-0 flex-1 text-left"
+              >
+                <h2 className="font-display text-lg font-semibold text-[var(--ui-ink)] group-hover:text-[var(--ui-accent)]">
+                  2. Generate, Mix &amp; Play Audio
                 </h2>
-                <p className="text-xs text-[var(--ui-ink-muted)]">
-                  Choose a Scene, Act, or Entire Play — then generate Music,
-                  Voices, or Both.
+                <p className="truncate text-xs text-[var(--ui-ink-muted)]">
+                  {productionCardOpen
+                    ? "Lyria 3 AI Orchestra is default — stage full play, voices, or music and balance live."
+                    : isGenerating
+                    ? `${activeGenerationTitle} · ${Math.round(generationProgressPct)}%`
+                    : `${
+                        musicEngine === "lyria"
+                          ? "Lyria 3 AI Orchestra"
+                          : "Exact Score Audio"
+                      } · ${formatClock(activeElapsedSec)} / ${formatClock(
+                        isPlayingLyriaTrack && audioDuration > 0
+                          ? audioDuration
+                          : scoreDurationSec
+                      )}${activeMixerSummary ? ` · ${activeMixerSummary}` : ""}`}
                 </p>
-              </div>
-
-              {/* Music Engine Selector */}
-              <div className="inline-flex rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopTransport();
-                    setMusicEngine("score_exact");
-                  }}
-                  title="Composes real multi-stave music and plays/renders the exact written score notes"
-                  className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
-                    musicEngine === "score_exact"
-                      ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-xs"
-                      : "text-[var(--ui-ink-secondary)]"
-                  }`}
-                >
-                  Exact Score Audio
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopTransport();
-                    setMusicEngine("lyria");
-                  }}
-                  title="Generates a Lyria 3 AI orchestral MP3 and transcribes it onto the Conductor Score"
-                  className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
-                    musicEngine === "lyria"
-                      ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-xs"
-                      : "text-[var(--ui-ink-secondary)]"
-                  }`}
-                >
-                  Lyria 3 AI Orchestra
-                </button>
-              </div>
+              </button>
             </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Music Engine Selector — Lyria 3 AI Orchestra is Default (Left) */}
+              {productionCardOpen && (
+                <div className="inline-flex rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopTransport();
+                      setMusicEngine("lyria");
+                    }}
+                    title="Generates a cohesive 48 kHz Lyria 3 AI orchestral performance and transcribes it onto the Conductor Score"
+                    className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
+                      musicEngine === "lyria"
+                        ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-xs"
+                        : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+                    }`}
+                  >
+                    Lyria 3 AI Orchestra
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopTransport();
+                      setMusicEngine("score_exact");
+                    }}
+                    title="Composes real multi-stave music and plays/renders the exact written score notes"
+                    className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
+                      musicEngine === "score_exact"
+                        ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-xs"
+                        : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+                    }`}
+                  >
+                    Exact Score Audio
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                aria-expanded={productionCardOpen}
+                onClick={() => setProductionCardOpen((v) => !v)}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)]"
+              >
+                <span>{productionCardOpen ? "Collapse" : "Expand"}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-300 ${
+                    productionCardOpen ? "rotate-180 text-[var(--ui-accent)]" : ""
+                  }`}
+                  style={{ transitionTimingFunction: "var(--ease-architectural)" }}
+                />
+              </button>
+            </div>
+          </div>
+
+          <VelvetAccordion open={productionCardOpen}>
+            <div className="mt-4 space-y-4">
 
             {/* Scope Selector Row */}
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -3021,25 +3456,32 @@ export function ConductorWorkspace() {
               )}
             </div>
 
-            {/* 3 Clear Generate Buttons — Full Staged Play (Music + Voices) is Primary */}
+            {/* 3 Clear Generate Buttons with Embedded Live Progress Bars */}
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <button
                 type="button"
                 disabled={isGenerating}
                 onClick={() => void handleGenerate("both")}
-                className="btn-sheen flex flex-col items-start gap-0.5 rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-3.5 py-2.5 text-left text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-55"
+                className="btn-sheen relative flex flex-col items-start gap-0.5 overflow-hidden rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-3.5 py-2.5 text-left text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-75"
               >
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                  {activeGenerationMode === "both" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Layers className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {activeGenerationMode === "both"
-                      ? "Staging Full Play…"
-                      : "Stage Play (Music + Voices)"}
+                <span className="flex w-full items-center justify-between gap-1.5 text-xs font-semibold">
+                  <span className="inline-flex items-center gap-1.5">
+                    {activeGenerationMode === "both" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Layers className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {activeGenerationMode === "both"
+                        ? "Staging Full Play…"
+                        : "Stage Play (Music + Voices)"}
+                    </span>
                   </span>
+                  {activeGenerationMode === "both" && (
+                    <span className="font-mono-tabular text-[11px]">
+                      {Math.round(generationProgressPct)}%
+                    </span>
+                  )}
                 </span>
                 <span className="text-[11px] text-[var(--ui-accent-ink)]/85">
                   {(() => {
@@ -3051,6 +3493,21 @@ export function ConductorWorkspace() {
                       : `Orchestra + spoken cast for ${scopeShortLabel}`;
                   })()}
                 </span>
+                {activeGenerationMode === "both" && (
+                  <div
+                    role="progressbar"
+                    aria-label="Staging Full Play progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(generationProgressPct)}
+                    className="absolute inset-x-0 bottom-0 h-1 bg-black/20"
+                  >
+                    <div
+                      className="h-full bg-white/95 transition-all duration-300"
+                      style={{ width: `${Math.min(100, Math.max(4, generationProgressPct))}%` }}
+                    />
+                  </div>
+                )}
               </button>
 
               <button
@@ -3061,19 +3518,26 @@ export function ConductorWorkspace() {
                     performanceLibretto.spokenLines.length === 0)
                 }
                 onClick={() => void handleGenerate("voices")}
-                className="btn-sheen flex flex-col items-start gap-0.5 rounded-[var(--ui-radius-card)] border border-[var(--ui-ink)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-left text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)] disabled:opacity-50"
+                className="btn-sheen relative flex flex-col items-start gap-0.5 overflow-hidden rounded-[var(--ui-radius-card)] border border-[var(--ui-ink)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-left text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)] disabled:opacity-65"
               >
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                  {activeGenerationMode === "voices" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Mic2 className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {activeGenerationMode === "voices"
-                      ? "Generating Voices…"
-                      : "Generate Voices Only"}
+                <span className="flex w-full items-center justify-between gap-1.5 text-xs font-semibold">
+                  <span className="inline-flex items-center gap-1.5">
+                    {activeGenerationMode === "voices" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--ui-accent)]" />
+                    ) : (
+                      <Mic2 className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {activeGenerationMode === "voices"
+                        ? "Generating Voices…"
+                        : "Generate Voices Only"}
+                    </span>
                   </span>
+                  {activeGenerationMode === "voices" && (
+                    <span className="font-mono-tabular text-[11px] text-[var(--ui-accent)]">
+                      {Math.round(generationProgressPct)}%
+                    </span>
+                  )}
                 </span>
                 <span className="text-[11px] text-[var(--ui-ink-secondary)]">
                   {(() => {
@@ -3087,67 +3551,120 @@ export function ConductorWorkspace() {
                       : `Spoken cast performance for ${scopeShortLabel}`;
                   })()}
                 </span>
+                {activeGenerationMode === "voices" && (
+                  <div
+                    role="progressbar"
+                    aria-label="Generate Voices Only progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(generationProgressPct)}
+                    className="absolute inset-x-0 bottom-0 h-1 bg-[var(--ui-surface-subtle)]"
+                  >
+                    <div
+                      className="h-full bg-[var(--ui-accent)] transition-all duration-300"
+                      style={{ width: `${Math.min(100, Math.max(4, generationProgressPct))}%` }}
+                    />
+                  </div>
+                )}
               </button>
 
               <button
                 type="button"
                 disabled={isGenerating}
                 onClick={() => void handleGenerate("music")}
-                className="btn-sheen flex flex-col items-start gap-0.5 rounded-[var(--ui-radius-card)] bg-[var(--ui-inverse-bg)] px-3.5 py-2.5 text-left text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-55"
+                className="btn-sheen relative flex flex-col items-start gap-0.5 overflow-hidden rounded-[var(--ui-radius-card)] bg-[var(--ui-inverse-bg)] px-3.5 py-2.5 text-left text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-70"
               >
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                  {activeGenerationMode === "music" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {activeGenerationMode === "music"
-                      ? "Composing Music…"
-                      : "Compose Music Only"}
+                <span className="flex w-full items-center justify-between gap-1.5 text-xs font-semibold">
+                  <span className="inline-flex items-center gap-1.5">
+                    {activeGenerationMode === "music" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {activeGenerationMode === "music"
+                        ? "Composing Music…"
+                        : "Compose Music Only"}
+                    </span>
                   </span>
+                  {activeGenerationMode === "music" && (
+                    <span className="font-mono-tabular text-[11px]">
+                      {Math.round(generationProgressPct)}%
+                    </span>
+                  )}
                 </span>
                 <span className="text-[11px] text-[var(--ui-inverse-ink)]/80">
-                  Instrumental score only for {scopeShortLabel}
+                  {musicEngine === "lyria"
+                    ? `Lyria 3 AI Orchestra for ${scopeShortLabel}`
+                    : `Exact Score Audio for ${scopeShortLabel}`}
                 </span>
+                {activeGenerationMode === "music" && (
+                  <div
+                    role="progressbar"
+                    aria-label="Compose Music Only progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(generationProgressPct)}
+                    className="absolute inset-x-0 bottom-0 h-1 bg-white/15"
+                  >
+                    <div
+                      className="h-full bg-[var(--ui-accent)] transition-all duration-300"
+                      style={{ width: `${Math.min(100, Math.max(4, generationProgressPct))}%` }}
+                    />
+                  </div>
+                )}
               </button>
             </div>
 
-            {/* Live Progress, Stop Button, & Notices */}
+            {/* Live Production Progress Bar (Always visible for Stage Play, Voices Only, & Compose Music Only) */}
             {isGenerating && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ui-border)] pt-3">
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="truncate font-medium text-[var(--ui-ink)]">
-                      {renderStage || suiteProgress?.label}
-                    </span>
-                    {suiteProgress && suiteProgress.total > 1 && (
-                      <span className="font-mono-tabular shrink-0 text-[var(--ui-accent)]">
-                        Scene {suiteProgress.current} / {suiteProgress.total}
+              <div
+                data-testid="generation-progress-panel"
+                className="flex flex-wrap items-center justify-between gap-3 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3.5 py-3"
+              >
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--ui-accent)]" />
+                      <span className="font-semibold text-[var(--ui-ink)]">
+                        {activeGenerationTitle}
                       </span>
-                    )}
-                  </div>
-                  {suiteProgress && suiteProgress.total > 1 && (
-                    <div className="h-1.5 w-full overflow-hidden rounded bg-[var(--ui-surface-subtle)]">
-                      <div
-                        className="h-full bg-[var(--ui-accent)] transition-all duration-300"
-                        style={{
-                          width: `${Math.round(
-                            ((suiteProgress.current - 0.5) /
-                              suiteProgress.total) *
-                              100
-                          )}%`,
-                        }}
-                      />
+                      <span className="hidden truncate text-[var(--ui-ink-secondary)] sm:inline">
+                        · {renderStage || suiteProgress?.label || "Working…"}
+                      </span>
                     </div>
-                  )}
+                    <div className="flex shrink-0 items-center gap-2.5 font-mono-tabular text-[11px]">
+                      {suiteProgress && suiteProgress.total > 1 && (
+                        <span className="text-[var(--ui-ink-secondary)]">
+                          Scene {suiteProgress.current}/{suiteProgress.total}
+                        </span>
+                      )}
+                      <span className="text-[var(--ui-ink-muted)]">
+                        {formatClock(generationElapsedSec)}
+                      </span>
+                      <span className="font-semibold text-[var(--ui-accent)]">
+                        {Math.round(generationProgressPct)}%
+                      </span>
+                    </div>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--ui-surface-subtle)]">
+                    <div
+                      className="h-full rounded-full bg-[var(--ui-accent)] transition-all duration-300"
+                      style={{
+                        width: `${Math.min(100, Math.max(4, generationProgressPct))}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="truncate text-[11px] text-[var(--ui-ink-muted)] sm:hidden">
+                    {renderStage || suiteProgress?.label || "Working…"}
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     cancelRef.current = true;
                   }}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-accent)]"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                 >
                   <Square className="h-3 w-3" />
                   <span>Stop</span>
@@ -3177,7 +3694,7 @@ export function ConductorWorkspace() {
               </div>
             )}
 
-            {/* SINGLE CLEAN PLAYBACK TRANSPORT BAR */}
+            {/* SINGLE CLEAN PLAYBACK TRANSPORT BAR + STUDIO MIXER TOGGLE */}
             <div className="space-y-2.5 border-t border-[var(--ui-border)] pt-3.5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
@@ -3205,7 +3722,9 @@ export function ConductorWorkspace() {
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-[var(--ui-ink)]">
                       {isPlayingLyriaTrack
-                        ? "Lyria 3 AI Orchestra (Synced to Transcribed Score)"
+                        ? isBlendingScoreWithLyria
+                          ? "Lyria 3 AI Orchestra + Exact Score Blend"
+                          : "Lyria 3 AI Orchestra (48 kHz Studio Stereo)"
                         : "Exact Score Audio (Plays Written Score Note-for-Note)"}
                     </div>
                     <div className="font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
@@ -3216,7 +3735,7 @@ export function ConductorWorkspace() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <span className="font-mono-tabular text-xs text-[var(--ui-ink-secondary)]">
                     {formatClock(activeElapsedSec)} /{" "}
                     {formatClock(
@@ -3225,11 +3744,33 @@ export function ConductorWorkspace() {
                         : scoreDurationSec
                     )}
                   </span>
+
+                  <button
+                    type="button"
+                    data-testid="toggle-studio-mixer"
+                    aria-expanded={showMixer}
+                    onClick={() => setShowMixer((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      showMixer
+                        ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                        : "border-[var(--ui-border-strong)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
+                    }`}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span>Studio Mixer</span>
+                    <ChevronDown
+                      className={`h-3 w-3 transition-transform duration-300 ${
+                        showMixer ? "rotate-180" : ""
+                      }`}
+                      style={{ transitionTimingFunction: "var(--ease-architectural)" }}
+                    />
+                  </button>
+
                   <div className="flex items-center gap-1.5">
                     <Volume2 className="h-3.5 w-3.5 text-[var(--ui-ink-muted)]" />
                     <input
                       type="range"
-                      aria-label="Volume"
+                      aria-label="Master Volume"
                       min={0}
                       max={1}
                       step={0.02}
@@ -3251,6 +3792,20 @@ export function ConductorWorkspace() {
                 onChange={(e) => seekToRatio(Number(e.target.value))}
                 className="archival-slider"
               />
+
+              {/* Collapsible 3-Channel Studio Audio Mixer (Voices + Lyria 3 Orchestra + Exact Score Audio) */}
+              <VelvetAccordion open={showMixer}>
+                <div className="pt-1.5">
+                  <StudioAudioMixer
+                    state={mixer}
+                    hasLyriaTrack={hasLyriaTrack}
+                    hasVoiceTrack={Boolean(voiceAudition)}
+                    voiceIsSpeaking={voiceIsSpeaking}
+                    onChange={handleMixerChange}
+                    onApplyPreset={handleApplyMixerPreset}
+                  />
+                </div>
+              </VelvetAccordion>
             </div>
 
             {/* CHARACTER VOICE TRACK (clean inline row when voices exist) */}
@@ -3352,6 +3907,9 @@ export function ConductorWorkspace() {
                         engineRef.current?.stop();
                         audioRef.current.currentTime = 0;
                         void audioRef.current.play();
+                        if (isBlendingScoreWithLyria) {
+                          engineRef.current?.play();
+                        }
                       } else {
                         if (audioRef.current) {
                           audioRef.current.pause();
@@ -3412,17 +3970,21 @@ export function ConductorWorkspace() {
                     )}
                     <div className="flex items-center gap-2">
                       <span className="shrink-0 text-[var(--ui-ink-secondary)]">
-                        Music Under Speech {Math.round(musicBedLevel * 100)}%
+                        Orchestra Under Speech{" "}
+                        {Math.round(mixer.musicBedLevel * 100)}%
                       </span>
                       <input
                         type="range"
-                        aria-label="Music volume under speech"
+                        aria-label="Orchestra volume under speech"
                         min={0.15}
-                        max={1}
+                        max={0.95}
                         step={0.05}
-                        value={musicBedLevel}
+                        value={mixer.musicBedLevel}
                         onChange={(e) =>
-                          setMusicBedLevel(Number(e.target.value))
+                          handleMixerChange({
+                            musicBedLevel: Number(e.target.value),
+                            autoDuckUnderSpeech: true,
+                          })
                         }
                         className="archival-slider"
                       />
@@ -3477,18 +4039,29 @@ export function ConductorWorkspace() {
               </div>
             )}
 
-            {/* PLAY ACTS & SCENES STATUS (shown cleanly when multi-scene) */}
+            {/* PLAY ACTS & SCENES STATUS (collapsible when multi-scene) */}
             {studio.scenes.length > 1 && (
-              <div className="space-y-2.5 border-t border-[var(--ui-border)] pt-3.5">
+              <div className="border-t border-[var(--ui-border)] pt-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-1.5 font-mono-tabular font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
+                  <button
+                    type="button"
+                    aria-expanded={scenesListOpen}
+                    onClick={() => setScenesListOpen((v) => !v)}
+                    className="group inline-flex items-center gap-1.5 font-mono-tabular font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+                  >
                     <ListMusic className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
                     <span>
                       Acts &amp; Scenes · {renderedSuiteCount}/
                       {studio.scenes.length} Music · {renderedVoiceSuiteCount}/
                       {studio.scenes.length} Voices
                     </span>
-                  </span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 text-[var(--ui-ink-muted)] transition-transform duration-300 ${
+                        scenesListOpen ? "rotate-180 text-[var(--ui-accent)]" : ""
+                      }`}
+                      style={{ transitionTimingFunction: "var(--ease-architectural)" }}
+                    />
+                  </button>
                   <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--ui-ink-secondary)]">
                     <input
                       type="checkbox"
@@ -3500,7 +4073,8 @@ export function ConductorWorkspace() {
                   </label>
                 </div>
 
-                <div className="space-y-2">
+                <VelvetAccordion open={scenesListOpen}>
+                  <div className="mt-2.5 space-y-2">
                   {actGroups.map((group) => (
                     <div key={group.actName} className="space-y-1">
                       <div className="flex items-center justify-between text-[11px]">
@@ -3566,31 +4140,51 @@ export function ConductorWorkspace() {
                       </div>
                     </div>
                   ))}
-                </div>
+                  </div>
+                </VelvetAccordion>
               </div>
             )}
-          </section>
+            </div>
+          </VelvetAccordion>
+        </section>
+      </div>
 
-          {/* STEP 3: LIVE CONDUCTOR MULTI-STAVE SCORE (REAL, INTERACTIVE, NOTE-FOR-NOTE) */}
-          <section className="space-y-3 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border)] pb-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Music className="h-4 w-4 text-[var(--ui-accent)]" />
-                  <h2 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
-                    3. Live Conductor Multi-Stave Score
-                  </h2>
-                </div>
-                <p className="text-xs text-[var(--ui-ink-muted)]">
-                  {score.compositionSource === "ai-symbolic"
-                    ? isPlayingLyriaTrack
-                      ? "Approximate Reference Score (Transcribed from Lyria 3 AI Orchestra) · Click any measure to seek or any note to audition."
-                      : "AI-Composed Score · Exact 1:1 Score-to-Audio Realization across 23 dedicated instrument patches · Click any measure or note."
-                    : "Algorithmic Preview Score · Exact 1:1 playback via 23 dedicated instrument patches · Click Compose & Render Music for an AI through-composed score."}
-                </p>
-              </div>
+      {/* FULL-WIDTH ROW 2: STEP 3 LIVE CONDUCTOR MULTI-STAVE SCORE (EXPANDS ALL THE WAY TO THE LEFT!) */}
+      <section
+        data-testid="card-conductor-score"
+        className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4"
+      >
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 ${
+            scoreCardOpen ? "border-b border-[var(--ui-border)] pb-3" : ""
+          }`}
+        >
+          <button
+            type="button"
+            aria-expanded={scoreCardOpen}
+            onClick={() => setScoreCardOpen((v) => !v)}
+            className="group min-w-0 flex-1 text-left"
+          >
+            <div className="flex items-center gap-2">
+              <Music className="h-4 w-4 shrink-0 text-[var(--ui-accent)]" />
+              <h2 className="font-display text-lg font-semibold text-[var(--ui-ink)] group-hover:text-[var(--ui-accent)]">
+                3. Live Conductor Multi-Stave Score
+              </h2>
+            </div>
+            <p className="truncate text-xs text-[var(--ui-ink-muted)]">
+              {scoreCardOpen
+                ? score.compositionSource === "ai-symbolic"
+                  ? isPlayingLyriaTrack
+                    ? "Approximate Reference Score (Transcribed from Lyria 3 AI Orchestra) · Click any measure to seek or any note to audition."
+                    : "AI-Composed Score · Exact 1:1 Score-to-Audio Realization across 23 dedicated instrument patches · Click any measure or note."
+                  : "Algorithmic Preview Score · Exact 1:1 playback via 23 dedicated instrument patches · Click Stage Play or Compose Music to score."
+                : `${score.style.name} · ${score.keyRoot} ${score.mode} · ${score.barCount} bars · ${score.tempo} BPM · ${score.staves.length} staves`}
+            </p>
+          </button>
 
-              <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {scoreCardOpen && (
+              <>
                 {/* 3-Tier McKenney-Lacan Calculus Engraving Switch */}
                 <div
                   className="inline-flex items-center rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-0.5"
@@ -3696,15 +4290,50 @@ export function ConductorWorkspace() {
                 </div>
                 <button
                   type="button"
+                  onClick={toggleFocusScore}
+                  title={
+                    isScoreFocused
+                      ? "Restore Setup and Production panels above the score"
+                      : "Collapse top studio panels for a distraction-free score canvas"
+                  }
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
+                >
+                  {isScoreFocused ? (
+                    <Minimize2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <Maximize2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>{isScoreFocused ? "Show Panels" : "Focus Score"}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setScorePopoutOpen(true)}
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                 >
                   <Maximize2 className="h-3.5 w-3.5" />
                   <span>Full-Screen Score</span>
                 </button>
-              </div>
-            </div>
+              </>
+            )}
+            <button
+              type="button"
+              aria-expanded={scoreCardOpen}
+              onClick={() => setScoreCardOpen((v) => !v)}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)]"
+            >
+              <span>{scoreCardOpen ? "Collapse" : "Expand"}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-300 ${
+                  scoreCardOpen ? "rotate-180 text-[var(--ui-accent)]" : ""
+                }`}
+                style={{ transitionTimingFunction: "var(--ease-architectural)" }}
+              />
+            </button>
+          </div>
+        </div>
 
+        <VelvetAccordion open={scoreCardOpen}>
+          <div className="mt-3 space-y-3">
             <ScoreCanvas
               score={displayedScore}
               currentMeasure={activeVisualMeasure}
@@ -3826,153 +4455,196 @@ export function ConductorWorkspace() {
                 </button>
               </div>
             </div>
-          </section>
+          </div>
+        </VelvetAccordion>
+      </section>
 
-          {/* Conservatory Multi-Act Performance, Live Perturbation Podium & Gottman Matrix Deck */}
-          <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-3">
-              <div>
-                <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
-                  McKenney–Lacan Dialectical Performance &amp; Archive Deck
-                </span>
-                <h3 className="font-display text-lg font-semibold text-[var(--ui-ink)]">
-                  {conservatoryTab === "practicum"
-                    ? "Conservatory Practicum Dials & Multi-Pass AI Quality Jury"
-                    : conservatoryTab === "genre_qa"
-                    ? "17-Genre Audio Authenticity QA Jury (4-Agent Listening)"
-                    : conservatoryTab === "timeline"
-                    ? "Master Act/Scene Timeline & Standalone Performance Stitcher"
-                    : conservatoryTab === "podium"
-                    ? "Live Perturbation Podium & Multi-Take Conservatory Versions"
-                    : "Interactive Gottman Relational Dyad Matrix"}
-                </h3>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setConservatoryTab("practicum")}
-                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    conservatoryTab === "practicum"
-                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-                  }`}
-                >
-                  Practicum &amp; AI Jury
-                </button>
-                <button
-                  type="button"
-                  data-testid="tab-genre-qa"
-                  onClick={() => setConservatoryTab("genre_qa")}
-                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    conservatoryTab === "genre_qa"
-                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-                  }`}
-                >
-                  Genre QA Jury (17)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConservatoryTab("timeline")}
-                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    conservatoryTab === "timeline"
-                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-                  }`}
-                >
-                  Master Timeline ({studio.scenes.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConservatoryTab("podium")}
-                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    conservatoryTab === "podium"
-                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-                  }`}
-                >
-                  Live Perturbation &amp; Takes ({studio.perturbations.length}/
-                  {studio.takes.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConservatoryTab("gottman")}
-                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    conservatoryTab === "gottman"
-                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-                  }`}
-                >
-                  Gottman Dyad Matrix
-                </button>
-              </div>
-            </div>
-
-            <div key={conservatoryTab} className="tab-crossfade">
-              {conservatoryTab === "practicum" && (
-                <PracticumQualityDeck
-                  score={displayedScore}
-                  compiledLyriaPrompt={compiledLyriaPrompt}
-                  onApplyCorrectiveLyriaNote={(note) => setDirectorNote(note)}
-                />
-              )}
-              {conservatoryTab === "genre_qa" && (
-                <GenreQaJuryPanel
-                  score={displayedScore}
-                  compiledLyriaPrompt={compiledLyriaPrompt}
-                  onApplyCorrectiveLyriaNote={(note) => setDirectorNote(note)}
-                />
-              )}
-              {conservatoryTab === "timeline" && <MasterPerformancePanel />}
-              {conservatoryTab === "podium" && (
-                <LivePerturbationPodium
-                  currentMeasure={activeVisualMeasure}
-                  isPlaying={isAnyPlaying}
-                  onImmediateScansionTrigger={() => {
-                    pendingImmediateScansionRef.current = true;
-                  }}
-                />
-              )}
-              {conservatoryTab === "gottman" && <GottmanDyadMatrix />}
-            </div>
-          </section>
-
-          {/* Optional P57 Dialectic Topology (only shown when explicitly enabled in Advanced Settings) */}
-          {showDialectic && (
-            <section className="velvet-modal rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
-              <div className="mb-3 flex items-center justify-between border-b border-[var(--ui-border)] pb-2">
-                <h3 className="font-display text-base font-semibold text-[var(--ui-ink)]">
-                  P57 Dialectic &amp; Interaction Topology
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowDialectic(false)}
-                  className="link-archival text-xs text-[var(--ui-ink-muted)] hover:text-[var(--ui-ink)]"
-                >
-                  Close
-                </button>
-              </div>
-              <DialecticTopologyPanel
-                score={displayedScore}
-                actors={canonicalActors}
+      {/* FULL-WIDTH ROW 3: COLLAPSIBLE CONSERVATORY DECK (COLLAPSED BY DEFAULT FOR CALM CANVAS) */}
+      <section
+        data-testid="card-conservatory-deck"
+        className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4"
+      >
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 ${
+            deckCardOpen ? "mb-4 border-b border-[var(--ui-border)] pb-3" : ""
+          }`}
+        >
+          <button
+            type="button"
+            aria-expanded={deckCardOpen}
+            onClick={() => setDeckCardOpen((v) => !v)}
+            className="group min-w-0 flex-1 text-left"
+          >
+            <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
+              McKenney–Lacan Dialectical Performance &amp; Archive Deck
+            </span>
+            <h3 className="font-display text-lg font-semibold text-[var(--ui-ink)] group-hover:text-[var(--ui-accent)]">
+              {conservatoryTab === "practicum"
+                ? "Conservatory Practicum Dials & Multi-Pass AI Quality Jury"
+                : conservatoryTab === "genre_qa"
+                ? "17-Genre Audio Authenticity QA Jury (4-Agent Listening)"
+                : conservatoryTab === "timeline"
+                ? "Master Act/Scene Timeline & Standalone Performance Stitcher"
+                : conservatoryTab === "podium"
+                ? "Live Perturbation Podium & Multi-Take Conservatory Versions"
+                : "Interactive Gottman Relational Dyad Matrix"}
+            </h3>
+          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setConservatoryTab("practicum");
+                setDeckCardOpen(true);
+              }}
+              className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                deckCardOpen && conservatoryTab === "practicum"
+                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                  : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+              }`}
+            >
+              Practicum &amp; AI Jury
+            </button>
+            <button
+              type="button"
+              data-testid="tab-genre-qa"
+              onClick={() => {
+                setConservatoryTab("genre_qa");
+                setDeckCardOpen(true);
+              }}
+              className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                deckCardOpen && conservatoryTab === "genre_qa"
+                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                  : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+              }`}
+            >
+              Genre QA Jury (17)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConservatoryTab("timeline");
+                setDeckCardOpen(true);
+              }}
+              className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                deckCardOpen && conservatoryTab === "timeline"
+                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                  : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+              }`}
+            >
+              Master Timeline ({studio.scenes.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConservatoryTab("podium");
+                setDeckCardOpen(true);
+              }}
+              className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                deckCardOpen && conservatoryTab === "podium"
+                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                  : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+              }`}
+            >
+              Live Perturbation &amp; Takes ({studio.perturbations.length}/
+              {studio.takes.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConservatoryTab("gottman");
+                setDeckCardOpen(true);
+              }}
+              className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                deckCardOpen && conservatoryTab === "gottman"
+                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                  : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+              }`}
+            >
+              Gottman Dyad Matrix
+            </button>
+            <button
+              type="button"
+              aria-expanded={deckCardOpen}
+              onClick={() => setDeckCardOpen((v) => !v)}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1.5 text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)]"
+            >
+              <span>{deckCardOpen ? "Collapse" : "Expand"}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-300 ${
+                  deckCardOpen ? "rotate-180 text-[var(--ui-accent)]" : ""
+                }`}
+                style={{ transitionTimingFunction: "var(--ease-architectural)" }}
               />
-            </section>
-          )}
-
-          {showAuditLog && (
-            <div className="velvet-modal">
-              <GenerationAuditPanel
-                records={auditRecords}
-                onClear={() => {
-                  clearGenerationAuditRecords();
-                  setAuditRecords([]);
-                }}
-                onClose={() => setShowAuditLog(false)}
-              />
-            </div>
-          )}
+            </button>
+          </div>
         </div>
-      </div>
+
+        <VelvetAccordion open={deckCardOpen}>
+          <div key={conservatoryTab} className="tab-crossfade">
+            {conservatoryTab === "practicum" && (
+              <PracticumQualityDeck
+                score={displayedScore}
+                compiledLyriaPrompt={compiledLyriaPrompt}
+                onApplyCorrectiveLyriaNote={(note) => setDirectorNote(note)}
+              />
+            )}
+            {conservatoryTab === "genre_qa" && (
+              <GenreQaJuryPanel
+                score={displayedScore}
+                compiledLyriaPrompt={compiledLyriaPrompt}
+                onApplyCorrectiveLyriaNote={(note) => setDirectorNote(note)}
+              />
+            )}
+            {conservatoryTab === "timeline" && <MasterPerformancePanel />}
+            {conservatoryTab === "podium" && (
+              <LivePerturbationPodium
+                currentMeasure={activeVisualMeasure}
+                isPlaying={isAnyPlaying}
+                onImmediateScansionTrigger={() => {
+                  pendingImmediateScansionRef.current = true;
+                }}
+              />
+            )}
+            {conservatoryTab === "gottman" && <GottmanDyadMatrix />}
+          </div>
+        </VelvetAccordion>
+      </section>
+
+      {/* Optional P57 Dialectic Topology (only shown when explicitly enabled in Advanced Settings) */}
+      {showDialectic && (
+        <section className="velvet-modal rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
+          <div className="mb-3 flex items-center justify-between border-b border-[var(--ui-border)] pb-2">
+            <h3 className="font-display text-base font-semibold text-[var(--ui-ink)]">
+              P57 Dialectic &amp; Interaction Topology
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowDialectic(false)}
+              className="link-archival text-xs text-[var(--ui-ink-muted)] hover:text-[var(--ui-ink)]"
+            >
+              Close
+            </button>
+          </div>
+          <DialecticTopologyPanel
+            score={displayedScore}
+            actors={canonicalActors}
+          />
+        </section>
+      )}
+
+      {showAuditLog && (
+        <div className="velvet-modal">
+          <GenerationAuditPanel
+            records={auditRecords}
+            onClear={() => {
+              clearGenerationAuditRecords();
+              setAuditRecords([]);
+            }}
+            onClose={() => setShowAuditLog(false)}
+          />
+        </div>
+      )}
 
       {/* Full-Screen Score Popout Modal */}
       <ScorePopoutModal

@@ -57,6 +57,10 @@ coverage/
 *.mp3
 *.flac
 *.sf2
+!public/assets/walkthrough/**
+!public/assets/walkthrough/*.wav
+!public/assets/walkthrough/*.m4a
+!public/assets/walkthrough/*.mp3
 
 # Specific Directories
 ml/psychoscore_v2/data/

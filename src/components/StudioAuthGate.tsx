@@ -6,7 +6,6 @@ import Image from "next/image";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   CheckCircle2,
   Cloud,
   Lock,
@@ -255,14 +254,6 @@ export function StudioAuthGate({
                     <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
                     Instant desk restoration
                   </span>
-                  <Link
-                    href="/wiki"
-                    className="link-archival inline-flex items-center gap-1.5 text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
-                  >
-                    <BookOpen className="h-3.5 w-3.5" />
-                    <span>Public Reference Archive</span>
-                    <ArrowRight className="arrow-glide h-3 w-3" />
-                  </Link>
                 </div>
               </div>
 

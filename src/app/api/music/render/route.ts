@@ -25,7 +25,10 @@ import {
   partitionCueSheetIntoDramaticBeats,
   type DramaticBeatSegment,
 } from "@/lib/dialogue-tempo-map";
-import { spliceLyriaBeatsToCueSheet } from "@/lib/server/lyria-audio-splice";
+import {
+  encodeStereoFloatToMp3Buffer,
+  spliceLyriaBeatsToCueSheet,
+} from "@/lib/server/lyria-audio-splice";
 
 export const maxDuration = 180;
 
@@ -246,7 +249,7 @@ async function executeMusicRenderPipeline(
       ? syncOptions.targetDurationSec
       : undefined);
 
-  // Unsynced legacy render (no dialogue cue sheet or target duration)
+  // Unsynced render (no dialogue cue sheet or target duration)
   if (!targetSec) {
     return executeSingleLyriaCue(prompt, requestedModel, onStage);
   }
@@ -258,105 +261,61 @@ async function executeMusicRenderPipeline(
       ? partitionCueSheetIntoDramaticBeats(cueSheet, 3)
       : [];
 
-  // Multi-beat psychometric Lyria rendering when scene spans multiple distinct emotional beats
-  const useMultiBeat = beats.length >= 2 && targetSec >= 18;
-  const notices: string[] = [];
+  // Always synthesize ONE cohesive, uninterrupted studio performance using the user's
+  // requested flagship model (never silently downgrading Lyria 3 Pro or stitching
+  // unrelated songs together). Embed the scene's dramatic arc directly in the prompt.
+  const arcLines =
+    beats.length > 0
+      ? beats.map(
+          (b, idx) =>
+            `Phase ${idx + 1} (${b.startSec.toFixed(1)}s–${b.endSec.toFixed(1)}s, ${b.label}): ${b.promptSummary}`
+        )
+      : [
+          `Conclude gently into a warm, settled tonic resolution and natural hall decay around ${targetSec.toFixed(1)}s.`,
+        ];
 
-  if (useMultiBeat) {
-    const beatOutputs: Array<{
-      audioBuffer: Buffer;
-      mimeType: string;
-      lyrics: string;
-      model: LyriaModelId;
-      compiledPrompt: string;
-    }> = [];
-
-    for (let i = 0; i < beats.length; i++) {
-      const beat = beats[i];
-      const beatModel: LyriaModelId =
-        beat.durationSec <= 26.5
-          ? FLAGSHIP_GEMINI_MODELS.musicClip
-          : requestedModel;
-      const beatPrompt = [
-        prompt,
-        `Dramatic Beat Cue (${i + 1}/${beats.length}): ${beat.promptSummary}`,
-        "Keep the exact same key, tempo, ensemble acoustics, and tonal world for seamless cross-beat continuity.",
-      ].join("\n");
-
-      const out = await executeSingleLyriaCue(beatPrompt, beatModel, (st) =>
-        onStage?.(`Beat ${i + 1}/${beats.length} (${beat.label}) · ${st}`)
-      );
-      if (out.notice) notices.push(out.notice);
-      beatOutputs.push({
-        audioBuffer: out.audioBuffer,
-        mimeType: out.mimeType,
-        lyrics: out.lyrics,
-        model: out.model,
-        compiledPrompt: out.compiledPrompt,
-      });
-    }
-
-    onStage?.(
-      `Beat-splicing ${beats.length} psychometric Lyria cues & cadence tail to ${targetSec.toFixed(1)}s…`
-    );
-    const spliced = await spliceLyriaBeatsToCueSheet({
-      beatTracks: beatOutputs.map((b) => ({
-        audioBuffer: b.audioBuffer,
-        mimeType: b.mimeType,
-      })),
-      targetDurationSec: targetSec,
-      cueSheet,
-      beats,
-    });
-
-    return {
-      audioBuffer: spliced.wavBuffer,
-      mimeType: "audio/wav",
-      lyrics: beatOutputs.map((b) => b.lyrics).filter(Boolean).join("\n"),
-      model: beatOutputs[beatOutputs.length - 1]?.model ?? requestedModel,
-      compiledPrompt: beatOutputs[0]?.compiledPrompt ?? prompt,
-      byteLength: spliced.wavBuffer.length,
-      durationSec: spliced.durationSec,
-      tailSyncErrorSec: spliced.tailSyncErrorSec,
-      beatCount: beats.length,
-      splicedToCueSheet: true,
-      notice: notices.length > 0 ? notices[0] : undefined,
-    };
-  }
-
-  // Single cohesive beat: prefer Lyria Clip for crisp <=26.5s cues, then splice real ending cadence cleanly to targetSec
-  const optimalModel: LyriaModelId =
-    targetSec <= 26.5 ? FLAGSHIP_GEMINI_MODELS.musicClip : requestedModel;
-  const singleBeatNote = beats[0]?.promptSummary
-    ? `\nDramatic Arc & Ending Cadence: ${beats[0].promptSummary}`
-    : "\nEnding Cadence: Conclude with a decisive, resonant tonic cadential resolution and natural acoustic decay.";
+  const cohesivePrompt = [
+    prompt,
+    `COHESIVE DRAMATIC ARC (Single unified orchestral performance, total length ~${targetSec.toFixed(1)}s, maintaining one consistent key, tempo feel, and concert-hall acoustic throughout):`,
+    ...arcLines,
+    `Resolve organically with a settled tonic cadence and gentle concert-hall diminuendo by ${targetSec.toFixed(1)}s.`,
+  ].join("\n");
 
   const rawOut = await executeSingleLyriaCue(
-    `${prompt}${singleBeatNote}`,
-    optimalModel,
+    cohesivePrompt,
+    requestedModel,
     onStage
   );
 
   onStage?.(
-    `Aligning Lyria ending cadence cleanly to spoken cue sheet (${targetSec.toFixed(1)}s)…`
+    `Mastering 48 kHz studio stereo alignment to spoken cue sheet (${targetSec.toFixed(1)}s)…`
   );
-  const spliced = await spliceLyriaBeatsToCueSheet({
+  const aligned = await spliceLyriaBeatsToCueSheet({
     beatTracks: [{ audioBuffer: rawOut.audioBuffer, mimeType: rawOut.mimeType }],
     targetDurationSec: targetSec,
     cueSheet,
-    beats: beats.length > 0 ? [beats[0]] : undefined,
   });
 
+  // Encode 48 kHz stereo master to compact 256 kbps MP3 (fallback to 48 kHz WAV if needed)
+  let outputBuffer = aligned.wavBuffer;
+  let outputMimeType = "audio/wav";
+  try {
+    outputBuffer = await encodeStereoFloatToMp3Buffer(aligned.masterBuffer, 256);
+    outputMimeType = "audio/mpeg";
+  } catch (err) {
+    console.warn("[Lyria 3] MP3 encode fallback to 48kHz WAV:", err);
+  }
+
   return {
-    audioBuffer: spliced.wavBuffer,
-    mimeType: "audio/wav",
+    audioBuffer: outputBuffer,
+    mimeType: outputMimeType,
     lyrics: rawOut.lyrics,
     model: rawOut.model,
     compiledPrompt: rawOut.compiledPrompt,
-    byteLength: spliced.wavBuffer.length,
-    durationSec: spliced.durationSec,
-    tailSyncErrorSec: spliced.tailSyncErrorSec,
-    beatCount: 1,
+    byteLength: outputBuffer.length,
+    durationSec: aligned.durationSec,
+    tailSyncErrorSec: aligned.tailSyncErrorSec,
+    beatCount: Math.max(1, beats.length),
     splicedToCueSheet: true,
     notice: rawOut.notice,
   };
