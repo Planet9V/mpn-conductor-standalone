@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ObservatoryWorkspace } from "@/components/ObservatoryWorkspace";
+import { StudioAuthGate } from "@/components/StudioAuthGate";
 
 export const metadata: Metadata = {
   title:
@@ -9,5 +10,9 @@ export const metadata: Metadata = {
 };
 
 export default function ObservatoryPage() {
-  return <ObservatoryWorkspace />;
+  return (
+    <StudioAuthGate workspaceLabel="Diagnostic Observatory">
+      <ObservatoryWorkspace />
+    </StudioAuthGate>
+  );
 }

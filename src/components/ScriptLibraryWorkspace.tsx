@@ -693,7 +693,7 @@ export function ScriptLibraryWorkspace() {
             type="button"
             onClick={() => void handleCreateBlankPlay()}
             disabled={isSaving}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-3 py-2 text-xs font-semibold text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+            className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-3 py-2 text-xs font-semibold text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
           >
             <FilePlus2 className="h-3.5 w-3.5" />
             <span>New Play</span>
@@ -704,7 +704,7 @@ export function ScriptLibraryWorkspace() {
               setActiveTab("repertoire");
               setShowImporter((v) => !v);
             }}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] transition-colors hover:bg-[var(--ui-accent-hover)]"
+            className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{showImporter ? "Hide Importer" : "Import Script"}</span>
@@ -793,16 +793,18 @@ export function ScriptLibraryWorkspace() {
       )}
 
       {activeTab === "program_builder" ? (
-        <ModularProgramBuilder
-          savedPlays={savedScripts}
-          savedPrograms={savedPrograms}
-          onProgramsChange={setSavedPrograms}
-        />
+        <div key="tab-program-builder" className="tab-crossfade">
+          <ModularProgramBuilder
+            savedPlays={savedScripts}
+            savedPrograms={savedPrograms}
+            onProgramsChange={setSavedPrograms}
+          />
+        </div>
       ) : (
-        <>
+        <div key="tab-repertoire" className="tab-crossfade space-y-6">
           {/* Inline Full Play / Act / Scene CRUD Editor */}
           {editingPlay && (
-            <section className="space-y-4 rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] p-5">
+            <section className="velvet-modal space-y-4 rounded-[var(--ui-radius-card)] border border-[var(--ui-accent)] bg-[var(--ui-surface)] p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-3">
                 <div>
                   <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
@@ -817,7 +819,7 @@ export function ScriptLibraryWorkspace() {
                     type="button"
                     onClick={() => void handleSaveEditedPlay()}
                     disabled={isSaving}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
+                    className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
                   >
                     {isSaving ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -849,7 +851,7 @@ export function ScriptLibraryWorkspace() {
                       });
                       router.push("/studio");
                     }}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
+                    className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-card)] bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                   >
                     <Play className="h-3.5 w-3.5" />
                     <span>Open in Conductor</span>
@@ -1752,7 +1754,7 @@ export function ScriptLibraryWorkspace() {
                           });
                           router.push("/studio");
                         }}
-                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
+                        className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-card)] bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                       >
                         <Play className="h-3.5 w-3.5" />
                         <span>Load Full Play</span>
@@ -1763,7 +1765,7 @@ export function ScriptLibraryWorkspace() {
               ))}
             </div>
           </section>
-        </>
+        </div>
       )}
     </div>
   );

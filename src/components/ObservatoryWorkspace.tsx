@@ -2186,7 +2186,7 @@ export function ObservatoryWorkspace() {
                 type="button"
                 disabled={audioProgress.active}
                 onClick={() => void handleRenderStagedAudioWithVoices()}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-[var(--ui-accent)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] transition-colors hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
+                className="btn-sheen inline-flex w-full items-center justify-center gap-1.5 rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
               >
                 <Mic2 className="h-3.5 w-3.5" />
                 <span>
@@ -2198,7 +2198,7 @@ export function ObservatoryWorkspace() {
                 type="button"
                 disabled={audioProgress.active}
                 onClick={() => void handleRenderExactScoreWav()}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[var(--ui-ink)] bg-[var(--ui-inverse-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-inverse-ink)] transition-colors hover:bg-[#292524] disabled:opacity-50"
+                className="btn-sheen inline-flex w-full items-center justify-center gap-1.5 rounded-[var(--ui-radius-card)] border border-[var(--ui-ink)] bg-[var(--ui-inverse-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-inverse-ink)] hover:bg-[#292524] disabled:opacity-50"
               >
                 <Music className="h-3.5 w-3.5" />
                 <span>Synthesize Instrumental Score WAV Only (Local, Free)</span>
@@ -2744,7 +2744,7 @@ export function ObservatoryWorkspace() {
                       onClick={() =>
                         isPlaying ? pausePlayback() : void startPlayback()
                       }
-                      className="inline-flex items-center gap-1.5 font-medium text-white hover:text-amber-300"
+                      className="inline-flex items-center gap-1.5 font-medium text-white hover:text-slate-300"
                     >
                       {isPlaying ? (
                         <>
@@ -2864,7 +2864,7 @@ export function ObservatoryWorkspace() {
                     cinemaProgress.active
                   }
                   onClick={() => void handleRenderCombinedArchivalFilm()}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent)] px-4 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] transition-colors hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
+                  className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-4 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
                 >
                   <Film className="h-3.5 w-3.5" />
                   <span>

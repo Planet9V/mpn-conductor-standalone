@@ -101,7 +101,7 @@ export function ScorePopoutModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-[var(--ui-bg)]"
+      className="velvet-modal fixed inset-0 z-50 flex flex-col bg-[var(--ui-bg)]"
       role="dialog"
       aria-modal="true"
       aria-label={`Conductor Podium Popout Score — ${score.title}`}
@@ -128,7 +128,7 @@ export function ScorePopoutModal({
             <button
               type="button"
               onClick={onTogglePlay}
-              className="inline-flex items-center gap-1.5 rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
+              className="btn-sheen inline-flex items-center gap-1.5 rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
             >
               {isPlaying ? (
                 <Pause className="h-3.5 w-3.5" />
@@ -225,7 +225,7 @@ export function ScorePopoutModal({
           <button
             type="button"
             onClick={() => exportScoreToPdf(score, "conductor", engravingTier)}
-            className="inline-flex items-center gap-1.5 rounded border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
+            className="btn-sheen inline-flex items-center gap-1.5 rounded border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
           >
             <FileText className="h-3.5 w-3.5" />
             <span>11×17 PDF</span>

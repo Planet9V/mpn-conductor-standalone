@@ -2,6 +2,50 @@ import type { PsychometricState } from "./psychometric-calculus";
 
 export type DeliveryPace = "largo" | "adagio" | "andante" | "allegro" | "presto";
 
+export type DialogueTransitionType =
+  | "normal"
+  | "interruption"
+  | "dramatic_beat"
+  | "catastrophe_silence";
+
+export type VocalBurstType = "breath" | "gasp" | "laugh" | "sigh" | "none";
+
+export interface LinePsychometrics {
+  trauma: number;
+  entropy: number;
+  stability: number;
+  dominantRegister?: "Real" | "Symbolic" | "Imaginary";
+}
+
+export interface DialogueCueEntry {
+  order: number;
+  lineId: string;
+  speaker: string;
+  voiceName: string;
+  text: string;
+  startSec: number;
+  endSec: number;
+  speechDurationSec: number;
+  pauseAfterSec: number;
+  transitionType: DialogueTransitionType;
+  dramaticBeat?: string;
+  tone?: string;
+  pace?: DeliveryPace;
+  linePsychometrics: LinePsychometrics;
+  isCuspRupture: boolean;
+}
+
+export interface DialogueCueSheet {
+  preludeSec: number;
+  cues: DialogueCueEntry[];
+  lastSpeechEndSec: number;
+  cadenceTailSec: number;
+  totalTargetSec: number;
+  speechOnlySec: number;
+  sampleRate: number;
+  channels: number;
+}
+
 export interface DialogueTurn {
   id: string;
   speaker: string;
@@ -10,6 +54,10 @@ export interface DialogueTurn {
   tone?: string;
   pace?: DeliveryPace;
   activeBiases?: string[];
+  dramaticBeat?: string;
+  transitionType?: DialogueTransitionType;
+  vocalBurst?: VocalBurstType;
+  linePsychometrics?: LinePsychometrics;
   text: string;
 }
 
@@ -74,6 +122,10 @@ export interface SpokenLibrettoLine {
   pace?: DeliveryPace;
   targetSpeaker?: string;
   activeBiases?: string[];
+  dramaticBeat?: string;
+  transitionType?: DialogueTransitionType;
+  vocalBurst?: VocalBurstType;
+  linePsychometrics?: LinePsychometrics;
 }
 
 export interface PerformanceLibretto {
@@ -440,13 +492,123 @@ function normalizeMatchKey(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+function clamp01Local(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+const HIGH_TRAUMA_RX =
+  /\b(blood|death|die|murder|betray|ghost|horror|scream|curse|grave|poison|knife|dagger|guilt|grief|weep|despair|broken|ruin|hell|devil|kill|slay|doom|agony|wound|ash|ashes|suffer|dread|terror|madness|fury|rage|vengeance|revenge|tragic|fate|abyss|dead)\b/gi;
+const HIGH_ENTROPY_RX =
+  /\b(wait|stop|hurry|quick|run|never|no!|why|how|what|impossible|chaos|storm|shatter|burn|escape|now!|lies|liar|enough|silence|halt|mad|wild|beware|danger|trap|suddenly)\b/gi;
+const HIGH_STABILITY_RX =
+  /\b(peace|calm|rest|forgive|love|gentle|grace|quiet|still|home|truth|honor|light|dawn|hope|pray|mercy|soft|breath|remember|sweet|heart|tender|hold|trust|resolve|farewell|sleep)\b/gi;
+
+/**
+ * Estimates per-line psychometrics from line text, delivery cues, tone, and pace
+ * when explicit Gemini per-line psychometrics are not yet attached (e.g., presets or
+ * raw user-typed scripts). Returns a real dynamic curve anchored around `scenePsych`.
+ */
+export function estimateLinePsychometrics(
+  line: Pick<
+    SpokenLibrettoLine,
+    "text" | "cueDirection" | "tone" | "pace" | "linePsychometrics" | "transitionType"
+  >,
+  scenePsych?: PsychometricState,
+  lineIndex = 0,
+  totalLines = 1
+): LinePsychometrics {
+  if (line.linePsychometrics) {
+    const t = clamp01Local(line.linePsychometrics.trauma);
+    const e = clamp01Local(line.linePsychometrics.entropy);
+    const s = clamp01Local(line.linePsychometrics.stability);
+    return {
+      trauma: Number(t.toFixed(2)),
+      entropy: Number(e.toFixed(2)),
+      stability: Number(s.toFixed(2)),
+      dominantRegister:
+        line.linePsychometrics.dominantRegister ??
+        (t >= 0.68 || e >= 0.72
+          ? "Real"
+          : s >= 0.62 && t <= 0.45
+          ? "Imaginary"
+          : "Symbolic"),
+    };
+  }
+
+  const baseT = scenePsych?.trauma ?? 0.52;
+  const baseE = scenePsych?.entropy ?? 0.48;
+  const baseS = scenePsych?.stability ?? 0.48;
+  const combined = `${line.text} ${line.cueDirection ?? ""} ${line.tone ?? ""}`;
+
+  const traumaHits = (combined.match(HIGH_TRAUMA_RX) ?? []).length;
+  const entropyHits = (combined.match(HIGH_ENTROPY_RX) ?? []).length;
+  const stabilityHits = (combined.match(HIGH_STABILITY_RX) ?? []).length;
+  const exclamations = (line.text.match(/!/g) ?? []).length;
+  const questions = (line.text.match(/\?/g) ?? []).length;
+  const dashes = (line.text.match(/[—–-]{1,2}/g) ?? []).length;
+
+  const paceEntropyBoost =
+    line.pace === "presto"
+      ? 0.22
+      : line.pace === "allegro"
+      ? 0.12
+      : line.pace === "adagio"
+      ? -0.08
+      : line.pace === "largo"
+      ? -0.14
+      : 0;
+
+  // Gentle dramaturgical rise toward climax (~70% through scene) and settle at end
+  const progress = totalLines > 1 ? lineIndex / (totalLines - 1) : 0.5;
+  const arcOffset =
+    progress < 0.75
+      ? (progress / 0.75 - 0.35) * 0.14
+      : (1 - (progress - 0.75) / 0.25) * 0.08 - 0.06;
+
+  const trauma = clamp01Local(
+    baseT +
+      arcOffset +
+      traumaHits * 0.09 +
+      exclamations * 0.07 -
+      stabilityHits * 0.07
+  );
+  const entropy = clamp01Local(
+    baseE +
+      paceEntropyBoost +
+      entropyHits * 0.08 +
+      questions * 0.06 +
+      dashes * 0.05 +
+      (line.transitionType === "interruption" ? 0.14 : 0) -
+      stabilityHits * 0.06
+  );
+  const stability = clamp01Local(
+    baseS +
+      stabilityHits * 0.09 -
+      traumaHits * 0.06 -
+      exclamations * 0.05 -
+      paceEntropyBoost * 0.5
+  );
+
+  return {
+    trauma: Number(trauma.toFixed(2)),
+    entropy: Number(entropy.toFixed(2)),
+    stability: Number(stability.toFixed(2)),
+    dominantRegister:
+      trauma >= 0.68 || entropy >= 0.72
+        ? "Real"
+        : stability >= 0.62 && trauma <= 0.45
+        ? "Imaginary"
+        : "Symbolic",
+  };
+}
+
 /**
  * Extracts strictly vocalizable libretto lines and silent staging metadata from either
  * raw dramatic script text or structured PlayStagingContext.
  *
  * When rawText is supplied and parses into spoken lines, rawText is ALWAYS authoritative
  * so user edits and pasted plays are never shadowed by stale preset stagingContext, while
- * matching tone/pace/bias metadata from staging.dialogueLines is seamlessly preserved.
+ * matching tone/pace/bias/psychometric metadata from staging.dialogueLines is seamlessly preserved.
  */
 export function extractPerformanceLibretto(input: {
   rawText?: string;
@@ -474,7 +636,13 @@ export function extractPerformanceLibretto(input: {
     tone?: string,
     pace?: string,
     targetSpeaker?: string,
-    activeBiases?: string[]
+    activeBiases?: string[],
+    meta?: {
+      dramaticBeat?: string;
+      transitionType?: DialogueTransitionType;
+      vocalBurst?: VocalBurstType;
+      linePsychometrics?: LinePsychometrics;
+    }
   ) => {
     const cleaned = sanitizeSpokenLine(rawLineText);
     if (!cleaned.text) return;
@@ -495,6 +663,10 @@ export function extractPerformanceLibretto(input: {
       pace: pace as DeliveryPace | undefined,
       targetSpeaker,
       activeBiases,
+      dramaticBeat: meta?.dramaticBeat,
+      transitionType: meta?.transitionType,
+      vocalBurst: meta?.vocalBurst,
+      linePsychometrics: meta?.linePsychometrics,
     });
   };
 
@@ -537,7 +709,13 @@ export function extractPerformanceLibretto(input: {
         dl.tone ?? enriched?.tone,
         dl.pace ?? enriched?.pace,
         dl.targetSpeaker ?? enriched?.targetSpeaker,
-        dl.activeBiases ?? enriched?.activeBiases
+        dl.activeBiases ?? enriched?.activeBiases,
+        {
+          dramaticBeat: dl.dramaticBeat ?? enriched?.dramaticBeat,
+          transitionType: dl.transitionType ?? enriched?.transitionType,
+          vocalBurst: dl.vocalBurst ?? enriched?.vocalBurst,
+          linePsychometrics: dl.linePsychometrics ?? enriched?.linePsychometrics,
+        }
       );
     }
   } else if (input.staging && input.staging.dialogueLines.length > 0) {
@@ -549,7 +727,13 @@ export function extractPerformanceLibretto(input: {
         dl.tone,
         dl.pace,
         dl.targetSpeaker,
-        dl.activeBiases
+        dl.activeBiases,
+        {
+          dramaticBeat: dl.dramaticBeat,
+          transitionType: dl.transitionType,
+          vocalBurst: dl.vocalBurst,
+          linePsychometrics: dl.linePsychometrics,
+        }
       );
     }
   }

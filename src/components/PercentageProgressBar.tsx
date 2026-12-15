@@ -26,7 +26,7 @@ const ACCENT_CLASSES: Record<
 > = {
   crimson: "bg-[var(--ui-accent)]",
   cyan: "bg-[#06B6D4]",
-  amber: "bg-[#F59E0B]",
+  amber: "bg-[#64748B]",
   emerald: "bg-[#10B981]",
 };
 

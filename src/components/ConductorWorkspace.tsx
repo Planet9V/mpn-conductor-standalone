@@ -12,7 +12,6 @@ import {
   AlertCircle,
   BookmarkCheck,
   ChevronDown,
-  ChevronUp,
   Download,
   FileAudio,
   FileCode,
@@ -77,7 +76,14 @@ import {
 import {
   extractPerformanceLibretto,
   formatSceneForDisplay,
+  type DialogueCueSheet,
 } from "@/lib/play-script-parser";
+import {
+  getScoreTotalDurationSec,
+  mapCumulativeBeatToTimeSec,
+  mapTimeSecToMeasureAndBeat,
+  partitionCueSheetIntoDramaticBeats,
+} from "@/lib/dialogue-tempo-map";
 import { exportScoreToPdf } from "@/lib/pdf-exporter";
 import {
   listUserScripts,
@@ -119,6 +125,8 @@ import { MasterPerformancePanel } from "./MasterPerformancePanel";
 import { PracticumQualityDeck } from "./PracticumQualityDeck";
 import { GenreQaJuryPanel } from "./GenreQaJuryPanel";
 import { GenerationAuditPanel } from "./GenerationAuditPanel";
+import { CloudSessionsBar } from "./CloudSessionsBar";
+import { VelvetAccordion } from "./VelvetDisclosure";
 import { applyPracticumRefinements } from "@/lib/practicum-musicality";
 
 type ConservatoryDeckTab =
@@ -148,25 +156,6 @@ function formatClock(sec: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-function probeAudioDurationSec(dataUrl: string): Promise<number> {
-  return new Promise((resolve) => {
-    if (typeof window === "undefined") {
-      resolve(0);
-      return;
-    }
-    const probe = new Audio();
-    probe.preload = "metadata";
-    const done = (val: number) => {
-      probe.onloadedmetadata = null;
-      probe.onerror = null;
-      resolve(Number.isFinite(val) && val > 0 ? val : 0);
-    };
-    probe.onloadedmetadata = () => done(probe.duration);
-    probe.onerror = () => done(0);
-    probe.src = dataUrl;
-  });
-}
-
 export function ConductorWorkspace() {
   const { user, authReady, signIn } = useAuth();
   const studio = useStudio();
@@ -185,7 +174,6 @@ export function ConductorWorkspace() {
     "lyria-3-pro-preview"
   );
   const [directorNote, setDirectorNote] = useState("");
-  const [paceVoiceToFullTrack, setPaceVoiceToFullTrack] = useState(true);
 
   // Generation progress & feedback
   const [activeGenerationMode, setActiveGenerationMode] =
@@ -363,6 +351,7 @@ export function ConductorWorkspace() {
       calculusAuthority: studio.calculusAuthority,
       leitmotifPitchClasses: cont?.leitmotifMap,
       forcedScansionMeasures: cont?.forcedScansionMeasures,
+      cueSheet: !studio.singText ? (voiceAudition?.cueSheet ?? null) : null,
     });
     const composed =
       studio.aiComposedStaves && studio.aiComposedStaves.length > 0
@@ -391,6 +380,7 @@ export function ConductorWorkspace() {
     studio.activeContinuity,
     studio.perturbations.length,
     studio.practicumConfig,
+    voiceAudition?.cueSheet,
   ]);
 
   // Live A/B Counterfactual Scores when the Psychometric Drawer is open
@@ -720,22 +710,31 @@ export function ConductorWorkspace() {
     engineRef.current?.setMutedActors(effectiveMuted);
   }, [mutedActors, soloActorId, studio.actors]);
 
-  // Master volume + automatic ducking underneath character speech
+  // Master volume + automatic spectral vocal carving & ducking underneath character speech
   useEffect(() => {
     const shouldDuck = syncVoiceWithMusic && voiceIsSpeaking;
     const duckedMusicVol = shouldDuck
-      ? Math.max(0.08, volume * musicBedLevel)
+      ? Math.max(0.12, volume * musicBedLevel)
       : volume;
     engineRef.current?.setVolume(duckedMusicVol);
+    engineRef.current?.setSpeechPresence(shouldDuck);
     if (audioRef.current) audioRef.current.volume = duckedMusicVol;
     if (voiceAudioRef.current) voiceAudioRef.current.volume = Math.min(1, volume);
   }, [volume, syncVoiceWithMusic, voiceIsSpeaking, musicBedLevel]);
 
-  // Unified transport progress & score playhead mapping
+  // Cue-synced voice tracks bake preludeSec directly into the stereo WAV so t=0 aligns with music t=0.
+  const effectiveVoiceOffsetSec = voiceAudition?.cueSheet ? 0 : voiceOffsetSec;
+
+  // Unified transport progress & variable-tempo score playhead mapping
   const scoreDurationSec = useMemo(
     () =>
-      score.barCount * score.beatsPerMeasure * (60 / Math.max(30, score.tempo)),
-    [score.barCount, score.beatsPerMeasure, score.tempo]
+      getScoreTotalDurationSec(
+        score.barCount,
+        score.beatsPerMeasure,
+        score.tempo,
+        score.measureTimings
+      ),
+    [score.measureTimings, score.barCount, score.beatsPerMeasure, score.tempo]
   );
 
   const activeProgress = useMemo(() => {
@@ -745,27 +744,50 @@ export function ConductorWorkspace() {
     return notationPos.progress;
   }, [isPlayingLyriaTrack, audioCurrentTime, audioDuration, notationPos.progress]);
 
+  const lyriaVisualPosition = useMemo(() => {
+    if (!isPlayingLyriaTrack) return null;
+    return mapTimeSecToMeasureAndBeat(
+      audioCurrentTime,
+      score.barCount,
+      score.beatsPerMeasure,
+      score.tempo,
+      score.measureTimings
+    );
+  }, [
+    isPlayingLyriaTrack,
+    score.measureTimings,
+    audioCurrentTime,
+    score.barCount,
+    score.beatsPerMeasure,
+    score.tempo,
+  ]);
+
   const activeVisualMeasure = useMemo(() => {
-    if (isPlayingLyriaTrack) {
-      return Math.min(
-        score.barCount - 1,
-        Math.floor(activeProgress * score.barCount)
-      );
+    if (isPlayingLyriaTrack && lyriaVisualPosition) {
+      return lyriaVisualPosition.measureIndex;
     }
     return notationPos.currentMeasure;
-  }, [isPlayingLyriaTrack, activeProgress, score.barCount, notationPos.currentMeasure]);
+  }, [isPlayingLyriaTrack, lyriaVisualPosition, notationPos.currentMeasure]);
 
   const activeVisualBeat = useMemo(() => {
-    if (isPlayingLyriaTrack) {
-      const totalBeats = score.barCount * score.beatsPerMeasure;
-      return (activeProgress * totalBeats) % score.beatsPerMeasure;
+    if (isPlayingLyriaTrack && lyriaVisualPosition) {
+      return lyriaVisualPosition.beatInMeasure;
+    }
+    if (score.measureTimings && score.measureTimings.length > 0) {
+      const mIdx = Math.max(
+        0,
+        Math.min(score.measureTimings.length - 1, notationPos.currentMeasure)
+      );
+      const beatsBefore = mIdx * score.beatsPerMeasure;
+      return Math.max(0, notationPos.currentBeat - beatsBefore);
     }
     return notationPos.currentBeat % score.beatsPerMeasure;
   }, [
     isPlayingLyriaTrack,
-    activeProgress,
-    score.barCount,
+    lyriaVisualPosition,
+    score.measureTimings,
     score.beatsPerMeasure,
+    notationPos.currentMeasure,
     notationPos.currentBeat,
   ]);
 
@@ -773,8 +795,20 @@ export function ConductorWorkspace() {
 
   const activeElapsedSec = useMemo(() => {
     if (isPlayingLyriaTrack) return audioCurrentTime;
-    return notationPos.currentBeat * (60 / Math.max(30, score.tempo));
-  }, [isPlayingLyriaTrack, audioCurrentTime, notationPos.currentBeat, score.tempo]);
+    return mapCumulativeBeatToTimeSec(
+      notationPos.currentBeat,
+      score.beatsPerMeasure,
+      score.tempo,
+      score.measureTimings
+    );
+  }, [
+    isPlayingLyriaTrack,
+    audioCurrentTime,
+    score.measureTimings,
+    notationPos.currentBeat,
+    score.beatsPerMeasure,
+    score.tempo,
+  ]);
 
   // Track whether the user intentionally paused/stopped playback vs. music naturally ending
   const userStoppedRef = useRef(true);
@@ -783,7 +817,7 @@ export function ConductorWorkspace() {
     (startMusicSec: number) => {
       const vEl = voiceAudioRef.current;
       if (!syncVoiceWithMusic || !vEl) return;
-      const desired = startMusicSec - voiceOffsetSec;
+      const desired = startMusicSec - effectiveVoiceOffsetSec;
       if (desired >= 0) {
         if (!Number.isFinite(vEl.duration) || desired < vEl.duration - 0.05) {
           vEl.currentTime = desired;
@@ -807,7 +841,7 @@ export function ConductorWorkspace() {
           });
       }
     },
-    [syncVoiceWithMusic, voiceOffsetSec]
+    [syncVoiceWithMusic, effectiveVoiceOffsetSec]
   );
 
   // Keep Character Voice track locked in sync with Music transport
@@ -817,14 +851,14 @@ export function ConductorWorkspace() {
 
     if (!isAnyPlaying) {
       // Only pause voices if the user explicitly paused/stopped; never cut off an
-      // actor mid-sentence if the musical score finished a few seconds earlier.
+      // actor mid-sentence if the musical score finished a moment earlier.
       if (userStoppedRef.current && !vEl.paused) {
         vEl.pause();
       }
       return;
     }
 
-    const desiredVoiceTime = activeElapsedSec - voiceOffsetSec;
+    const desiredVoiceTime = activeElapsedSec - effectiveVoiceOffsetSec;
     if (desiredVoiceTime < 0) {
       if (!vEl.paused && !vEl.muted) vEl.pause();
       if (vEl.currentTime > 0.05) vEl.currentTime = 0;
@@ -840,7 +874,7 @@ export function ConductorWorkspace() {
       return;
     }
 
-    if (Math.abs(vEl.currentTime - desiredVoiceTime) > 0.35) {
+    if (Math.abs(vEl.currentTime - desiredVoiceTime) > 0.25) {
       vEl.currentTime = Math.max(0, desiredVoiceTime);
     }
     if (vEl.paused) {
@@ -852,7 +886,7 @@ export function ConductorWorkspace() {
     voiceAudition,
     isAnyPlaying,
     activeElapsedSec,
-    voiceOffsetSec,
+    effectiveVoiceOffsetSec,
   ]);
 
   const toggleTransport = useCallback(() => {
@@ -882,7 +916,12 @@ export function ConductorWorkspace() {
       engineRef.current?.pause();
     } else {
       userStoppedRef.current = false;
-      const startSec = notationPos.currentBeat * (60 / Math.max(30, score.tempo));
+      const startSec = mapCumulativeBeatToTimeSec(
+        notationPos.currentBeat,
+        score.beatsPerMeasure,
+        score.tempo,
+        score.measureTimings
+      );
       unlockAndSyncVoiceOnGesture(startSec);
       engineRef.current?.play();
     }
@@ -892,6 +931,8 @@ export function ConductorWorkspace() {
     unlockAndSyncVoiceOnGesture,
     notationPos.isPlaying,
     notationPos.currentBeat,
+    score.measureTimings,
+    score.beatsPerMeasure,
     score.tempo,
   ]);
 
@@ -924,7 +965,7 @@ export function ConductorWorkspace() {
         engineRef.current?.seekToProgress(clamped);
       }
       if (syncVoiceWithMusic && voiceAudioRef.current) {
-        const vTime = Math.max(0, targetSec - voiceOffsetSec);
+        const vTime = Math.max(0, targetSec - effectiveVoiceOffsetSec);
         voiceAudioRef.current.currentTime = Number.isFinite(
           voiceAudioRef.current.duration
         )
@@ -937,19 +978,33 @@ export function ConductorWorkspace() {
       audioDuration,
       scoreDurationSec,
       syncVoiceWithMusic,
-      voiceOffsetSec,
+      effectiveVoiceOffsetSec,
     ]
   );
 
   const handleSeekMeasure = useCallback(
     (measureIndex: number) => {
-      const ratio = measureIndex / Math.max(1, score.barCount);
+      let ratio = measureIndex / Math.max(1, score.barCount);
+      if (
+        score.measureTimings &&
+        score.measureTimings.length > measureIndex &&
+        scoreDurationSec > 0
+      ) {
+        ratio = score.measureTimings[measureIndex].startSec / scoreDurationSec;
+      }
       seekToRatio(ratio);
       if (!isAnyPlaying) {
         toggleTransport();
       }
     },
-    [score.barCount, seekToRatio, isAnyPlaying, toggleTransport]
+    [
+      score.barCount,
+      score.measureTimings,
+      scoreDurationSec,
+      seekToRatio,
+      isAnyPlaying,
+      toggleTransport,
+    ]
   );
 
   const handleAuditionNote = useCallback(
@@ -1040,7 +1095,6 @@ export function ConductorWorkspace() {
     rawText: string;
     stagingContext: typeof studio.stagingContext;
     psychometrics: typeof studio.psychometrics;
-    targetDurationSec?: number;
     onStage?: (stage: string) => void;
   }) => {
     const result = await runAsyncAudioJob<{
@@ -1048,6 +1102,8 @@ export function ConductorWorkspace() {
       mode?: string;
       lineCount?: number;
       durationSec?: number;
+      speechOnlySec?: number;
+      cueSheet?: DialogueCueSheet | null;
       language?: PerformanceLanguageId;
       languageLabel?: string;
       voiceAssignments?: Array<{ speaker: string; voiceName: string }>;
@@ -1058,6 +1114,11 @@ export function ConductorWorkspace() {
         lineCount: number;
         text?: string;
         preview: string;
+        startSec?: number;
+        endSec?: number;
+        trauma?: number;
+        entropy?: number;
+        isCuspRupture?: boolean;
       }>;
       error?: string;
     }>(
@@ -1067,7 +1128,6 @@ export function ConductorWorkspace() {
         stagingContext: params.stagingContext,
         actors: canonicalActors,
         psychometrics: params.psychometrics,
-        targetDurationSec: params.targetDurationSec,
         language: studio.performanceLanguage,
       },
       { onStage: params.onStage }
@@ -1085,6 +1145,8 @@ export function ConductorWorkspace() {
       sceneId: params.sceneKey,
       lineCount: result.data.lineCount,
       durationSec: result.data.durationSec,
+      speechOnlySec: result.data.speechOnlySec,
+      cueSheet: result.data.cueSheet ?? null,
       language: result.data.language ?? studio.performanceLanguage,
       languageLabel: result.data.languageLabel,
       _jobId: result.data._jobId,
@@ -1192,36 +1254,119 @@ export function ConductorWorkspace() {
           : studio.title;
         lastSceneLabel = sceneLabel;
 
-        const spec = buildSceneMovementSpec({
-          playTitle: studio.title,
-          playIntro: studio.playIntro,
-          playSetting: studio.playSetting,
-          scenes: studio.scenes,
-          sceneIndex: i,
-          fallbackStyleId: studio.styleId,
-          fallbackKeyRoot: studio.keyRoot,
-          fallbackTimeSignature: studio.timeSignature,
-          fallbackPsychometrics: studio.psychometrics,
-          actors: canonicalActors,
-          barCount: studio.barCount,
-          singText: wantsVoices ? false : studio.singText,
-          vocalStyle: studio.vocalStyle,
-          tempoOverride: studio.tempoOverride,
-          articulationOverride: studio.articulationOverride,
-          calculusAuthority: studio.calculusAuthority,
-          model: lyriaModel,
-          directorNote,
-          forceInstrumental: wantsVoices,
-          language: studio.performanceLanguage,
-        });
+        // 1. SPEECH-FIRST: SYNTHESIZE CHARACTER VOICES & EXACT TIMESTAMPS FIRST
+        let activeCueSheet: DialogueCueSheet | null = null;
+        if (wantsVoices && !cancelRef.current) {
+          const sceneText = isCurrentActive
+            ? studio.scriptText
+            : sc
+            ? formatSceneForDisplay(sc)
+            : "";
+          const sceneStaging = isCurrentActive
+            ? studio.stagingContext
+            : sc
+            ? {
+                playIntro: studio.playIntro,
+                playSetting: studio.playSetting,
+                sceneLabel,
+                sceneIntro: sc.intro,
+                sceneSetting: sc.setting,
+                stageDirections: sc.stageDirections,
+                dialogueLines: sc.dialogueLines,
+                interactions: sc.interactions,
+              }
+            : null;
+          const scenePerf = extractPerformanceLibretto({
+            rawText: sceneText,
+            staging: sceneStaging,
+          });
 
-        let musicDurationSec = 0;
-        let existingMusicUrl: string | undefined = isCurrentActive
-          ? studio.renderedAudio?.audioDataUrl
-          : studio.renderedSuite[sceneKey]?.audioDataUrl;
+          if (scenePerf.spokenLines.length === 0) {
+            if (total === 1 && mode === "voices") {
+              throw new Error(
+                "This scene has no spoken dialogue lines to voice."
+              );
+            }
+          } else {
+            setSuiteProgress({
+              current: stepIdx + 1,
+              total,
+              label: `Voices · ${sceneLabel}`,
+            });
+            setRenderStage(
+              `Recording natural cast performances & cue timestamps for ${sceneLabel}…`
+            );
 
-        // 1. MUSIC GENERATION
+            totalPayloadBytes += estimatePayloadBytes({
+              rawText: sceneText,
+              actors: canonicalActors,
+            });
+            pushStage(
+              `Queued /api/voice/perform (${scenePerf.spokenLines.length} lines · Speech-First)`
+            );
+
+            const vTrack = await synthesizeVoiceForScene({
+              sceneKey,
+              rawText: sceneText,
+              stagingContext: sceneStaging,
+              psychometrics: sc?.psychometrics ?? studio.psychometrics,
+              onStage: (stageMsg) => {
+                setRenderStage(`Voices · ${sceneLabel} — ${stageMsg}`);
+                pushStage(`Voices: ${stageMsg}`);
+              },
+            });
+
+            if (vTrack._jobId) voiceJobId = vTrack._jobId;
+            voiceOutputBytes += vTrack.byteLength ?? 0;
+            voiceDurationSecTotal += vTrack.durationSec ?? 0;
+            activeCueSheet = vTrack.cueSheet ?? null;
+
+            pushStage(
+              activeCueSheet
+                ? `Cue sheet locked (${activeCueSheet.cues.length} lines, ${activeCueSheet.totalTargetSec.toFixed(1)}s target incl. ${activeCueSheet.preludeSec.toFixed(1)}s prelude & ${activeCueSheet.cadenceTailSec.toFixed(1)}s cadence)`
+                : `Completed voice performance (${vTrack.durationSec ? `${vTrack.durationSec.toFixed(1)}s` : "ready"})`,
+              "ok"
+            );
+
+            studio.setVoiceTrackForScene(sceneKey, vTrack);
+            if (isCurrentActive) {
+              studio.setVoiceAudition(vTrack);
+            }
+            voicesCompleted += 1;
+          }
+        } else if (!studio.singText) {
+          // Reuse existing scene voice cueSheet when composing music after voices
+          activeCueSheet =
+            studio.renderedVoiceSuite[sceneKey]?.cueSheet ??
+            (isCurrentActive ? voiceAudition?.cueSheet ?? null : null);
+        }
+
+        // 2. SPEECH-SYNCED MUSIC COMPOSITION & RENDERING SECOND
         if (wantsMusic && !cancelRef.current) {
+          const spec = buildSceneMovementSpec({
+            playTitle: studio.title,
+            playIntro: studio.playIntro,
+            playSetting: studio.playSetting,
+            scenes: studio.scenes,
+            sceneIndex: i,
+            fallbackStyleId: studio.styleId,
+            fallbackKeyRoot: studio.keyRoot,
+            fallbackTimeSignature: studio.timeSignature,
+            fallbackPsychometrics: studio.psychometrics,
+            actors: canonicalActors,
+            barCount: studio.barCount,
+            singText: wantsVoices ? false : studio.singText,
+            vocalStyle: studio.vocalStyle,
+            tempoOverride: studio.tempoOverride,
+            articulationOverride: studio.articulationOverride,
+            calculusAuthority: studio.calculusAuthority,
+            model: lyriaModel,
+            directorNote,
+            forceInstrumental: wantsVoices || Boolean(activeCueSheet),
+            language: studio.performanceLanguage,
+            cueSheet: activeCueSheet,
+          });
+
           const baseSceneScore = isCurrentActive
             ? generateOrchestratedScore({
                 title: score.title,
@@ -1233,25 +1378,28 @@ export function ConductorWorkspace() {
                 tempoOverride: studio.tempoOverride,
                 articulationOverride: studio.articulationOverride,
                 barCount: studio.barCount,
-                singText: studio.singText,
+                singText: wantsVoices ? false : studio.singText,
                 vocalStyle: studio.vocalStyle,
                 lyricText: studio.scriptText,
                 stagingContext: studio.stagingContext,
                 sceneIndex: studio.activeSceneIndex,
                 totalScenes: Math.max(1, studio.scenes.length),
                 calculusAuthority: studio.calculusAuthority,
+                cueSheet: activeCueSheet,
               })
             : spec.score;
 
           if (musicEngine === "score_exact") {
-            // Compose real genre-authentic multi-stave music for this scene asynchronously
+            // Compose real genre-authentic multi-stave music locked to the dialogue tempo map
             setSuiteProgress({
               current: stepIdx + 1,
               total,
               label: `Composing Score · ${sceneLabel}`,
             });
             setRenderStage(
-              `Composing real ${baseSceneScore.style.name} multi-stave score for ${sceneLabel}…`
+              activeCueSheet
+                ? `Composing ${baseSceneScore.barCount}-bar speech-synced ${baseSceneScore.style.name} score (${activeCueSheet.totalTargetSec.toFixed(1)}s) for ${sceneLabel}…`
+                : `Composing real ${baseSceneScore.style.name} multi-stave score for ${sceneLabel}…`
             );
 
             const composePayload = {
@@ -1275,6 +1423,7 @@ export function ConductorWorkspace() {
               calculusAuthority: baseSceneScore.calculusAuthority,
               dialecticTelemetry: baseSceneScore.dialecticTelemetry,
               progression: baseSceneScore.progression,
+              measureTimings: baseSceneScore.measureTimings,
               actors: baseSceneScore.staves.map((s) => ({
                 actorId: s.actorId,
                 actorName: s.actorName,
@@ -1306,9 +1455,9 @@ export function ConductorWorkspace() {
 
             const payloadBytes = estimatePayloadBytes(composePayload);
             totalPayloadBytes += payloadBytes;
-            compiledPromptForAudit = `Exact Score Multi-Stave Composition · ${baseSceneScore.style.name} (${baseSceneScore.keyRoot} ${baseSceneScore.mode}, ${baseSceneScore.tempo} BPM, ${baseSceneScore.barCount} bars, ${singingVoiceCount} singing roles)\nIdiom: ${baseSceneScore.style.lyriaIdiom}`;
+            compiledPromptForAudit = `Exact Score Multi-Stave Composition · ${baseSceneScore.style.name} (${baseSceneScore.keyRoot} ${baseSceneScore.mode}, ${baseSceneScore.tempo} BPM, ${baseSceneScore.barCount} bars${activeCueSheet ? `, Cue-Locked ${activeCueSheet.totalTargetSec.toFixed(1)}s` : ""}, ${singingVoiceCount} singing roles)\nIdiom: ${baseSceneScore.style.lyriaIdiom}`;
             pushStage(
-              `Queued /api/score/compose (${Math.round(payloadBytes / 1024)} KB payload)`
+              `Queued /api/score/compose (${Math.round(payloadBytes / 1024)} KB payload${activeCueSheet ? `, ${baseSceneScore.barCount} speech-synced bars` : ""})`
             );
 
             const composeRes = await runAsyncJsonJob<{
@@ -1345,26 +1494,31 @@ export function ConductorWorkspace() {
             );
 
             studio.setComposedStavesForScene(sceneKey, composeRes.data.staves);
-            const finalScore = applyAiComposedMeasures(
-              baseSceneScore,
-              composeRes.data.staves
+            const finalScore = applyPracticumRefinements(
+              applyAiComposedMeasures(baseSceneScore, composeRes.data.staves),
+              studio.practicumConfig
             );
 
             // Render THAT EXACT WRITTEN SCORE note-for-note to stereo WAV audio
             setRenderStage(
-              `Rendering exact score notes to stereo concert-hall audio for ${sceneLabel}…`
+              `Rendering variable-tempo concert-hall audio for ${sceneLabel}…`
             );
-            pushStage("Synthesizing stereo WAV from written staves");
+            pushStage("Synthesizing stereo WAV from speech-synced staves");
             const wavRender = await renderScoreToWavDataUrl(finalScore, {
               mutedActors,
               soloActorId,
+              practicum: studio.practicumConfig,
+              cueSheet: activeCueSheet,
             });
-            musicDurationSec = wavRender.durationSec;
             musicDurationSecTotal += wavRender.durationSec;
             musicOutputBytes += wavRender.byteLength;
             musicMimeType = wavRender.mimeType;
+
+            const syncInfo = finalScore.syncMetrics
+              ? ` · tail Δ${finalScore.syncMetrics.tailSyncErrorSec.toFixed(2)}s · hit Δ${finalScore.syncMetrics.maxHitPointOffsetMs}ms · r=${finalScore.syncMetrics.psychometricCorrelation.toFixed(2)}`
+              : "";
             pushStage(
-              `Rendered exact-score WAV (${wavRender.durationSec.toFixed(1)}s)`,
+              `Rendered exact-score WAV (${wavRender.durationSec.toFixed(1)}s${syncInfo})`,
               "ok"
             );
 
@@ -1373,7 +1527,7 @@ export function ConductorWorkspace() {
               mimeType: wavRender.mimeType,
               model: "score-exact-wav" as const,
               lyrics: "",
-              compiledPrompt: `Exact Note-for-Note Score Render (${finalScore.style.name}, ${finalScore.keyRoot} ${finalScore.mode}, ${finalScore.barCount} bars)`,
+              compiledPrompt: `Exact Note-for-Note Score Render (${finalScore.style.name}, ${finalScore.keyRoot} ${finalScore.mode}, ${finalScore.barCount} bars${syncInfo})`,
               singText: finalScore.singText,
               vocalStyle: finalScore.vocalStyle,
               byteLength: wavRender.byteLength,
@@ -1385,37 +1539,43 @@ export function ConductorWorkspace() {
             if (isCurrentActive) {
               studio.setRenderedAudio(track);
             }
-            existingMusicUrl = track.audioDataUrl;
             musicCompleted += 1;
           } else {
-            // Optional Lyria 3 AI Orchestra + Gemini Audio-to-Score Transcription
+            // Lyria 3 AI Orchestra (dramatic-beat cadence splice to cueSheet) + Audio-to-Score Transcription
             setSuiteProgress({
               current: stepIdx + 1,
               total,
               label: `Lyria 3 Audio · ${sceneLabel}`,
             });
             setRenderStage(
-              `Generating Lyria 3 AI orchestral recording for ${sceneLabel}…`
+              activeCueSheet
+                ? `Scoring Lyria 3 dramatic beats & cadence tail to ${activeCueSheet.totalTargetSec.toFixed(1)}s for ${sceneLabel}…`
+                : `Generating Lyria 3 AI orchestral recording for ${sceneLabel}…`
             );
 
-            const musicPrompt = isCurrentActive
-              ? wantsVoices
-                ? compileLyriaOrchestrationPrompt(score, {
-                    directorNote,
-                    model: lyriaModel,
-                    forceInstrumental: true,
-                    language: studio.performanceLanguage,
-                  })
-                : compiledLyriaPrompt
-              : spec.prompt;
+            const musicPrompt = compileLyriaOrchestrationPrompt(baseSceneScore, {
+              directorNote,
+              model: lyriaModel,
+              forceInstrumental: wantsVoices || Boolean(activeCueSheet),
+              language: studio.performanceLanguage,
+            });
+
+            const dramaticBeats = activeCueSheet
+              ? partitionCueSheetIntoDramaticBeats(activeCueSheet, 3)
+              : undefined;
 
             const musicPayload = {
               prompt: musicPrompt,
               model: lyriaModel,
+              cueSheet: activeCueSheet ?? undefined,
+              dramaticBeats,
+              targetDurationSec: activeCueSheet?.totalTargetSec,
             };
             totalPayloadBytes += estimatePayloadBytes(musicPayload);
             compiledPromptForAudit = musicPrompt;
-            pushStage(`Queued /api/music/render (${lyriaModel})`);
+            pushStage(
+              `Queued /api/music/render (${lyriaModel}${dramaticBeats ? ` · ${dramaticBeats.length} dramatic beats → ${activeCueSheet?.totalTargetSec.toFixed(1)}s` : ""})`
+            );
 
             const musicRes = await runAsyncAudioJob<{
               audioDataUrl?: string;
@@ -1424,6 +1584,10 @@ export function ConductorWorkspace() {
               model?: LyriaModelId;
               compiledPrompt?: string;
               byteLength?: number;
+              durationSec?: number;
+              tailSyncErrorSec?: number;
+              beatCount?: number;
+              splicedToCueSheet?: boolean;
               notice?: string;
               error?: string;
             }>("/api/music/render", musicPayload, {
@@ -1466,10 +1630,15 @@ export function ConductorWorkspace() {
             };
 
             musicOutputBytes += track.byteLength;
+            if (typeof musicRes.data.durationSec === "number") {
+              musicDurationSecTotal += musicRes.data.durationSec;
+            }
             musicMimeType = track.mimeType;
             compiledPromptForAudit = track.compiledPrompt;
             pushStage(
-              `Downloaded Lyria 3 audio (${Math.round(track.byteLength / 1024)} KB)`,
+              musicRes.data.splicedToCueSheet
+                ? `Lyria 3 cadence-spliced (${musicRes.data.durationSec?.toFixed(1) ?? "?"}s, ${musicRes.data.beatCount ?? 1} beat(s), tail Δ${musicRes.data.tailSyncErrorSec?.toFixed(2) ?? "0.00"}s)`
+                : `Downloaded Lyria 3 audio (${Math.round(track.byteLength / 1024)} KB)`,
               "ok"
             );
 
@@ -1477,10 +1646,8 @@ export function ConductorWorkspace() {
             if (isCurrentActive) {
               studio.setRenderedAudio(track);
             }
-            existingMusicUrl = track.audioDataUrl;
 
             // Transcribe the actual Lyria 3 audio onto the Conductor Multi-Stave Score
-            // Pass sourceJobId so server reads RAM buffer directly (zero multi-MB upload!).
             if (!cancelRef.current) {
               setRenderStage(
                 `Transcribing Lyria 3 audio onto the Conductor Multi-Stave Score for ${sceneLabel}…`
@@ -1563,99 +1730,6 @@ export function ConductorWorkspace() {
 
             musicCompleted += 1;
           }
-        }
-
-        // 2. SPOKEN / SINGING CHARACTER VOICES
-        if (wantsVoices && !cancelRef.current) {
-          const sceneText = isCurrentActive
-            ? studio.scriptText
-            : sc
-            ? formatSceneForDisplay(sc)
-            : "";
-          const sceneStaging = isCurrentActive
-            ? studio.stagingContext
-            : sc
-            ? {
-                playIntro: studio.playIntro,
-                playSetting: studio.playSetting,
-                sceneLabel,
-                sceneIntro: sc.intro,
-                sceneSetting: sc.setting,
-                stageDirections: sc.stageDirections,
-                dialogueLines: sc.dialogueLines,
-                interactions: sc.interactions,
-              }
-            : null;
-          const scenePerf = extractPerformanceLibretto({
-            rawText: sceneText,
-            staging: sceneStaging,
-          });
-
-          if (scenePerf.spokenLines.length === 0) {
-            if (total === 1 && mode === "voices") {
-              throw new Error(
-                "This scene has no spoken dialogue lines to voice."
-              );
-            }
-            continue;
-          }
-
-          setSuiteProgress({
-            current: stepIdx + 1,
-            total,
-            label: `Voices · ${sceneLabel}`,
-          });
-          setRenderStage(
-            `Generating character voices in play order for ${sceneLabel}…`
-          );
-
-          let targetDurationSec: number | undefined;
-          if (paceVoiceToFullTrack) {
-            if (musicDurationSec > 12) {
-              targetDurationSec = Math.max(12, musicDurationSec - voiceOffsetSec);
-            } else if (existingMusicUrl) {
-              const measured = await probeAudioDurationSec(existingMusicUrl);
-              if (measured > 12) {
-                targetDurationSec = Math.max(12, measured - voiceOffsetSec);
-              }
-            } else if (isCurrentActive && scoreDurationSec > 12) {
-              targetDurationSec = Math.max(12, scoreDurationSec - voiceOffsetSec);
-            }
-          }
-
-          totalPayloadBytes += estimatePayloadBytes({
-            rawText: sceneText,
-            actors: canonicalActors,
-          });
-          pushStage(
-            `Queued /api/voice/perform (${scenePerf.spokenLines.length} dialogue turns)`
-          );
-
-          const vTrack = await synthesizeVoiceForScene({
-            sceneKey,
-            rawText: sceneText,
-            stagingContext: sceneStaging,
-            psychometrics: sc?.psychometrics ?? studio.psychometrics,
-            targetDurationSec,
-            onStage: (stageMsg) => {
-              setRenderStage(`Voices · ${sceneLabel} — ${stageMsg}`);
-              pushStage(`Voices: ${stageMsg}`);
-            },
-          });
-
-          if (vTrack._jobId) voiceJobId = vTrack._jobId;
-          voiceOutputBytes += vTrack.byteLength ?? 0;
-          voiceDurationSecTotal += vTrack.durationSec ?? 0;
-          pushStage(
-            `Completed voice performance (${vTrack.durationSec ? `${vTrack.durationSec.toFixed(1)}s` : "ready"})`,
-            "ok"
-          );
-
-          studio.setVoiceTrackForScene(sceneKey, vTrack);
-          if (isCurrentActive) {
-            studio.setVoiceAudition(vTrack);
-          }
-          voicesCompleted += 1;
         }
       }
 
@@ -1795,10 +1869,12 @@ export function ConductorWorkspace() {
         return;
       }
 
-      // Render live written score honoring active Mute/Solo state
+      // Render live written score honoring active Mute/Solo & speech-synced cue sheet
       const wav = await renderScoreToWavDataUrl(score, {
         mutedActors,
         soloActorId,
+        practicum: studio.practicumConfig,
+        cueSheet: !studio.singText ? (voiceAudition?.cueSheet ?? null) : null,
       });
       const a = document.createElement("a");
       a.href = wav.audioDataUrl;
@@ -1841,6 +1917,7 @@ export function ConductorWorkspace() {
       let orderedScenes: Array<{
         musicDataUrl?: string | null;
         voiceDataUrl?: string | null;
+        cueSheet?: DialogueCueSheet | null;
       }>;
 
       if (suiteMovements.length > 1) {
@@ -1849,6 +1926,7 @@ export function ConductorWorkspace() {
           .map((m) => ({
             musicDataUrl: m.track?.audioDataUrl ?? null,
             voiceDataUrl: m.voiceTrack?.audioDataUrl ?? null,
+            cueSheet: m.voiceTrack?.cueSheet ?? null,
           }));
       } else {
         const hasCustomMix = mutedActors.size > 0 || soloActorId !== null;
@@ -1861,6 +1939,8 @@ export function ConductorWorkspace() {
           const wav = await renderScoreToWavDataUrl(score, {
             mutedActors,
             soloActorId,
+            practicum: studio.practicumConfig,
+            cueSheet: voiceAudition?.cueSheet ?? null,
           });
           musicUrl = wav.audioDataUrl;
         }
@@ -1868,14 +1948,16 @@ export function ConductorWorkspace() {
           {
             musicDataUrl: musicUrl,
             voiceDataUrl: voiceAudition?.audioDataUrl ?? null,
+            cueSheet: voiceAudition?.cueSheet ?? null,
           },
         ];
       }
 
       const blob = await mixMusicAndVoiceScenesToWavBlob({
         scenes: orderedScenes,
-        voiceOffsetSec,
+        voiceOffsetSec: effectiveVoiceOffsetSec,
         musicDuckGain: musicBedLevel,
+        sidechainCarveDb: studio.practicumConfig.sidechainVocalCarveDb,
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -2241,6 +2323,9 @@ export function ConductorWorkspace() {
           </Link>
         </div>
       </div>
+
+      {/* AUTOMATIC CLOUD SESSION CONTINUITY & SNAPSHOTS */}
+      <CloudSessionsBar />
 
       {/* CLEAN 3-STEP WORKSPACE */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -2627,21 +2712,23 @@ export function ConductorWorkspace() {
           <div className="border-t border-[var(--ui-border)] pt-3">
             <button
               type="button"
+              aria-expanded={showAdvanced}
               onClick={() => setShowAdvanced((v) => !v)}
-              className="flex w-full items-center justify-between text-left text-xs font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+              className="group flex w-full items-center justify-between text-left text-xs font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
             >
               <span className="inline-flex items-center gap-1.5">
-                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
                 <span>Advanced Settings (Calculus, Libretto &amp; Staging)</span>
               </span>
-              {showAdvanced ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-300 ${
+                  showAdvanced ? "rotate-180 text-[var(--ui-accent)]" : ""
+                }`}
+                style={{ transitionTimingFunction: "var(--ease-architectural)" }}
+              />
             </button>
 
-            {showAdvanced && (
+            <VelvetAccordion open={showAdvanced}>
               <div className="mt-3 space-y-4 border-t border-[var(--ui-border)] pt-3 text-xs">
                 {/* Psychometric Sliders */}
                 <div className="space-y-2.5">
@@ -2753,11 +2840,11 @@ export function ConductorWorkspace() {
                     placeholder="Optional conductor note for Lyria 3"
                     className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)]"
                   />
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-4">
                     <button
                       type="button"
                       onClick={() => setShowPromptPreview((v) => !v)}
-                      className="text-[11px] font-medium text-[var(--ui-accent)] hover:underline"
+                      className="link-archival text-[11px] font-medium text-[var(--ui-accent)]"
                     >
                       {showPromptPreview
                         ? "Hide Lyria Prompt"
@@ -2766,7 +2853,7 @@ export function ConductorWorkspace() {
                     <button
                       type="button"
                       onClick={() => setShowDialectic((v) => !v)}
-                      className="text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:underline"
+                      className="link-archival text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                     >
                       {showDialectic
                         ? "Hide P57 Dialectic Panel"
@@ -2775,21 +2862,21 @@ export function ConductorWorkspace() {
                     <button
                       type="button"
                       onClick={() => setShowAuditLog((v) => !v)}
-                      className="text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:underline"
+                      className="link-archival text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                     >
                       {showAuditLog
                         ? "Hide Generation Log"
                         : `Generation Log & Analysis (${auditRecords.length})`}
                     </button>
                   </div>
-                  {showPromptPreview && (
-                    <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-2.5 font-mono-tabular text-[10px] text-[var(--ui-ink-secondary)]">
+                  <VelvetAccordion open={showPromptPreview}>
+                    <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-2.5 font-mono-tabular text-[10px] text-[var(--ui-ink-secondary)]">
                       {compiledLyriaPrompt}
                     </pre>
-                  )}
+                  </VelvetAccordion>
                 </div>
               </div>
-            )}
+            </VelvetAccordion>
           </div>
         </section>
 
@@ -2940,7 +3027,7 @@ export function ConductorWorkspace() {
                 type="button"
                 disabled={isGenerating}
                 onClick={() => void handleGenerate("both")}
-                className="flex flex-col items-start gap-0.5 rounded bg-[var(--ui-accent)] px-3.5 py-2.5 text-left text-[var(--ui-accent-ink)] transition-colors hover:bg-[var(--ui-accent-hover)] disabled:opacity-55"
+                className="btn-sheen flex flex-col items-start gap-0.5 rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-3.5 py-2.5 text-left text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-55"
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                   {activeGenerationMode === "both" ? (
@@ -2974,7 +3061,7 @@ export function ConductorWorkspace() {
                     performanceLibretto.spokenLines.length === 0)
                 }
                 onClick={() => void handleGenerate("voices")}
-                className="flex flex-col items-start gap-0.5 rounded border border-[var(--ui-ink)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-left text-[var(--ui-ink)] transition-colors hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)] disabled:opacity-50"
+                className="btn-sheen flex flex-col items-start gap-0.5 rounded-[var(--ui-radius-card)] border border-[var(--ui-ink)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-left text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)] disabled:opacity-50"
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                   {activeGenerationMode === "voices" ? (
@@ -3006,7 +3093,7 @@ export function ConductorWorkspace() {
                 type="button"
                 disabled={isGenerating}
                 onClick={() => void handleGenerate("music")}
-                className="flex flex-col items-start gap-0.5 rounded bg-[var(--ui-inverse-bg)] px-3.5 py-2.5 text-left text-[var(--ui-inverse-ink)] transition-colors hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-55"
+                className="btn-sheen flex flex-col items-start gap-0.5 rounded-[var(--ui-radius-card)] bg-[var(--ui-inverse-bg)] px-3.5 py-2.5 text-left text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-55"
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                   {activeGenerationMode === "music" ? (
@@ -3069,7 +3156,7 @@ export function ConductorWorkspace() {
             )}
 
             {renderNotice && (
-              <div className="rounded border border-[var(--ui-accent-secondary)]/40 bg-[var(--ui-accent-soft)] px-3 py-2 text-xs text-[#6B501E]">
+              <div className="rounded border border-[var(--ui-accent-secondary)]/40 bg-[var(--ui-accent-soft)] px-3 py-2 text-xs text-[var(--ui-ink)]">
                 {renderNotice}
               </div>
             )}
@@ -3178,18 +3265,14 @@ export function ConductorWorkspace() {
                         .join(" · ")}
                     </span>
                   </span>
-                  <div className="flex items-center gap-3">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--ui-ink-secondary)]">
-                      <input
-                        type="checkbox"
-                        checked={paceVoiceToFullTrack}
-                        onChange={(e) =>
-                          setPaceVoiceToFullTrack(e.target.checked)
-                        }
-                        className="accent-[var(--ui-accent)]"
-                      />
-                      <span>Pace across track</span>
-                    </label>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {score.syncMetrics && voiceAudition.cueSheet && (
+                      <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-secondary)]">
+                        Cue-Locked · {voiceAudition.cueSheet.cues.length} lines ·{" "}
+                        {score.barCount} bars · Δ
+                        {score.syncMetrics.tailSyncErrorSec.toFixed(2)}s
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => setSyncVoiceWithMusic((v) => !v)}
@@ -3301,23 +3384,32 @@ export function ConductorWorkspace() {
 
                 {syncVoiceWithMusic && (
                   <div className="grid grid-cols-1 gap-3 text-[11px] sm:grid-cols-2">
-                    <div className="flex items-center gap-2">
-                      <span className="shrink-0 text-[var(--ui-ink-secondary)]">
-                        Voice Delay +{voiceOffsetSec.toFixed(1)}s
-                      </span>
-                      <input
-                        type="range"
-                        aria-label="Voice entry delay"
-                        min={0}
-                        max={8}
-                        step={0.5}
-                        value={voiceOffsetSec}
-                        onChange={(e) =>
-                          setVoiceOffsetSec(Number(e.target.value))
-                        }
-                        className="archival-slider"
-                      />
-                    </div>
+                    {voiceAudition.cueSheet ? (
+                      <div className="flex items-center gap-2 font-mono-tabular text-[11px] text-[var(--ui-ink-secondary)]">
+                        <span>
+                          Speech-First Lock · {voiceAudition.cueSheet.preludeSec.toFixed(1)}s
+                          prelude · {voiceAudition.cueSheet.cadenceTailSec.toFixed(1)}s cadence
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <span className="shrink-0 text-[var(--ui-ink-secondary)]">
+                          Voice Delay +{voiceOffsetSec.toFixed(1)}s
+                        </span>
+                        <input
+                          type="range"
+                          aria-label="Voice entry delay"
+                          min={0}
+                          max={8}
+                          step={0.5}
+                          value={voiceOffsetSec}
+                          onChange={(e) =>
+                            setVoiceOffsetSec(Number(e.target.value))
+                          }
+                          className="archival-slider"
+                        />
+                      </div>
+                    )}
                     <div className="flex items-center gap-2">
                       <span className="shrink-0 text-[var(--ui-ink-secondary)]">
                         Music Under Speech {Math.round(musicBedLevel * 100)}%
@@ -3816,36 +3908,38 @@ export function ConductorWorkspace() {
               </div>
             </div>
 
-            {conservatoryTab === "practicum" && (
-              <PracticumQualityDeck
-                score={displayedScore}
-                compiledLyriaPrompt={compiledLyriaPrompt}
-                onApplyCorrectiveLyriaNote={(note) => setDirectorNote(note)}
-              />
-            )}
-            {conservatoryTab === "genre_qa" && (
-              <GenreQaJuryPanel
-                score={displayedScore}
-                compiledLyriaPrompt={compiledLyriaPrompt}
-                onApplyCorrectiveLyriaNote={(note) => setDirectorNote(note)}
-              />
-            )}
-            {conservatoryTab === "timeline" && <MasterPerformancePanel />}
-            {conservatoryTab === "podium" && (
-              <LivePerturbationPodium
-                currentMeasure={activeVisualMeasure}
-                isPlaying={isAnyPlaying}
-                onImmediateScansionTrigger={() => {
-                  pendingImmediateScansionRef.current = true;
-                }}
-              />
-            )}
-            {conservatoryTab === "gottman" && <GottmanDyadMatrix />}
+            <div key={conservatoryTab} className="tab-crossfade">
+              {conservatoryTab === "practicum" && (
+                <PracticumQualityDeck
+                  score={displayedScore}
+                  compiledLyriaPrompt={compiledLyriaPrompt}
+                  onApplyCorrectiveLyriaNote={(note) => setDirectorNote(note)}
+                />
+              )}
+              {conservatoryTab === "genre_qa" && (
+                <GenreQaJuryPanel
+                  score={displayedScore}
+                  compiledLyriaPrompt={compiledLyriaPrompt}
+                  onApplyCorrectiveLyriaNote={(note) => setDirectorNote(note)}
+                />
+              )}
+              {conservatoryTab === "timeline" && <MasterPerformancePanel />}
+              {conservatoryTab === "podium" && (
+                <LivePerturbationPodium
+                  currentMeasure={activeVisualMeasure}
+                  isPlaying={isAnyPlaying}
+                  onImmediateScansionTrigger={() => {
+                    pendingImmediateScansionRef.current = true;
+                  }}
+                />
+              )}
+              {conservatoryTab === "gottman" && <GottmanDyadMatrix />}
+            </div>
           </section>
 
           {/* Optional P57 Dialectic Topology (only shown when explicitly enabled in Advanced Settings) */}
           {showDialectic && (
-            <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
+            <section className="velvet-modal rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
               <div className="mb-3 flex items-center justify-between border-b border-[var(--ui-border)] pb-2">
                 <h3 className="font-display text-base font-semibold text-[var(--ui-ink)]">
                   P57 Dialectic &amp; Interaction Topology
@@ -3853,7 +3947,7 @@ export function ConductorWorkspace() {
                 <button
                   type="button"
                   onClick={() => setShowDialectic(false)}
-                  className="text-xs text-[var(--ui-ink-muted)] hover:text-[var(--ui-ink)]"
+                  className="link-archival text-xs text-[var(--ui-ink-muted)] hover:text-[var(--ui-ink)]"
                 >
                   Close
                 </button>
@@ -3866,14 +3960,16 @@ export function ConductorWorkspace() {
           )}
 
           {showAuditLog && (
-            <GenerationAuditPanel
-              records={auditRecords}
-              onClear={() => {
-                clearGenerationAuditRecords();
-                setAuditRecords([]);
-              }}
-              onClose={() => setShowAuditLog(false)}
-            />
+            <div className="velvet-modal">
+              <GenerationAuditPanel
+                records={auditRecords}
+                onClear={() => {
+                  clearGenerationAuditRecords();
+                  setAuditRecords([]);
+                }}
+                onClose={() => setShowAuditLog(false)}
+              />
+            </div>
           )}
         </div>
       </div>

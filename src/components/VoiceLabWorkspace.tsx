@@ -566,7 +566,7 @@ export function VoiceLabWorkspace() {
               <button
                 type="button"
                 onClick={() => void startRecording()}
-                className="inline-flex items-center gap-2 rounded bg-[var(--ui-accent)] px-4 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
+                className="btn-sheen inline-flex items-center gap-2 rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-4 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
               >
                 <Mic className="h-4 w-4" />
                 <span>Record Microphone</span>
@@ -575,7 +575,7 @@ export function VoiceLabWorkspace() {
               <button
                 type="button"
                 onClick={stopRecording}
-                className="inline-flex items-center gap-2 rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)]"
+                className="btn-sheen inline-flex items-center gap-2 rounded-[var(--ui-radius-card)] bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)]"
               >
                 <MicOff className="h-4 w-4" />
                 <span>Stop Recording</span>
@@ -601,7 +601,7 @@ export function VoiceLabWorkspace() {
                 type="button"
                 onClick={() => void handleAnalyzeAudio()}
                 disabled={isAnalyzing}
-                className="inline-flex w-full items-center justify-center gap-2 rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-60"
+                className="btn-sheen inline-flex w-full items-center justify-center gap-2 rounded-[var(--ui-radius-card)] bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-60"
               >
                 {isAnalyzing ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -639,7 +639,7 @@ export function VoiceLabWorkspace() {
               </p>
             </div>
           ) : (
-            <div className="space-y-5">
+            <div key={result.label} className="tab-crossfade space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
@@ -727,7 +727,7 @@ export function VoiceLabWorkspace() {
                       false
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
+                  className="btn-sheen inline-flex items-center gap-1.5 rounded-[var(--ui-radius-card)] bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
                 >
                   <Music className="h-3.5 w-3.5" />
                   <span>Compose Instrumental Score in Studio</span>
@@ -746,7 +746,7 @@ export function VoiceLabWorkspace() {
                       true
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded bg-[var(--ui-accent)] px-4 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
+                  className="btn-sheen inline-flex items-center gap-1.5 rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-4 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>Compose Sung Libretto Setting in Studio</span>
@@ -764,10 +764,11 @@ export function VoiceLabWorkspace() {
             Saved Voice Analyses (Firebase)
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {visibleSavedAnalyses.map((item) => (
+            {visibleSavedAnalyses.map((item, idx) => (
               <div
                 key={item.id}
-                className="flex flex-col justify-between rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4"
+                style={{ "--stagger": Math.min(idx, 6) } as React.CSSProperties}
+                className="arch-card arch-cascade-item flex flex-col justify-between rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -797,7 +798,7 @@ export function VoiceLabWorkspace() {
                     τ={item.psychometrics.trauma.toFixed(2)} · H=
                     {item.psychometrics.entropy.toFixed(2)}
                   </span>
-                  <div className="flex gap-2">
+                  <div className="flex gap-3">
                     <button
                       type="button"
                       onClick={() =>
@@ -810,7 +811,7 @@ export function VoiceLabWorkspace() {
                           false
                         )
                       }
-                      className="text-xs font-medium text-[var(--ui-ink)] underline"
+                      className="link-archival text-xs font-medium text-[var(--ui-ink)]"
                     >
                       Instrumental
                     </button>
@@ -826,7 +827,7 @@ export function VoiceLabWorkspace() {
                           true
                         )
                       }
-                      className="text-xs font-semibold text-[var(--ui-accent)] underline"
+                      className="link-archival text-xs font-semibold text-[var(--ui-accent)]"
                     >
                       Sung
                     </button>

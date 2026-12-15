@@ -1,10 +1,17 @@
 import {
   extractPerformanceLibretto,
   type DialecticalInteraction,
+  type DialogueCueSheet,
   type DialogueTurn,
   type PlayScene,
   type PlayStagingContext,
 } from "./play-script-parser";
+import {
+  compileDialogueTempoMap,
+  computeSyncQualityMetrics,
+  type MeasureTiming,
+  type SyncQualityMetrics,
+} from "./dialogue-tempo-map";
 import {
   computeBiasSusceptibilityScore,
   computeDarkTriadComposite,
@@ -16,9 +23,12 @@ import { stripProtectedNamesForLyria } from "./lyria-prompt-recovery";
 
 export type {
   DialecticalInteraction,
+  DialogueCueSheet,
   DialogueTurn,
+  MeasureTiming,
   PlayScene,
   PlayStagingContext,
+  SyncQualityMetrics,
 };
 
 export type InstrumentFamily =
@@ -500,6 +510,9 @@ export interface GeneratedScore {
   dialecticTelemetry: DialecticTelemetry;
   progression: ChordEvent[];
   staves: ActorStave[];
+  measureTimings?: MeasureTiming[];
+  cueSheet?: DialogueCueSheet | null;
+  syncMetrics?: SyncQualityMetrics | null;
 }
 
 export interface AiComposedNotePayload {
@@ -3047,6 +3060,8 @@ export interface GenerateScoreInput {
   calculusAuthority?: number;
   leitmotifPitchClasses?: Record<string, number[]>;
   forcedScansionMeasures?: number[];
+  cueSheet?: DialogueCueSheet | null;
+  measureTimings?: MeasureTiming[];
 }
 
 export function generateOrchestratedScore(
@@ -3058,7 +3073,6 @@ export function generateOrchestratedScore(
   const keyRoot = input.keyRoot || "D";
   const timeSignature = input.timeSignature || style.defaultTimeSignature || "4/4";
   const beatsPerMeasure = parseBeatsPerMeasure(timeSignature);
-  const barCount = Math.max(4, Math.min(64, Math.round(input.barCount ?? 16)));
   const calculusAuthority = clamp01(input.calculusAuthority ?? 0.5);
   const psych = input.psychometrics;
   const vocalStyle: VocalStyle = input.vocalStyle ?? "art_song";
@@ -3091,7 +3105,38 @@ export function generateOrchestratedScore(
           style.baseTempo *
             (0.9 + psych.entropy * 0.22 - psych.stability * 0.08 + psych.disc.D * 0.06)
         );
-  const tempo = clamp(tempoRaw, 42, 240);
+  const baseTempo = clamp(tempoRaw, 42, 240);
+
+  // Speech-First Synchronization: derive exact variable-tempo MeasureTiming[] from real DialogueCueSheet
+  let resolvedMeasureTimings: MeasureTiming[] | undefined = input.measureTimings;
+  let resolvedSyncMetrics: SyncQualityMetrics | null = null;
+  let tempo = baseTempo;
+  let barCount = Math.max(4, Math.min(64, Math.round(input.barCount ?? 16)));
+
+  if (!resolvedMeasureTimings && input.cueSheet && input.cueSheet.cues.length > 0) {
+    const compiledMap = compileDialogueTempoMap(input.cueSheet, {
+      baseTempo,
+      beatsPerMeasure,
+      scenePsychometrics: psych,
+      maxBars: 64,
+    });
+    resolvedMeasureTimings = compiledMap.measureTimings;
+    resolvedSyncMetrics = compiledMap.syncMetrics;
+    barCount = compiledMap.barCount;
+    tempo = compiledMap.effectiveTempo;
+  } else if (resolvedMeasureTimings && resolvedMeasureTimings.length > 0) {
+    barCount = Math.max(4, Math.min(64, resolvedMeasureTimings.length));
+    tempo = Math.round(
+      resolvedMeasureTimings.reduce((s, m) => s + m.tempo, 0) /
+        resolvedMeasureTimings.length
+    );
+    if (input.cueSheet) {
+      resolvedSyncMetrics = computeSyncQualityMetrics(
+        input.cueSheet,
+        resolvedMeasureTimings
+      );
+    }
+  }
 
   // Borromean Stability Index & Ising Coupling J
   const rsiDiff = Math.max(
@@ -3267,20 +3312,35 @@ export function generateOrchestratedScore(
     for (let m = 0; m < barCount; m++) {
       const chord = progression[m];
       const phrasePos = m / Math.max(1, barCount - 1);
-      const localTrauma = Number(
-        clamp01(
-          psych.trauma +
-            Math.sin(phrasePos * Math.PI) * 0.12 +
-            (dossier.darkTriadComposite - 0.35) * 0.14 * calculusAuthority
-        ).toFixed(2)
-      );
-      const localEntropy = Number(
-        clamp01(
-          psych.entropy +
-            Math.cos((m + actorIdx) * 0.9) * 0.08 +
-            (dossier.ocean.N - 0.5) * 0.12 * calculusAuthority
-        ).toFixed(2)
-      );
+      const timing = resolvedMeasureTimings?.[m];
+      const localTrauma = timing
+        ? Number(
+            clamp01(
+              timing.linePsychometrics.trauma +
+                (dossier.darkTriadComposite - 0.35) * 0.08 * calculusAuthority
+            ).toFixed(2)
+          )
+        : Number(
+            clamp01(
+              psych.trauma +
+                Math.sin(phrasePos * Math.PI) * 0.12 +
+                (dossier.darkTriadComposite - 0.35) * 0.14 * calculusAuthority
+            ).toFixed(2)
+          );
+      const localEntropy = timing
+        ? Number(
+            clamp01(
+              timing.linePsychometrics.entropy +
+                (dossier.ocean.N - 0.5) * 0.06 * calculusAuthority
+            ).toFixed(2)
+          )
+        : Number(
+            clamp01(
+              psych.entropy +
+                Math.cos((m + actorIdx) * 0.9) * 0.08 +
+                (dossier.ocean.N - 0.5) * 0.12 * calculusAuthority
+            ).toFixed(2)
+          );
       const localLyapunov = Number(
         clamp(lyapunov + (localTrauma - psych.trauma) * 0.8, -0.8, 1.5).toFixed(2)
       );
@@ -3297,8 +3357,12 @@ export function generateOrchestratedScore(
       );
       const isScansion =
         forcedScansions.has(m) ||
+        Boolean(timing?.isCuspRupture) ||
         (cuspDiscriminant <= 0 && localTrauma >= 0.72 && (m % 3 === 1 || m === barCount - 2));
-      const pointDeCapiton = m === barCount - 1 || (m > 0 && m % 4 === 3 && !isScansion);
+      const pointDeCapiton =
+        m === barCount - 1 ||
+        Boolean(timing?.isCadenceTail) ||
+        (m > 0 && m % 4 === 3 && !isScansion);
 
       const urlinieOffset = urlinieSteps[Math.min(urlinieSteps.length - 1, Math.floor(phrasePos * urlinieSteps.length))];
       const urliniePc = (rootPc + urlinieOffset) % 12;
@@ -3317,13 +3381,26 @@ export function generateOrchestratedScore(
           ? "staccato"
           : style.defaultArticulation);
 
+      // Leave breathing space beneath dense spoken dialogue; swell on pauses & cadence tail
+      const speechBreathDelta =
+        timing && !effectiveSingText
+          ? timing.speechDensity >= 0.55
+            ? -12
+            : timing.isCadenceTail
+            ? 4
+            : timing.speechDensity <= 0.15
+            ? 6
+            : 0
+          : 0;
+
       const baseVel = Math.round(
         clamp(
           58 +
             localTrauma * 28 +
             dossier.disc.D * 22 +
+            speechBreathDelta +
             (discourse === "Master" ? 12 : discourse === "Analyst" ? -10 : 0) * calculusAuthority,
-          36,
+          34,
           122
         )
       );
@@ -3914,7 +3991,16 @@ export function generateOrchestratedScore(
         vocalMod,
       };
 
-      const rawLyric = isSinging ? actorBarLyrics?.get(m) : undefined;
+      const timingSpeakerMatch =
+        timing?.activeSpeaker &&
+        (timing.activeSpeaker.toLowerCase() === actor.name.toLowerCase() ||
+          normalizeCharacterName(timing.activeSpeaker) ===
+            normalizeCharacterName(actor.name));
+      const rawLyric = isSinging
+        ? actorBarLyrics?.get(m)
+        : timingSpeakerMatch && timing?.activeLineText
+        ? timing.activeLineText.slice(0, 68)
+        : undefined;
       measures.push({
         measureIndex: m,
         chordSymbol: chord.symbol,
@@ -3984,6 +4070,9 @@ export function generateOrchestratedScore(
     dialecticTelemetry,
     progression,
     staves,
+    measureTimings: resolvedMeasureTimings,
+    cueSheet: input.cueSheet ?? null,
+    syncMetrics: resolvedSyncMetrics,
   };
 }
 
@@ -4424,19 +4513,68 @@ function buildTrackChunk(events: number[]): number[] {
 export function exportScoreToMidi(score: GeneratedScore): Uint8Array {
   const ticksPerBeat = 480;
   const tracks: number[][] = [];
+  const timings =
+    score.measureTimings && score.measureTimings.length === score.barCount
+      ? score.measureTimings
+      : null;
 
   // Track 0: Tempo & Time Signature Meta Track
-  const mpq = Math.round(60_000_000 / Math.max(30, score.tempo));
   const [tsNumStr, tsDenStr] = score.timeSignature.split("/");
   const tsNum = Number(tsNumStr) || 4;
   const tsDen = Number(tsDenStr) || 4;
   const tsDenPow = Math.max(0, Math.round(Math.log2(tsDen)));
 
-  const metaEvents: number[] = [
-    0x00, 0xff, 0x51, 0x03, (mpq >>> 16) & 0xff, (mpq >>> 8) & 0xff, mpq & 0xff,
-    0x00, 0xff, 0x58, 0x04, tsNum & 0xff, tsDenPow & 0xff, 24, 8,
-    0x00, 0xff, 0x2f, 0x00,
+  const barStartTicks: number[] = [];
+  const metaEvs: Array<{ tick: number; bytes: number[] }> = [
+    { tick: 0, bytes: [0xff, 0x58, 0x04, tsNum & 0xff, tsDenPow & 0xff, 24, 8] },
   ];
+
+  if (timings) {
+    let beatsAccum = 0;
+    for (let b = 0; b < timings.length; b++) {
+      const mt = timings[b];
+      const barTick = Math.round(beatsAccum * ticksPerBeat);
+      barStartTicks.push(barTick);
+      const mpq = Math.round(60_000_000 / Math.max(30, mt.tempo));
+      metaEvs.push({
+        tick: barTick,
+        bytes: [
+          0xff,
+          0x51,
+          0x03,
+          (mpq >>> 16) & 0xff,
+          (mpq >>> 8) & 0xff,
+          mpq & 0xff,
+        ],
+      });
+      beatsAccum += mt.beatsInMeasure;
+    }
+  } else {
+    const mpq = Math.round(60_000_000 / Math.max(30, score.tempo));
+    metaEvs.push({
+      tick: 0,
+      bytes: [
+        0xff,
+        0x51,
+        0x03,
+        (mpq >>> 16) & 0xff,
+        (mpq >>> 8) & 0xff,
+        mpq & 0xff,
+      ],
+    });
+    for (let b = 0; b < score.barCount; b++) {
+      barStartTicks.push(b * score.beatsPerMeasure * ticksPerBeat);
+    }
+  }
+
+  metaEvs.sort((a, b) => a.tick - b.tick);
+  const metaEvents: number[] = [];
+  let prevMetaTick = 0;
+  for (const e of metaEvs) {
+    metaEvents.push(...writeVarLen(Math.max(0, e.tick - prevMetaTick)), ...e.bytes);
+    prevMetaTick = e.tick;
+  }
+  metaEvents.push(0x00, 0xff, 0x2f, 0x00);
   tracks.push(buildTrackChunk(metaEvents));
 
   // One track per actor stave
@@ -4454,7 +4592,9 @@ export function exportScoreToMidi(score: GeneratedScore): Uint8Array {
     evs.push({ tick: 0, bytes: [0xc0 | channel, stave.instrument.gmProgram & 0x7f] });
 
     for (const m of stave.measures) {
-      const barStartTick = m.measureIndex * score.beatsPerMeasure * ticksPerBeat;
+      const barStartTick =
+        barStartTicks[m.measureIndex] ??
+        m.measureIndex * score.beatsPerMeasure * ticksPerBeat;
       for (const n of m.notes) {
         const startTick = Math.round(barStartTick + n.startBeat * ticksPerBeat);
         const endTick = Math.max(

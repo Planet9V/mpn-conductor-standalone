@@ -6,6 +6,8 @@ import {
 } from "next/font/google";
 import { AppProviders } from "@/context/AppProviders";
 import { NavigationHeader } from "@/components/NavigationHeader";
+import { ArchitecturalMotionShell } from "@/components/ArchitecturalMotionShell";
+import { MainShell } from "@/components/MainShell";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -63,10 +65,9 @@ export default function RootLayout({
           }}
         />
         <AppProviders>
+          <ArchitecturalMotionShell />
           <NavigationHeader />
-          <main className="mx-auto max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8">
-            {children}
-          </main>
+          <MainShell>{children}</MainShell>
         </AppProviders>
       </body>
     </html>

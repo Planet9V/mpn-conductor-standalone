@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { ThinkingLevel, Type } from "@google/genai";
 import {
@@ -13,7 +14,12 @@ import {
   updateRenderJobStage,
 } from "@/lib/server/render-jobs";
 import {
+  estimateLinePsychometrics,
   extractPerformanceLibretto,
+  type DialogueCueEntry,
+  type DialogueCueSheet,
+  type DialogueTransitionType,
+  type LinePsychometrics,
   type PlayStagingContext,
 } from "@/lib/play-script-parser";
 import {
@@ -37,12 +43,18 @@ type SpokenLine = ReturnType<
 
 export const maxDuration = 180;
 
+const SAMPLE_RATE = 24000;
+const STEREO_CHANNELS = 2;
+const BITS_PER_SAMPLE = 16;
+
 interface VoicePerformBody {
   rawText?: string;
   stagingContext?: PlayStagingContext | null;
   actors?: ActorConfig[];
   psychometrics?: PsychometricState;
-  /** Optional target orchestral duration (seconds) so spoken turns pace dramatically across the full movement. */
+  /** Optional orchestral prelude lead-in before the first spoken line (default 1.5s). */
+  preludeSec?: number;
+  /** Legacy target duration hint (unused for artificial stretching; speech is now master clock). */
   targetDurationSec?: number;
   /** Target theatrical performance language (e.g. "en", "nl" Dutch, "de" German). */
   language?: PerformanceLanguageId;
@@ -56,21 +68,117 @@ interface ParsedWav {
   bitsPerSample: number;
 }
 
-interface SpeakerTurnBatch {
+interface SynthesizedLineItem {
+  line: SpokenLine;
+  order: number;
   speaker: string;
   voiceName: DramaticVoiceName;
   actor: ActorConfig | undefined;
-  lines: SpokenLine[];
+  linePsychometrics: LinePsychometrics;
+  transitionType: DialogueTransitionType;
+  isCuspRupture: boolean;
+  pcmMonoFloat: Float32Array;
+  speechDurationSec: number;
+  stagePan: number;
 }
 
-function buildPsychometricStyleDirective(
-  actor: ActorConfig | undefined,
-  psych: PsychometricState | undefined,
-  tone?: string,
-  pace?: string,
-  cueDirection?: string,
-  langSpec?: PerformanceLanguageSpec
-): string {
+const BCP47_BY_LANGUAGE: Record<PerformanceLanguageId, string> = {
+  en: "en-US",
+  nl: "nl-NL",
+  de: "de-DE",
+  fr: "fr-FR",
+  it: "it-IT",
+  es: "es-ES",
+};
+
+// Per-line LRU cache so iterative score regenerations reuse unchanged actor deliveries instantaneously
+const MAX_LINE_CACHE = 120;
+const lineAudioCache = new Map<string, ParsedWav>();
+
+function getCachedLineAudio(key: string): ParsedWav | undefined {
+  const hit = lineAudioCache.get(key);
+  if (!hit) return undefined;
+  // Refresh LRU order
+  lineAudioCache.delete(key);
+  lineAudioCache.set(key, hit);
+  return hit;
+}
+
+function setCachedLineAudio(key: string, val: ParsedWav): void {
+  if (lineAudioCache.size >= MAX_LINE_CACHE) {
+    const oldest = lineAudioCache.keys().next().value;
+    if (oldest) lineAudioCache.delete(oldest);
+  }
+  lineAudioCache.set(key, val);
+}
+
+function buildLineCacheKey(parts: Record<string, unknown>): string {
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+}
+
+function inferTransitionType(
+  line: SpokenLine,
+  nextLine: SpokenLine | undefined,
+  linePsych: LinePsychometrics,
+  nextPsych: LinePsychometrics | undefined
+): DialogueTransitionType {
+  if (line.transitionType) return line.transitionType;
+  const text = line.text.trim();
+  const cue = (line.cueDirection ?? "").toLowerCase();
+  if (
+    text.endsWith("—") ||
+    text.endsWith("--") ||
+    cue.includes("interrupt") ||
+    cue.includes("cuts in")
+  ) {
+    return "interruption";
+  }
+  if (
+    cue.includes("silence") ||
+    cue.includes("long pause") ||
+    (linePsych.trauma >= 0.8 && linePsych.entropy >= 0.72)
+  ) {
+    return "catastrophe_silence";
+  }
+  if (
+    cue.includes("beat") ||
+    cue.includes("pause") ||
+    (nextPsych && Math.abs(nextPsych.trauma - linePsych.trauma) >= 0.22)
+  ) {
+    return "dramatic_beat";
+  }
+  return "normal";
+}
+
+function computeDramaturgicalPauseSec(
+  transition: DialogueTransitionType,
+  line: SpokenLine,
+  nextLine: SpokenLine | undefined,
+  isCuspRupture: boolean
+): number {
+  if (!nextLine) return 0;
+  if (transition === "interruption") return -0.12; // Natural overlapping interruption!
+  if (transition === "catastrophe_silence" || isCuspRupture) return 1.05;
+  if (transition === "dramatic_beat") return 0.65;
+  if (
+    nextLine.speaker.toLowerCase() === line.speaker.toLowerCase()
+  ) {
+    return 0.24; // Natural breath between consecutive thoughts by same speaker
+  }
+  if (line.pace === "presto" || line.pace === "allegro") return 0.28;
+  if (line.pace === "largo" || line.pace === "adagio") return 0.52;
+  return 0.38;
+}
+
+function buildConversationalStyleDirective(args: {
+  actor: ActorConfig | undefined;
+  linePsych: LinePsychometrics;
+  scenePsych: PsychometricState | undefined;
+  line: SpokenLine;
+  prevLine?: SpokenLine;
+  langSpec?: PerformanceLanguageSpec;
+}): string {
+  const { actor, linePsych, line, prevLine, langSpec } = args;
   const vp = actor?.vocalProfile;
   const fachLabel = vp ? VOCAL_FACH_SPECS[vp.fach]?.label ?? "Mezzo-Soprano" : "";
   const styleDef = vp
@@ -78,7 +186,7 @@ function buildPsychometricStyleDirective(
     : undefined;
 
   let openingCue =
-    "Classical theatrical stage actor delivering dramatic dialogue clearly without reading character names or stage cues";
+    "Natural, emotionally truthful stage actor delivering live dramatic dialogue with organic human breath and conversational presence — never reading character names or stage cues";
   if (vp?.mode === "art_song") {
     openingCue = `Classical ${fachLabel} art-song recital vocalist delivering lines with lyrical musical phrasing, poised breath support, and intimate chamber warmth — never reading character names or stage cues`;
   } else if (vp?.mode === "operatic") {
@@ -105,24 +213,60 @@ function buildPsychometricStyleDirective(
   if (actor?.voicePersona?.trim()) {
     cues.push(`character voice persona: ${actor.voicePersona.trim()}`);
   }
-  if (tone) cues.push(`emotional tone: ${tone}`);
-  if (pace) cues.push(`vocal pacing: ${pace}`);
-  if (cueDirection) cues.push(`delivery nuance: ${cueDirection}`);
+  if (prevLine) {
+    if (prevLine.speaker.toLowerCase() !== line.speaker.toLowerCase()) {
+      cues.push(
+        `responding naturally in live conversation directly after ${prevLine.speaker}`
+      );
+    } else {
+      cues.push("continuing the same thought seamlessly");
+    }
+  }
+  if (line.targetSpeaker) cues.push(`addressed directly to ${line.targetSpeaker}`);
+  if (line.dramaticBeat) cues.push(`dramatic beat: ${line.dramaticBeat}`);
+  if (line.tone) cues.push(`emotional tone: ${line.tone}`);
+  if (line.pace) cues.push(`vocal pacing: ${line.pace}`);
+  if (line.cueDirection) cues.push(`delivery nuance: ${line.cueDirection}`);
   if (actor?.discourse) {
     cues.push(`Lacanian ${actor.discourse} rhetorical stance`);
   }
-  if (psych) {
-    if (psych.trauma >= 0.72) cues.push("grave, tense tragic intensity");
-    else if (psych.trauma <= 0.35) cues.push("poised, lucid composure");
-    if (psych.entropy >= 0.7) cues.push("agitated, urgent cadence");
+
+  // Per-line dynamic psychometric emotion direction (not flat scene-wide!)
+  if (linePsych.trauma >= 0.75) {
+    cues.push("raw, tense tragic urgency with restrained weight");
+  } else if (linePsych.trauma >= 0.56) {
+    cues.push("charged emotional gravity and rising inner tension");
+  } else if (linePsych.trauma <= 0.34) {
+    cues.push("poised, lucid, intimate composure");
   }
+  if (linePsych.entropy >= 0.72) {
+    cues.push("breathless, agitated momentum");
+  } else if (linePsych.stability >= 0.7) {
+    cues.push("grounded, unhurried stillness");
+  }
+
   return cues.join("; ");
+}
+
+function prepareSpokenTextWithOrganicBurst(line: SpokenLine): string {
+  const base = line.text.trim();
+  if (!base) return base;
+  const burst = line.vocalBurst;
+  if (!burst || burst === "none") return base;
+  // gemini-3.8-flash-tts natively supports <breath>, <gasp>, <laugh>
+  const tag =
+    burst === "gasp"
+      ? "<gasp>"
+      : burst === "laugh"
+      ? "<laugh>"
+      : "<breath>";
+  if (base.includes(tag)) return base;
+  return `${tag} ${base}`;
 }
 
 /**
  * Translates spoken dialogue lines into the requested performance language (e.g. Dutch or German)
  * while preserving exact line count, dramatic poetry, and natural stage cadence.
- * If lines are already written in the target language, keeps authentic native phrasing intact.
  */
 async function translateLinesForPerformance(
   lines: SpokenLine[],
@@ -179,88 +323,13 @@ async function translateLinesForPerformance(
   });
 }
 
-/**
- * Applies real per-character 16-bit PCM acoustic shaping (micro-tuning resampling,
- * 1-pole brightness spectral tilt, and projection gain with soft saturation) so
- * each character's individual vocal adjustments are audibly realized in the master WAV.
- */
-function shapePcmWithVocalProfile(
-  seg: ParsedWav,
-  vocalProfile: ActorVocalProfile | undefined
-): ParsedWav {
-  if (!vocalProfile || seg.bitsPerSample !== 16 || seg.pcm.length < 4) {
-    return seg;
-  }
-
-  const tuningCents = Math.max(-50, Math.min(50, vocalProfile.tuningCents ?? 0));
-  const brightness = Math.max(0, Math.min(1, vocalProfile.timbreBrightness ?? 0.55));
-  const gain = Math.max(0.45, Math.min(1.5, vocalProfile.projectionGain ?? 1.0));
-
-  const needsTuning = Math.abs(tuningCents) >= 1.5;
-  const needsTone = Math.abs(brightness - 0.55) >= 0.08;
-  const needsGain = Math.abs(gain - 1.0) >= 0.03;
-  if (!needsTuning && !needsTone && !needsGain) {
-    return seg;
-  }
-
-  const chCount = Math.max(1, seg.numChannels);
-  const frameCount = Math.floor(seg.pcm.length / (2 * chCount));
-  if (frameCount < 8) return seg;
-
-  // 1. Optional micro-tuning resample (pitch ratio 2^(cents/1200))
-  const pitchRatio = needsTuning ? Math.pow(2, tuningCents / 1200) : 1.0;
-  const outFrames = Math.max(1, Math.floor(frameCount / pitchRatio));
-  const outBuf = Buffer.alloc(outFrames * chCount * 2);
-
-  // 2. 1-pole brightness high-shelf tilt coefficient
-  const tiltAmount = (brightness - 0.55) * 0.85; // negative = warmer, positive = brighter
-  const prevIn = new Float64Array(chCount);
-
-  for (let f = 0; f < outFrames; f++) {
-    const srcPos = f * pitchRatio;
-    const idx0 = Math.min(frameCount - 1, Math.floor(srcPos));
-    const idx1 = Math.min(frameCount - 1, idx0 + 1);
-    const frac = srcPos - idx0;
-
-    for (let ch = 0; ch < chCount; ch++) {
-      const s0 = seg.pcm.readInt16LE((idx0 * chCount + ch) * 2) / 32768;
-      const s1 = seg.pcm.readInt16LE((idx1 * chCount + ch) * 2) / 32768;
-      const sample = s0 + (s1 - s0) * frac;
-
-      const diff = sample - prevIn[ch];
-      prevIn[ch] = sample;
-      const tilted = needsTone ? sample + tiltAmount * diff : sample;
-
-      const amplified = tilted * gain;
-      const limited =
-        Math.abs(amplified) > 0.92
-          ? Math.tanh(amplified * 1.15) / Math.tanh(1.15)
-          : amplified;
-      const clamped = Math.max(-1, Math.min(1, limited));
-      outBuf.writeInt16LE(
-        clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767),
-        (f * chCount + ch) * 2
-      );
-    }
-  }
-
-  return {
-    ...seg,
-    pcm: outBuf,
-  };
-}
-
-/**
- * Extracts raw PCM and format metadata from a RIFF/WAVE buffer (or treats
- * headerless audio as 24kHz 16-bit mono PCM returned by Gemini TTS).
- */
 function parseWavOrPcm(raw: Buffer, mimeType?: string): ParsedWav {
   if (
     raw.length >= 44 &&
     raw.toString("ascii", 0, 4) === "RIFF" &&
     raw.toString("ascii", 8, 12) === "WAVE"
   ) {
-    let sampleRate = 24000;
+    let sampleRate = SAMPLE_RATE;
     let numChannels = 1;
     let bitsPerSample = 16;
     let offset = 12;
@@ -274,7 +343,7 @@ function parseWavOrPcm(raw: Buffer, mimeType?: string): ParsedWav {
 
       if (chunkId === "fmt " && chunkSize >= 16 && dataEnd - dataStart >= 16) {
         numChannels = raw.readUInt16LE(dataStart + 2) || 1;
-        sampleRate = raw.readUInt32LE(dataStart + 4) || 24000;
+        sampleRate = raw.readUInt32LE(dataStart + 4) || SAMPLE_RATE;
         bitsPerSample = raw.readUInt16LE(dataStart + 14) || 16;
       } else if (chunkId === "data") {
         dataChunks.push(raw.subarray(dataStart, dataEnd));
@@ -293,7 +362,7 @@ function parseWavOrPcm(raw: Buffer, mimeType?: string): ParsedWav {
     }
   }
 
-  let sampleRate = 24000;
+  let sampleRate = SAMPLE_RATE;
   if (mimeType) {
     const rateMatch = mimeType.match(/rate=(\d+)/i);
     if (rateMatch) {
@@ -306,168 +375,301 @@ function parseWavOrPcm(raw: Buffer, mimeType?: string): ParsedWav {
   return { pcm: raw, sampleRate, numChannels: 1, bitsPerSample: 16 };
 }
 
-function encodeWavFromPcm(
-  pcm: Buffer,
-  sampleRate: number,
-  numChannels: number,
-  bitsPerSample: number
-): Buffer {
-  const blockAlign = numChannels * (bitsPerSample / 8);
-  const byteRate = sampleRate * blockAlign;
-  const header = Buffer.alloc(44);
-  header.write("RIFF", 0, "ascii");
-  header.writeUInt32LE(36 + pcm.length, 4);
-  header.write("WAVE", 8, "ascii");
-  header.write("fmt ", 12, "ascii");
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(numChannels, 22);
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(byteRate, 28);
-  header.writeUInt16LE(blockAlign, 32);
-  header.writeUInt16LE(bitsPerSample, 34);
-  header.write("data", 36, "ascii");
-  header.writeUInt32LE(pcm.length, 40);
-  return Buffer.concat([header, pcm]);
-}
-
-function stitchWavSegments(
-  segments: ParsedWav[],
-  targetDurationSec?: number
-): { wavBuffer: Buffer; durationSec: number; speechOnlySec: number } {
-  const first = segments[0];
-  const { sampleRate, numChannels, bitsPerSample } = first;
-  const blockAlign = Math.max(1, numChannels * (bitsPerSample / 8));
-  const bytesPerSec = Math.max(1, sampleRate * blockAlign);
-
-  const speechBytes = segments.reduce((sum, seg) => sum + seg.pcm.length, 0);
-  const speechOnlySec = speechBytes / bytesPerSec;
-
-  const numGaps = Math.max(0, segments.length - 1);
-  let gapSec = 0.48;
-  let leadOutPadSec = 0;
-
-  if (
-    typeof targetDurationSec === "number" &&
-    Number.isFinite(targetDurationSec) &&
-    targetDurationSec > speechOnlySec + 1.5 &&
-    numGaps > 0
-  ) {
-    // Keep theatrical pacing natural and conversational (0.42s - 2.4s between turns)
-    // so actors never stall with awkward multi-second dead-air voids.
-    const desiredEndSec = Math.max(speechOnlySec + 1, targetDurationSec - 2);
-    const remainingSec = Math.max(0, desiredEndSec - speechOnlySec);
-    gapSec = Math.min(2.4, Math.max(0.45, remainingSec / numGaps));
-    leadOutPadSec = 0.35;
-  }
-
-  const alignedGapBytes =
-    Math.floor((gapSec * bytesPerSec) / blockAlign) * blockAlign;
-  const gapBuffer = Buffer.alloc(Math.max(0, alignedGapBytes));
-  const padBytes =
-    Math.floor((leadOutPadSec * bytesPerSec) / blockAlign) * blockAlign;
-
-  const chunks: Buffer[] = [];
-  for (let i = 0; i < segments.length; i++) {
-    chunks.push(segments[i].pcm);
-    if (i < segments.length - 1 && gapBuffer.length > 0) {
-      chunks.push(gapBuffer);
-    }
-  }
-  if (padBytes > 0) {
-    chunks.push(Buffer.alloc(padBytes));
-  }
-
-  const combinedPcm = Buffer.concat(chunks);
-  const wavBuffer = encodeWavFromPcm(
-    combinedPcm,
-    sampleRate,
-    numChannels,
-    bitsPerSample
-  );
-  return {
-    wavBuffer,
-    durationSec: combinedPcm.length / bytesPerSec,
-    speechOnlySec,
-  };
-}
-
 /**
- * Expands long soliloquies/monologues into individual dramatic stanzas when
- * pacing to a full orchestral movement, while preserving every spoken line
- * with zero truncation.
+ * Applies per-character acoustic shaping (micro-tuning, spectral tilt, projection gain),
+ * resamples cleanly to 24kHz mono Float32Array, and trims dead TTS leading/trailing silence
+ * via 10ms RMS gating (-42 dBFS) while preserving natural breath attack & decay.
  */
-function expandLinesForDramaticPacing(
-  lines: SpokenLine[],
-  wantsFullMovementPacing: boolean
-): SpokenLine[] {
-  if (!wantsFullMovementPacing || lines.length >= 6) {
-    return lines;
-  }
-  const expanded: SpokenLine[] = [];
-  for (const line of lines) {
-    const sentences = line.text
-      .split(/(?<=[.!?—;])\s+/)
-      .map((s: string) => s.trim())
-      .filter((s: string) => s.length > 0);
-    if (sentences.length <= 1) {
-      expanded.push(line);
-      continue;
+function processAndTrimLineToMonoFloat(
+  seg: ParsedWav,
+  vocalProfile: ActorVocalProfile | undefined
+): Float32Array {
+  const chCount = Math.max(1, seg.numChannels);
+  const srcFrames = Math.floor(seg.pcm.length / (2 * chCount));
+  if (srcFrames < 8) return new Float32Array(0);
+
+  // Decode to mono float at source rate
+  const monoSrc = new Float32Array(srcFrames);
+  for (let f = 0; f < srcFrames; f++) {
+    let sum = 0;
+    for (let ch = 0; ch < chCount; ch++) {
+      sum += seg.pcm.readInt16LE((f * chCount + ch) * 2) / 32768;
     }
-    let buffer = "";
-    for (let i = 0; i < sentences.length; i++) {
-      buffer = buffer ? `${buffer} ${sentences[i]}` : sentences[i];
-      const isLast = i === sentences.length - 1;
-      if (buffer.split(/\s+/).length >= 8 || isLast) {
-        expanded.push({ ...line, text: buffer });
-        buffer = "";
+    monoSrc[f] = sum / chCount;
+  }
+
+  // Optional per-character micro-tuning + resample to target SAMPLE_RATE
+  const tuningCents = Math.max(-50, Math.min(50, vocalProfile?.tuningCents ?? 0));
+  const brightness = Math.max(0, Math.min(1, vocalProfile?.timbreBrightness ?? 0.55));
+  const gain = Math.max(0.45, Math.min(1.5, vocalProfile?.projectionGain ?? 1.0));
+
+  const pitchRatio = Math.abs(tuningCents) >= 1.5 ? Math.pow(2, tuningCents / 1200) : 1.0;
+  const rateRatio = (seg.sampleRate / SAMPLE_RATE) * pitchRatio;
+  const outFrames = Math.max(1, Math.floor(srcFrames / rateRatio));
+  const resampled = new Float32Array(outFrames);
+
+  const needsTone = Math.abs(brightness - 0.55) >= 0.08;
+  const tiltAmount = (brightness - 0.55) * 0.72;
+  let prevIn = 0;
+
+  for (let f = 0; f < outFrames; f++) {
+    const srcPos = f * rateRatio;
+    const idx0 = Math.min(srcFrames - 1, Math.floor(srcPos));
+    const idx1 = Math.min(srcFrames - 1, idx0 + 1);
+    const frac = srcPos - idx0;
+    const sample = monoSrc[idx0] + (monoSrc[idx1] - monoSrc[idx0]) * frac;
+    const diff = sample - prevIn;
+    prevIn = sample;
+    const tilted = needsTone ? sample + tiltAmount * diff : sample;
+    const amplified = tilted * gain;
+    resampled[f] =
+      Math.abs(amplified) > 0.92
+        ? Math.tanh(amplified * 1.15) / Math.tanh(1.15)
+        : amplified;
+  }
+
+  // RMS silence trimming (-42 dBFS threshold = ~0.0079 linear)
+  const winSamples = Math.max(1, Math.round(SAMPLE_RATE * 0.01)); // 10ms frames
+  const threshold = 0.008;
+  let firstActive = 0;
+  let lastActive = resampled.length - 1;
+  let foundVoice = false;
+
+  for (let i = 0; i < resampled.length; i += winSamples) {
+    const end = Math.min(resampled.length, i + winSamples);
+    let sq = 0;
+    for (let j = i; j < end; j++) sq += resampled[j] * resampled[j];
+    const rms = Math.sqrt(sq / Math.max(1, end - i));
+    if (rms >= threshold) {
+      firstActive = i;
+      foundVoice = true;
+      break;
+    }
+  }
+
+  if (foundVoice) {
+    for (let i = resampled.length - winSamples; i >= 0; i -= winSamples) {
+      const start = Math.max(0, i);
+      const end = Math.min(resampled.length, start + winSamples);
+      let sq = 0;
+      for (let j = start; j < end; j++) sq += resampled[j] * resampled[j];
+      const rms = Math.sqrt(sq / Math.max(1, end - start));
+      if (rms >= threshold) {
+        lastActive = end;
+        break;
       }
     }
   }
-  return expanded.length > 0 ? expanded : lines;
+
+  // Preserve 35ms natural breath attack and 75ms natural vocal tail decay
+  const padHead = Math.round(SAMPLE_RATE * 0.035);
+  const padTail = Math.round(SAMPLE_RATE * 0.075);
+  const trimStart = Math.max(0, firstActive - padHead);
+  const trimEnd = Math.min(resampled.length, lastActive + padTail);
+  const trimmed = resampled.slice(trimStart, Math.max(trimStart + 1, trimEnd));
+
+  // Apply 8ms raised-cosine micro-fade at boundaries to prevent any click
+  const fadeSamples = Math.min(
+    Math.floor(trimmed.length / 4),
+    Math.round(SAMPLE_RATE * 0.008)
+  );
+  for (let i = 0; i < fadeSamples; i++) {
+    const w = 0.5 - 0.5 * Math.cos((Math.PI * i) / Math.max(1, fadeSamples));
+    trimmed[i] *= w;
+    trimmed[trimmed.length - 1 - i] *= w;
+  }
+
+  return trimmed;
+}
+
+function encodeStereoFloatToWav(
+  left: Float32Array,
+  right: Float32Array,
+  sampleRate = SAMPLE_RATE
+): Buffer {
+  const numFrames = Math.min(left.length, right.length);
+  const blockAlign = STEREO_CHANNELS * (BITS_PER_SAMPLE / 8);
+  const byteRate = sampleRate * blockAlign;
+  const dataSize = numFrames * blockAlign;
+  const out = Buffer.alloc(44 + dataSize);
+
+  out.write("RIFF", 0, "ascii");
+  out.writeUInt32LE(36 + dataSize, 4);
+  out.write("WAVE", 8, "ascii");
+  out.write("fmt ", 12, "ascii");
+  out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20);
+  out.writeUInt16LE(STEREO_CHANNELS, 22);
+  out.writeUInt32LE(sampleRate, 24);
+  out.writeUInt32LE(byteRate, 28);
+  out.writeUInt16LE(blockAlign, 32);
+  out.writeUInt16LE(BITS_PER_SAMPLE, 34);
+  out.write("data", 36, "ascii");
+  out.writeUInt32LE(dataSize, 40);
+
+  let offset = 44;
+  for (let i = 0; i < numFrames; i++) {
+    const l = Math.max(-1, Math.min(1, left[i]));
+    const r = Math.max(-1, Math.min(1, right[i]));
+    out.writeInt16LE(l < 0 ? Math.round(l * 32768) : Math.round(l * 32767), offset);
+    out.writeInt16LE(r < 0 ? Math.round(r * 32768) : Math.round(r * 32767), offset + 2);
+    offset += 4;
+  }
+
+  return out;
 }
 
 /**
- * Groups consecutive dialogue lines belonging to the same speaker into
- * individual character turns so EVERY character in a 1, 2, 3, 4, 5+ cast
- * speaks in their own distinct voice across 100% of their lines without
- * ever collapsing Speaker 3+ onto Speaker 2.
+ * Stitches trimmed individual actor lines onto a stereo theatrical soundstage with:
+ * - Natural orchestral preludeSec baked in so t=0 aligns sample-accurately with the score
+ * - Dramaturgical inter-turn pauses (including -0.12s overlapping interruptions)
+ * - Subtle stereo stage blocking per character (-0.22..+0.22)
+ * - Warm -62 dBFS low-passed theatre room tone so pauses never sound like digital blackouts
+ * - Sample-accurate DialogueCueSheet returned for speech-first score compilation
  */
-function buildIndividualSpeakerTurns(
-  lines: SpokenLine[],
-  speakerVoiceMap: Map<string, DramaticVoiceName>,
-  findActor: (name: string) => ActorConfig | undefined,
-  wantsFullMovementPacing: boolean
-): SpeakerTurnBatch[] {
-  const turns: SpeakerTurnBatch[] = [];
-  const maxLinesPerTurn = wantsFullMovementPacing ? 2 : 6;
+function renderSoundstageAndCueSheet(
+  items: SynthesizedLineItem[],
+  preludeSec: number
+): {
+  wavBuffer: Buffer;
+  cueSheet: DialogueCueSheet;
+  audioDurationSec: number;
+} {
+  const cues: DialogueCueEntry[] = [];
+  let cursorSec = Math.max(0, preludeSec);
+  let speechOnlySec = 0;
 
-  for (const line of lines) {
-    const speaker = line.speaker || "Narrator";
-    const voiceName =
-      speakerVoiceMap.get(speaker.toLowerCase()) ??
-      speakerVoiceMap.get(normalizeCharacterName(speaker)) ??
-      "Charon";
-    const last = turns[turns.length - 1];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const nextItem = items[i + 1];
+    const startSec = Math.max(0, cursorSec);
+    const durSec = item.speechDurationSec;
+    const endSec = startSec + durSec;
+    speechOnlySec += durSec;
 
-    if (
-      last &&
-      last.speaker.toLowerCase() === speaker.toLowerCase() &&
-      last.lines.length < maxLinesPerTurn &&
-      !(wantsFullMovementPacing && lines.length <= 12)
-    ) {
-      last.lines.push(line);
-    } else {
-      turns.push({
-        speaker,
-        voiceName,
-        actor: findActor(speaker),
-        lines: [line],
-      });
+    const pauseAfterSec = computeDramaturgicalPauseSec(
+      item.transitionType,
+      item.line,
+      nextItem?.line,
+      item.isCuspRupture
+    );
+
+    cues.push({
+      order: item.order,
+      lineId: item.line.id,
+      speaker: item.speaker,
+      voiceName: item.voiceName,
+      text: item.line.text,
+      startSec: Number(startSec.toFixed(3)),
+      endSec: Number(endSec.toFixed(3)),
+      speechDurationSec: Number(durSec.toFixed(3)),
+      pauseAfterSec: Number(pauseAfterSec.toFixed(3)),
+      transitionType: item.transitionType,
+      dramaticBeat: item.line.dramaticBeat,
+      tone: item.line.tone,
+      pace: item.line.pace,
+      linePsychometrics: item.linePsychometrics,
+      isCuspRupture: item.isCuspRupture,
+    });
+
+    cursorSec = Math.max(startSec + 0.12, endSec + pauseAfterSec);
+  }
+
+  const lastSpeechEndSec =
+    cues.length > 0 ? Math.max(...cues.map((c) => c.endSec)) : preludeSec;
+  const finalCue = cues[cues.length - 1];
+  // Authentic musical resolution tail (Point de Capiton) after final spoken word
+  const cadenceTailSec = finalCue
+    ? finalCue.linePsychometrics.trauma >= 0.72
+      ? 3.1
+      : finalCue.linePsychometrics.stability >= 0.65
+      ? 2.8
+      : 2.4
+    : 2.4;
+  const totalTargetSec = Number((lastSpeechEndSec + cadenceTailSec).toFixed(3));
+
+  // Voice WAV carries prelude + all dialogue + 0.35s natural acoustic decay
+  const voiceAudioDurationSec = lastSpeechEndSec + 0.35;
+  const totalFrames = Math.max(1, Math.ceil(voiceAudioDurationSec * SAMPLE_RATE));
+  const outL = new Float32Array(totalFrames);
+  const outR = new Float32Array(totalFrames);
+
+  // Subtle warm low-pass theatre room tone (-62 dBFS ≈ 0.00078)
+  let seed = 4242421;
+  let lpL = 0;
+  let lpR = 0;
+  const roomLevel = 0.00075;
+  for (let i = 0; i < totalFrames; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const wL = (seed / 0xffffffff) * 2 - 1;
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const wR = (seed / 0xffffffff) * 2 - 1;
+    lpL = lpL * 0.92 + wL * 0.08;
+    lpR = lpR * 0.92 + wR * 0.08;
+    outL[i] = lpL * roomLevel;
+    outR[i] = lpR * roomLevel;
+  }
+
+  // Mix each spoken line onto the stereo soundstage at its exact cue startSec
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const cue = cues[i];
+    const startFrame = Math.max(0, Math.round(cue.startSec * SAMPLE_RATE));
+    // Constant-power stereo panning
+    const angle = ((item.stagePan + 1) * Math.PI) / 4;
+    const gainL = Math.cos(angle) * 1.18;
+    const gainR = Math.sin(angle) * 1.18;
+
+    const src = item.pcmMonoFloat;
+    const len = Math.min(src.length, totalFrames - startFrame);
+    for (let j = 0; j < len; j++) {
+      outL[startFrame + j] += src[j] * gainL;
+      outR[startFrame + j] += src[j] * gainR;
     }
   }
 
-  return turns;
+  // Soft peak protection (preserve natural vocal headroom around -1.5 dBFS)
+  let peak = 0;
+  for (let i = 0; i < totalFrames; i++) {
+    const aL = Math.abs(outL[i]);
+    const aR = Math.abs(outR[i]);
+    if (aL > peak) peak = aL;
+    if (aR > peak) peak = aR;
+  }
+  if (peak > 0.94) {
+    const scale = 0.92 / peak;
+    for (let i = 0; i < totalFrames; i++) {
+      outL[i] *= scale;
+      outR[i] *= scale;
+    }
+  }
+
+  // Fade out final 120ms of room tone cleanly
+  const tailFade = Math.min(totalFrames, Math.round(SAMPLE_RATE * 0.12));
+  for (let i = 0; i < tailFade; i++) {
+    const w = i / Math.max(1, tailFade);
+    outL[totalFrames - 1 - i] *= w;
+    outR[totalFrames - 1 - i] *= w;
+  }
+
+  const wavBuffer = encodeStereoFloatToWav(outL, outR, SAMPLE_RATE);
+
+  const cueSheet: DialogueCueSheet = {
+    preludeSec: Number(preludeSec.toFixed(3)),
+    cues,
+    lastSpeechEndSec: Number(lastSpeechEndSec.toFixed(3)),
+    cadenceTailSec: Number(cadenceTailSec.toFixed(3)),
+    totalTargetSec,
+    speechOnlySec: Number(speechOnlySec.toFixed(3)),
+    sampleRate: SAMPLE_RATE,
+    channels: STEREO_CHANNELS,
+  };
+
+  return {
+    wavBuffer,
+    cueSheet,
+    audioDurationSec: totalFrames / SAMPLE_RATE,
+  };
 }
 
 async function runWithConcurrency<T, R>(
@@ -510,8 +712,6 @@ export async function POST(req: NextRequest) {
     const actors = Array.isArray(body.actors) ? body.actors : [];
     const findActor = (name: string) => findMatchingActor(actors, name);
 
-    // Assign a distinct individual voice to EVERY unique speaker in order of appearance,
-    // honoring exact/normalized actor matches so characters NEVER switch voices across scenes.
     const distinctSpeakers: string[] = [];
     for (const line of perf.spokenLines) {
       if (
@@ -526,11 +726,11 @@ export async function POST(req: NextRequest) {
     }
 
     const usedVoices = new Set<DramaticVoiceName>();
-    // Seed with explicit actor voices so fallback assignments never steal another cast member's voice
     for (const a of actors) {
       if (a.voiceName) usedVoices.add(a.voiceName);
     }
     const speakerVoiceMap = new Map<string, DramaticVoiceName>();
+    const speakerPanMap = new Map<string, number>();
     const voiceAssignments: Array<{
       speaker: string;
       voiceName: string;
@@ -544,6 +744,13 @@ export async function POST(req: NextRequest) {
       usedVoices.add(voice);
       speakerVoiceMap.set(speaker.toLowerCase(), voice);
       speakerVoiceMap.set(normalizeCharacterName(speaker), voice);
+      // Subtle theatrical stage blocking (-0.22 to +0.22)
+      const pan =
+        distinctSpeakers.length <= 1
+          ? 0
+          : -0.22 + (idx / (distinctSpeakers.length - 1)) * 0.44;
+      speakerPanMap.set(speaker.toLowerCase(), pan);
+      speakerPanMap.set(normalizeCharacterName(speaker), pan);
       voiceAssignments.push({
         speaker,
         voiceName: voice,
@@ -552,15 +759,16 @@ export async function POST(req: NextRequest) {
       });
     });
 
-    const targetDurationSec =
-      typeof body.targetDurationSec === "number" &&
-      Number.isFinite(body.targetDurationSec) &&
-      body.targetDurationSec > 10
-        ? body.targetDurationSec
-        : undefined;
-    const wantsFullMovementPacing = Boolean(targetDurationSec);
-
     const langSpec = getPerformanceLanguageSpec(body.language);
+    const bcp47Lang = BCP47_BY_LANGUAGE[langSpec.id] ?? "en-US";
+    const defaultPrelude = perf.spokenLines.length <= 1 ? 1.0 : 1.5;
+    const preludeSec =
+      typeof body.preludeSec === "number" &&
+      Number.isFinite(body.preludeSec) &&
+      body.preludeSec >= 0 &&
+      body.preludeSec <= 6
+        ? body.preludeSec
+        : defaultPrelude;
 
     const runVoicePipeline = async (onStage?: (stage: string) => void) => {
       let activeLines = perf.spokenLines;
@@ -574,113 +782,167 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const preparedLines = expandLinesForDramaticPacing(
-        activeLines,
-        wantsFullMovementPacing
-      );
-
-      // Build chronological individual-character turns so 1, 2, 3, 4, 5+ actors
-      // each perform in their own dedicated voice across 100% of their spoken lines.
-      const turns = buildIndividualSpeakerTurns(
-        preparedLines,
-        speakerVoiceMap,
-        findActor,
-        wantsFullMovementPacing
+      // Estimate or preserve genuine per-line psychometric trajectory
+      const linePsychs = activeLines.map((line, idx) =>
+        estimateLinePsychometrics(
+          line,
+          body.psychometrics,
+          idx,
+          activeLines.length
+        )
       );
 
       const ttsAi = getGeminiTtsClient();
-      let completedTurns = 0;
+      let completedCount = 0;
 
-      const wavSegments = await runWithConcurrency(turns, 3, async (turn) => {
-        onStage?.(
-          `Synthesizing ${turn.speaker} (${turn.voiceName}, ${langSpec.nativeName}) · ${completedTurns + 1}/${turns.length}…`
-        );
-        const parts = turn.lines.map((line) => ({
-          text: line.text,
-          speechMetadata: {
-            style: buildPsychometricStyleDirective(
-              turn.actor,
-              body.psychometrics,
-              line.tone,
-              line.pace,
-              line.cueDirection,
-              langSpec
-            ),
-          },
-        }));
+      const synthesized = await runWithConcurrency(
+        activeLines,
+        3,
+        async (line, idx): Promise<SynthesizedLineItem> => {
+          const speaker = line.speaker || "Narrator";
+          const voiceName =
+            speakerVoiceMap.get(speaker.toLowerCase()) ??
+            speakerVoiceMap.get(normalizeCharacterName(speaker)) ??
+            "Charon";
+          const actor = findActor(speaker);
+          const stagePan =
+            speakerPanMap.get(speaker.toLowerCase()) ??
+            speakerPanMap.get(normalizeCharacterName(speaker)) ??
+            0;
+          const linePsych = linePsychs[idx];
+          const prevLine = idx > 0 ? activeLines[idx - 1] : undefined;
+          const nextLine =
+            idx < activeLines.length - 1 ? activeLines[idx + 1] : undefined;
+          const nextPsych =
+            idx < linePsychs.length - 1 ? linePsychs[idx + 1] : undefined;
+          const prevPsych = idx > 0 ? linePsychs[idx - 1] : undefined;
 
-        const synthesizeParts = async (
-          turnParts: Array<{
-            text: string;
-            speechMetadata: { style: string };
-          }>
-        ): Promise<ParsedWav> => {
-          let lastErr: unknown = null;
-          for (let attempt = 1; attempt <= 2; attempt++) {
-            try {
-              const response = await ttsAi.models.generateContent({
-                model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
-                contents: [{ role: "user", parts: turnParts }],
-                config: {
-                  responseModalities: ["AUDIO"],
-                  speechConfig: {
-                    voiceConfig: {
-                      prebuiltVoiceConfig: { voiceName: turn.voiceName },
+          const transitionType = inferTransitionType(
+            line,
+            nextLine,
+            linePsych,
+            nextPsych
+          );
+          const traumaJump = prevPsych
+            ? linePsych.trauma - prevPsych.trauma
+            : 0;
+          const isCuspRupture =
+            transitionType === "catastrophe_silence" ||
+            (linePsych.trauma >= 0.78 && linePsych.entropy >= 0.65) ||
+            traumaJump >= 0.28;
+
+          const styleDirective = buildConversationalStyleDirective({
+            actor,
+            linePsych,
+            scenePsych: body.psychometrics,
+            line,
+            prevLine,
+            langSpec,
+          });
+          const spokenText = prepareSpokenTextWithOrganicBurst(line);
+
+          const cacheKey = buildLineCacheKey({
+            v: 2,
+            model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
+            voiceName,
+            bcp47Lang,
+            styleDirective,
+            spokenText,
+            vp: actor?.vocalProfile ?? null,
+          });
+
+          onStage?.(
+            `Recording ${speaker} (${voiceName}, ${langSpec.nativeName}) · line ${completedCount + 1}/${activeLines.length}…`
+          );
+
+          let parsedSeg = getCachedLineAudio(cacheKey);
+          if (!parsedSeg) {
+            let lastErr: unknown = null;
+            for (let attempt = 1; attempt <= 2; attempt++) {
+              try {
+                // Dedicated v1beta Interactions API (gemini-3.8-flash-tts)
+                const interaction = await ttsAi.interactions.create({
+                  model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
+                  input: [
+                    {
+                      type: "text",
+                      text: spokenText,
+                      annotations: [
+                        {
+                          type: "speech_metadata",
+                          style: styleDirective,
+                        },
+                      ],
                     },
+                  ],
+                  response_format: {
+                    type: "audio",
+                    mime_type: "audio/l16",
+                    sample_rate: SAMPLE_RATE,
                   },
-                },
-              });
+                  generation_config: {
+                    speech_config: [
+                      {
+                        language: bcp47Lang,
+                        voice: voiceName,
+                      },
+                    ],
+                  },
+                });
 
-              const inlinePart =
-                response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-              if (inlinePart?.data) {
-                return parseWavOrPcm(
-                  Buffer.from(inlinePart.data, "base64"),
-                  inlinePart.mimeType
+                const outAudio = interaction.output_audio;
+                if (outAudio?.data) {
+                  parsedSeg = parseWavOrPcm(
+                    Buffer.from(outAudio.data, "base64"),
+                    outAudio.mime_type
+                  );
+                  setCachedLineAudio(cacheKey, parsedSeg);
+                  break;
+                }
+                lastErr = new Error(
+                  `Gemini 3.8 Flash TTS returned empty audio for ${speaker} (line ${idx + 1}).`
                 );
+              } catch (err) {
+                lastErr = err;
               }
-              lastErr = new Error(
-                `Gemini 3.8 Flash TTS returned an empty audio segment for ${turn.speaker}.`
-              );
-            } catch (err) {
-              lastErr = err;
+              if (attempt < 2) {
+                await new Promise((r) => setTimeout(r, 450));
+              }
             }
-            if (attempt < 2) {
-              await new Promise((r) => setTimeout(r, 450));
+            if (!parsedSeg) {
+              throw lastErr instanceof Error
+                ? lastErr
+                : new Error(`Voice synthesis failed for ${speaker}.`);
             }
           }
-          throw lastErr instanceof Error
-            ? lastErr
-            : new Error(`Voice synthesis failed for ${turn.speaker}.`);
-        };
 
-        let parsedSeg = await synthesizeParts(parts);
-        // If multi-part turn returned unusually tiny PCM, retry as a single unified speech part
-        // so every word of the character's speech is guaranteed to be spoken aloud.
-        const segDurSec =
-          parsedSeg.pcm.length /
-          Math.max(
-            1,
-            parsedSeg.sampleRate *
-              parsedSeg.numChannels *
-              (parsedSeg.bitsPerSample / 8)
+          const pcmMonoFloat = processAndTrimLineToMonoFloat(
+            parsedSeg,
+            actor?.vocalProfile
           );
-        if (parts.length > 1 && segDurSec < parts.length * 0.45) {
-          const mergedText = turn.lines.map((l) => l.text).join(" ");
-          parsedSeg = await synthesizeParts([
-            {
-              text: mergedText,
-              speechMetadata: parts[0].speechMetadata,
-            },
-          ]);
+          const speechDurationSec = pcmMonoFloat.length / SAMPLE_RATE;
+          completedCount += 1;
+
+          return {
+            line,
+            order: idx + 1,
+            speaker,
+            voiceName,
+            actor,
+            linePsychometrics: linePsych,
+            transitionType,
+            isCuspRupture,
+            pcmMonoFloat,
+            speechDurationSec,
+            stagePan,
+          };
         }
+      );
 
-        completedTurns += 1;
-        return shapePcmWithVocalProfile(parsedSeg, turn.actor?.vocalProfile);
-      });
-
-      onStage?.("Stitching chronological multi-character master WAV…");
-      const stitched = stitchWavSegments(wavSegments, targetDurationSec);
+      onStage?.(
+        "Mastering stereo theatrical soundstage & compiling Dialogue Cue Sheet…"
+      );
+      const rendered = renderSoundstageAndCueSheet(synthesized, preludeSec);
 
       const modeLabel =
         distinctSpeakers.length === 1
@@ -690,7 +952,7 @@ export async function POST(req: NextRequest) {
           : `ensemble-${distinctSpeakers.length}-voices`;
 
       return {
-        wavBuffer: stitched.wavBuffer,
+        wavBuffer: rendered.wavBuffer,
         meta: {
           mimeType: "audio/wav",
           model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
@@ -698,17 +960,23 @@ export async function POST(req: NextRequest) {
           language: langSpec.id,
           languageLabel: langSpec.label,
           lineCount: activeLines.length,
-          stanzaCount: wavSegments.length,
-          durationSec: Number(stitched.durationSec.toFixed(2)),
-          speechOnlySec: Number(stitched.speechOnlySec.toFixed(2)),
+          stanzaCount: synthesized.length,
+          durationSec: Number(rendered.audioDurationSec.toFixed(2)),
+          speechOnlySec: rendered.cueSheet.speechOnlySec,
+          cueSheet: rendered.cueSheet,
           voiceAssignments,
-          orderedTurns: turns.map((t, i) => ({
-            order: i + 1,
-            speaker: t.speaker,
-            voiceName: t.voiceName,
-            lineCount: t.lines.length,
-            text: t.lines.map((l) => l.text).join(" "),
-            preview: (t.lines[0]?.text ?? "").slice(0, 96),
+          orderedTurns: rendered.cueSheet.cues.map((c) => ({
+            order: c.order,
+            speaker: c.speaker,
+            voiceName: c.voiceName,
+            lineCount: 1,
+            text: c.text,
+            preview: c.text.slice(0, 96),
+            startSec: c.startSec,
+            endSec: c.endSec,
+            trauma: c.linePsychometrics.trauma,
+            entropy: c.linePsychometrics.entropy,
+            isCuspRupture: c.isCuspRupture,
           })),
         },
       };

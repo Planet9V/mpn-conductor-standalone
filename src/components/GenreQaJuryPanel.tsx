@@ -343,7 +343,7 @@ export function GenreQaJuryPanel({
       {errorMsg && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300"
+          className="flex items-start gap-2 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] p-3 text-xs text-[var(--ui-ink)]"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
@@ -381,7 +381,7 @@ export function GenreQaJuryPanel({
                   className={`font-mono-tabular text-[11px] font-semibold ${
                     liveResult.passGate
                       ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-amber-600 dark:text-amber-400"
+                      : "text-[var(--ui-ink-secondary)]"
                   }`}
                 >
                   {liveResult.passGate
@@ -557,7 +557,7 @@ export function GenreQaJuryPanel({
                         PASS
                       </span>
                     ) : (
-                      <span className="text-amber-600 dark:text-amber-400">
+                      <span className="text-[var(--ui-ink-secondary)]">
                         BELOW BAR
                       </span>
                     )}

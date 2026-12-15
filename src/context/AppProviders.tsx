@@ -36,6 +36,7 @@ import {
 import {
   formatSceneForDisplay,
   parseRawPlayText,
+  type DialogueCueSheet,
 } from "@/lib/play-script-parser";
 import {
   clearPlaySessionCache,
@@ -60,7 +61,15 @@ import {
   type MultimodalMasterCritique,
   type PracticumConfig,
 } from "@/lib/practicum-musicality";
-import type { MultiTakeSnapshot } from "@/lib/firestore-service";
+import {
+  deleteStudioSession,
+  listUserStudioSessions,
+  makeDefaultWorkspaceSessionId,
+  saveStudioSession,
+  upsertUserProfile,
+  type MultiTakeSnapshot,
+  type SavedStudioSession,
+} from "@/lib/firestore-service";
 import {
   DEFAULT_UI_THEME,
   UI_THEME_STORAGE_KEY,
@@ -82,11 +91,13 @@ interface AuthContextValue {
   user: User | null;
   authReady: boolean;
   authError: string | null;
-  signIn: () => Promise<void>;
+  signIn: () => Promise<User | null>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+export type CloudSyncStatus = "idle" | "loading" | "saving" | "saved" | "error";
 
 export interface RenderedLyriaTrack {
   audioDataUrl: string;
@@ -112,10 +123,17 @@ export interface VoiceAuditionTrack {
     lineCount: number;
     text?: string;
     preview: string;
+    startSec?: number;
+    endSec?: number;
+    trauma?: number;
+    entropy?: number;
+    isCuspRupture?: boolean;
   }>;
+  cueSheet?: import("@/lib/play-script-parser").DialogueCueSheet | null;
   sceneId?: string;
   lineCount?: number;
   durationSec?: number;
+  speechOnlySec?: number;
   language?: PerformanceLanguageId;
   languageLabel?: string;
 }
@@ -256,7 +274,9 @@ interface StudioContextValue {
   deleteScene: (sceneIndex: number) => void;
   duplicateScene: (sceneIndex: number) => void;
   reorderScene: (fromIndex: number, toIndex: number) => void;
-  buildAllSceneScores: () => CompiledMovementEntry[];
+  buildAllSceneScores: (
+    cueSheetOverrides?: Record<string, DialogueCueSheet | null>
+  ) => CompiledMovementEntry[];
   selectScene: (index: number) => void;
   updateActiveSceneStaging: (patch: Partial<PlayScene>) => void;
   applyStyleEnsemble: (targetStyleId?: string) => void;
@@ -264,6 +284,16 @@ interface StudioContextValue {
   lastAutoAppliedGenreName: string | null;
   revertGenreCast: () => void;
   loadPlayIntoStudio: (payload: LoadPlayPayload) => void;
+  savedSessions: SavedStudioSession[];
+  activeCloudSessionId: string | null;
+  activeCloudSessionName: string;
+  cloudSyncStatus: CloudSyncStatus;
+  lastCloudSavedIso: string | null;
+  cloudSyncError: string | null;
+  saveCurrentSessionNow: (customName?: string) => Promise<void>;
+  saveAsNewSession: (name: string) => Promise<void>;
+  loadCloudSession: (sessionId: string) => void;
+  deleteCloudSession: (sessionId: string) => Promise<void>;
 }
 
 const StudioContext = createContext<StudioContextValue | null>(null);
@@ -370,14 +400,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     return () => unsub();
   }, []);
 
-  const signIn = useCallback(async () => {
+  const signIn = useCallback(async (): Promise<User | null> => {
     setAuthError(null);
     try {
-      await signInWithGoogle();
+      const result = await signInWithGoogle();
+      return result.user ?? auth.currentUser ?? null;
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Unable to complete Google sign-in.";
       setAuthError(msg);
+      return null;
     }
   }, []);
 
@@ -1121,74 +1153,85 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const buildAllSceneScores = useCallback((): CompiledMovementEntry[] => {
-    return scenes.map((sc, idx) => {
-      const cont = continuityChain[idx];
-      const scKey = sc.id ?? `scene-${idx}`;
-      const staging: PlayStagingContext = {
-        playIntro,
-        playSetting,
-        sceneLabel: `${sc.act}, ${sc.sceneNumber} — ${sc.title}`,
-        sceneIntro: sc.intro,
-        sceneSetting: sc.setting,
-        stageDirections: sc.stageDirections,
-        dialogueLines: sc.dialogueLines,
-        interactions: cont?.effectiveInteractions ?? sc.interactions,
-      };
-      const base = generateOrchestratedScore({
-        title: `${sc.act}, ${sc.sceneNumber}: ${sc.title}`,
-        psychometrics: cont?.effectivePsychometrics ?? sc.psychometrics ?? psychometrics,
-        styleId: sc.styleId ?? styleIdState,
-        actors: cont?.effectiveActors ?? actorsState,
-        keyRoot: sc.keyRoot ?? keyRootState,
-        timeSignature: sc.timeSignature ?? timeSignatureState,
-        barCount: barCountState,
-        singText: singTextState,
-        vocalStyle: vocalStyleState,
-        lyricText: formatSceneForDisplay(sc),
-        stagingContext: staging,
-        sceneIndex: idx,
-        totalScenes: scenes.length,
-        priorLyapunov: cont?.priorLyapunov,
-        calculusAuthority: calculusAuthorityState,
-        leitmotifPitchClasses: cont?.leitmotifMap,
-        forcedScansionMeasures: cont?.forcedScansionMeasures,
-      });
-      const aiStaves = composedStavesByScene[scKey];
-      const composed =
-        aiStaves && aiStaves.length > 0
-          ? applyAiComposedMeasures(base, aiStaves)
-          : base;
-      const finalScore = applyPracticumRefinements(composed, practicumConfig);
+  const buildAllSceneScores = useCallback(
+    (
+      cueSheetOverrides?: Record<string, DialogueCueSheet | null>
+    ): CompiledMovementEntry[] => {
+      return scenes.map((sc, idx) => {
+        const cont = continuityChain[idx];
+        const scKey = sc.id ?? `scene-${idx}`;
+        const sceneCueSheet =
+          cueSheetOverrides?.[scKey] ??
+          (!singTextState ? renderedVoiceSuite[scKey]?.cueSheet ?? null : null);
+        const staging: PlayStagingContext = {
+          playIntro,
+          playSetting,
+          sceneLabel: `${sc.act}, ${sc.sceneNumber} — ${sc.title}`,
+          sceneIntro: sc.intro,
+          sceneSetting: sc.setting,
+          stageDirections: sc.stageDirections,
+          dialogueLines: sc.dialogueLines,
+          interactions: cont?.effectiveInteractions ?? sc.interactions,
+        };
+        const base = generateOrchestratedScore({
+          title: `${sc.act}, ${sc.sceneNumber}: ${sc.title}`,
+          psychometrics:
+            cont?.effectivePsychometrics ?? sc.psychometrics ?? psychometrics,
+          styleId: sc.styleId ?? styleIdState,
+          actors: cont?.effectiveActors ?? actorsState,
+          keyRoot: sc.keyRoot ?? keyRootState,
+          timeSignature: sc.timeSignature ?? timeSignatureState,
+          barCount: barCountState,
+          singText: singTextState,
+          vocalStyle: vocalStyleState,
+          lyricText: formatSceneForDisplay(sc),
+          stagingContext: staging,
+          sceneIndex: idx,
+          totalScenes: scenes.length,
+          priorLyapunov: cont?.priorLyapunov,
+          calculusAuthority: calculusAuthorityState,
+          leitmotifPitchClasses: cont?.leitmotifMap,
+          forcedScansionMeasures: cont?.forcedScansionMeasures,
+          cueSheet: sceneCueSheet,
+        });
+        const aiStaves = composedStavesByScene[scKey];
+        const composed =
+          aiStaves && aiStaves.length > 0
+            ? applyAiComposedMeasures(base, aiStaves)
+            : base;
+        const finalScore = applyPracticumRefinements(composed, practicumConfig);
 
-      return {
-        sceneIndex: idx,
-        sceneId: scKey,
-        act: sc.act || "Act I",
-        sceneNumber: sc.sceneNumber || `Scene ${idx + 1}`,
-        title: sc.title || `Movement ${idx + 1}`,
-        setting: sc.setting || playSetting,
-        score: finalScore,
-        continuity: cont,
-      };
-    });
-  }, [
-    scenes,
-    continuityChain,
-    playIntro,
-    playSetting,
-    psychometrics,
-    styleIdState,
-    actorsState,
-    keyRootState,
-    timeSignatureState,
-    barCountState,
-    singTextState,
-    vocalStyleState,
-    calculusAuthorityState,
-    composedStavesByScene,
-    practicumConfig,
-  ]);
+        return {
+          sceneIndex: idx,
+          sceneId: scKey,
+          act: sc.act || "Act I",
+          sceneNumber: sc.sceneNumber || `Scene ${idx + 1}`,
+          title: sc.title || `Movement ${idx + 1}`,
+          setting: sc.setting || playSetting,
+          score: finalScore,
+          continuity: cont,
+        };
+      });
+    },
+    [
+      scenes,
+      continuityChain,
+      playIntro,
+      playSetting,
+      psychometrics,
+      styleIdState,
+      actorsState,
+      keyRootState,
+      timeSignatureState,
+      barCountState,
+      singTextState,
+      vocalStyleState,
+      calculusAuthorityState,
+      composedStavesByScene,
+      renderedVoiceSuite,
+      practicumConfig,
+    ]
+  );
 
   const loadPlayIntoStudio = useCallback((payload: LoadPlayPayload) => {
     setActiveScriptId(payload.id ?? null);
@@ -1243,6 +1286,429 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     setRenderedVoiceSuite({});
     setVoiceAuditionState(null);
   }, []);
+
+  // ============================================================================
+  // Automatic Cloud Session Persistence & Multi-Session Recovery (Firestore)
+  // ============================================================================
+  const [savedSessions, setSavedSessions] = useState<SavedStudioSession[]>([]);
+  const [activeCloudSessionId, setActiveCloudSessionId] = useState<string | null>(
+    null
+  );
+  const [activeCloudSessionName, setActiveCloudSessionName] = useState<string>(
+    `${initialPreset.title} — Workspace`
+  );
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>("idle");
+  const [lastCloudSavedIso, setLastCloudSavedIso] = useState<string | null>(null);
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+
+  const hydratedCloudUidRef = useRef<string | null>(null);
+  const isHydratingCloudRef = useRef<boolean>(false);
+  const lastSyncedFingerprintRef = useRef<string>("");
+
+  const buildCloudSessionPayload = useCallback(
+    (sessionNameOverride?: string, isActiveWorkspace = true) => {
+      const resolvedScenes = scenes.length > 0 ? scenes : initialPreset.scenes;
+      const resolvedActors =
+        actorsState.length > 0 ? actorsState : initialPreset.actors;
+      return {
+        sessionName: (
+          sessionNameOverride ||
+          activeCloudSessionName ||
+          `${title} — Workspace`
+        )
+          .trim()
+          .slice(0, 160),
+        isActiveWorkspace,
+        activeScriptId: activeScriptId ?? "",
+        title: title || "Untitled Play",
+        author: author || "Conservatory Composer",
+        theme,
+        playIntro,
+        playSetting,
+        activeSceneIndex: Math.max(
+          0,
+          Math.min(resolvedScenes.length - 1, activeSceneIndex)
+        ),
+        scriptText: scriptTextState,
+        styleId: styleIdState,
+        keyRoot: keyRootState,
+        timeSignature: timeSignatureState,
+        barCount: barCountState,
+        singText: singTextState,
+        vocalStyle: vocalStyleState,
+        performanceLanguage,
+        calculusAuthority: calculusAuthorityState,
+        engravingTier,
+        continuityGamma: continuityGammaState,
+        transitionMode,
+        entractePauseSec: entractePauseSecState,
+        normalizeLoudness,
+        psychometrics,
+        actors: resolvedActors,
+        scenes: resolvedScenes,
+        perturbations,
+        takes,
+      };
+    },
+    [
+      scenes,
+      actorsState,
+      activeCloudSessionName,
+      title,
+      activeScriptId,
+      author,
+      theme,
+      playIntro,
+      playSetting,
+      activeSceneIndex,
+      scriptTextState,
+      styleIdState,
+      keyRootState,
+      timeSignatureState,
+      barCountState,
+      singTextState,
+      vocalStyleState,
+      performanceLanguage,
+      calculusAuthorityState,
+      engravingTier,
+      continuityGammaState,
+      transitionMode,
+      entractePauseSecState,
+      normalizeLoudness,
+      psychometrics,
+      perturbations,
+      takes,
+    ]
+  );
+
+  const sessionFingerprint = useMemo(() => {
+    try {
+      return JSON.stringify(buildCloudSessionPayload());
+    } catch {
+      return "";
+    }
+  }, [buildCloudSessionPayload]);
+
+  const applyCloudSessionToState = useCallback(
+    (session: SavedStudioSession) => {
+      isHydratingCloudRef.current = true;
+      setActiveCloudSessionId(session.id);
+      setActiveCloudSessionName(session.sessionName || `${session.title} — Workspace`);
+      setLastCloudSavedIso(session.updatedAtIso ?? new Date().toISOString());
+
+      setActiveScriptId(session.activeScriptId || null);
+      setTitle(session.title || initialPreset.title);
+      setAuthor(session.author || initialPreset.author);
+      setTheme(session.theme || "");
+      setPlayIntro(session.playIntro || "");
+      setPlaySetting(session.playSetting || "");
+
+      const nextScenes =
+        session.scenes && session.scenes.length > 0
+          ? session.scenes
+          : initialPreset.scenes;
+      setScenes(nextScenes);
+      const nextIdx = Math.max(
+        0,
+        Math.min(nextScenes.length - 1, session.activeSceneIndex ?? 0)
+      );
+      setActiveSceneIndex(nextIdx);
+      setScriptTextState(
+        session.scriptText ||
+          (nextScenes[nextIdx] ? formatSceneForDisplay(nextScenes[nextIdx]) : "")
+      );
+      setStyleIdState(session.styleId || initialPreset.styleId);
+      setKeyRootState(session.keyRoot || initialPreset.keyRoot);
+      setTimeSignatureState(session.timeSignature || initialPreset.timeSignature);
+      setBarCountState(session.barCount || 16);
+      setTempoOverride(undefined);
+      setArticulationOverrideState(undefined);
+      setSingTextState(Boolean(session.singText));
+      setVocalStyleState(session.vocalStyle || "art_song");
+      setPerformanceLanguage(session.performanceLanguage || "en");
+      setCalculusAuthorityState(session.calculusAuthority ?? 0.5);
+      setEngravingTier(session.engravingTier || "symbolic");
+      setContinuityGammaState(session.continuityGamma ?? 0.72);
+      setTransitionMode(session.transitionMode || "entracte_pause");
+      setEntractePauseSecState(session.entractePauseSec ?? 1.8);
+      setNormalizeLoudness(Boolean(session.normalizeLoudness));
+      setPsychometrics(session.psychometrics || initialPreset.psychometrics);
+      const nextActors =
+        session.actors && session.actors.length > 0
+          ? reconcileActorsWithScenes(session.actors, nextScenes)
+          : initialPreset.actors;
+      setActorsState(nextActors);
+      setPerturbations(Array.isArray(session.perturbations) ? session.perturbations : []);
+      setTakes(Array.isArray(session.takes) ? session.takes : []);
+      setActiveTakeId(null);
+      setComposedStavesByScene({});
+      setAiComposedStavesState(null);
+      setRenderedSuite({});
+      setRenderedAudioState(null);
+      setRenderedVoiceSuite({});
+      setVoiceAuditionState(null);
+
+      // Compute matching fingerprint so hydration does not immediately trigger a redundant write
+      try {
+        lastSyncedFingerprintRef.current = JSON.stringify({
+          sessionName: (session.sessionName || `${session.title} — Workspace`)
+            .trim()
+            .slice(0, 160),
+          isActiveWorkspace: true,
+          activeScriptId: session.activeScriptId ?? "",
+          title: session.title || "Untitled Play",
+          author: session.author || "Conservatory Composer",
+          theme: session.theme || "",
+          playIntro: session.playIntro || "",
+          playSetting: session.playSetting || "",
+          activeSceneIndex: nextIdx,
+          scriptText:
+            session.scriptText ||
+            (nextScenes[nextIdx] ? formatSceneForDisplay(nextScenes[nextIdx]) : ""),
+          styleId: session.styleId || initialPreset.styleId,
+          keyRoot: session.keyRoot || initialPreset.keyRoot,
+          timeSignature: session.timeSignature || initialPreset.timeSignature,
+          barCount: session.barCount || 16,
+          singText: Boolean(session.singText),
+          vocalStyle: session.vocalStyle || "art_song",
+          performanceLanguage: session.performanceLanguage || "en",
+          calculusAuthority: session.calculusAuthority ?? 0.5,
+          engravingTier: session.engravingTier || "symbolic",
+          continuityGamma: session.continuityGamma ?? 0.72,
+          transitionMode: session.transitionMode || "entracte_pause",
+          entractePauseSec: session.entractePauseSec ?? 1.8,
+          normalizeLoudness: Boolean(session.normalizeLoudness),
+          psychometrics: session.psychometrics || initialPreset.psychometrics,
+          actors: nextActors,
+          scenes: nextScenes,
+          perturbations: Array.isArray(session.perturbations)
+            ? session.perturbations
+            : [],
+          takes: Array.isArray(session.takes) ? session.takes : [],
+        });
+      } catch {
+        // Ignore serialization failure
+      }
+
+      window.setTimeout(() => {
+        isHydratingCloudRef.current = false;
+      }, 150);
+    },
+    [setPerformanceLanguage]
+  );
+
+  // Hydrate user profile & saved cloud sessions once per signed-in UID
+  useEffect(() => {
+    if (!authReady) return;
+    let cancelled = false;
+
+    if (!user) {
+      hydratedCloudUidRef.current = null;
+      lastSyncedFingerprintRef.current = "";
+      void Promise.resolve().then(() => {
+        if (cancelled) return;
+        setSavedSessions([]);
+        setActiveCloudSessionId(null);
+        setLastCloudSavedIso(null);
+        setCloudSyncStatus("idle");
+        setCloudSyncError(null);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (hydratedCloudUidRef.current === user.uid) return;
+
+    const hydrate = async () => {
+      setCloudSyncStatus("loading");
+      setCloudSyncError(null);
+      const defaultId = makeDefaultWorkspaceSessionId(user.uid);
+
+      try {
+        void upsertUserProfile(user.uid, {
+          displayName: user.displayName,
+          email: user.email,
+          photoUrl: user.photoURL,
+          uiTheme,
+          performanceLanguage,
+          lastActiveSessionId: defaultId,
+        }).catch(() => {});
+
+        const sessions = await listUserStudioSessions(user.uid);
+        if (cancelled) return;
+        setSavedSessions(sessions);
+
+        const primary =
+          sessions.find((s) => s.id === defaultId) ??
+          sessions.find((s) => s.isActiveWorkspace) ??
+          sessions[0];
+
+        if (primary) {
+          applyCloudSessionToState(primary);
+          setCloudSyncStatus("saved");
+        } else {
+          setActiveCloudSessionId(defaultId);
+          setActiveCloudSessionName(`${title} — Workspace`);
+          setCloudSyncStatus("idle");
+        }
+        hydratedCloudUidRef.current = user.uid;
+      } catch (err) {
+        if (cancelled) return;
+        hydratedCloudUidRef.current = user.uid;
+        setActiveCloudSessionId(defaultId);
+        setCloudSyncStatus("error");
+        setCloudSyncError(
+          err instanceof Error && err.message.includes("Quota exceeded")
+            ? "Cloud storage daily quota reached; changes stay local until quota resets."
+            : "Could not load cloud sessions. You can still compose and retry sync."
+        );
+      }
+    };
+
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authReady,
+    user,
+    uiTheme,
+    performanceLanguage,
+    title,
+    applyCloudSessionToState,
+  ]);
+
+  const persistSessionToCloud = useCallback(
+    async (
+      targetId: string | undefined,
+      customName?: string,
+      isActiveWorkspace = true
+    ): Promise<void> => {
+      if (!user) return;
+      setCloudSyncStatus("saving");
+      setCloudSyncError(null);
+      const payload = buildCloudSessionPayload(customName, isActiveWorkspace);
+
+      try {
+        const knownExists = Boolean(
+          targetId && savedSessions.some((s) => s.id === targetId)
+        );
+        const savedId = await saveStudioSession(
+          user.uid,
+          payload,
+          targetId,
+          targetId ? knownExists : false
+        );
+        const nowIso = new Date().toISOString();
+        setActiveCloudSessionId(savedId);
+        setActiveCloudSessionName(payload.sessionName);
+        setLastCloudSavedIso(nowIso);
+        lastSyncedFingerprintRef.current = JSON.stringify({
+          ...payload,
+          isActiveWorkspace: true,
+        });
+        setCloudSyncStatus("saved");
+
+        const nextRecord: SavedStudioSession = {
+          id: savedId,
+          ownerId: user.uid,
+          ...payload,
+          updatedAtIso: nowIso,
+        };
+        setSavedSessions((prev) => [
+          nextRecord,
+          ...prev.filter((item) => item.id !== savedId),
+        ]);
+      } catch (err) {
+        setCloudSyncStatus("error");
+        setCloudSyncError(
+          err instanceof Error && err.message.includes("Quota exceeded")
+            ? "Firestore daily write quota exceeded; resets midnight Pacific."
+            : "Cloud sync paused — click Sync Now to retry."
+        );
+      }
+    },
+    [user, buildCloudSessionPayload, savedSessions]
+  );
+
+  // Debounced automatic cloud save (2.5s) skipping no-op writes for Quota Efficiency
+  useEffect(() => {
+    if (!authReady || !user) return;
+    if (hydratedCloudUidRef.current !== user.uid) return;
+    if (isHydratingCloudRef.current) return;
+    if (!sessionFingerprint || sessionFingerprint === lastSyncedFingerprintRef.current) {
+      return;
+    }
+
+    const targetId =
+      activeCloudSessionId || makeDefaultWorkspaceSessionId(user.uid);
+
+    const timer = window.setTimeout(() => {
+      void persistSessionToCloud(targetId, undefined, true);
+    }, 2500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    authReady,
+    user,
+    sessionFingerprint,
+    activeCloudSessionId,
+    persistSessionToCloud,
+  ]);
+
+  const saveCurrentSessionNow = useCallback(
+    async (customName?: string) => {
+      if (!user) return;
+      const targetId =
+        activeCloudSessionId || makeDefaultWorkspaceSessionId(user.uid);
+      await persistSessionToCloud(targetId, customName, true);
+    },
+    [user, activeCloudSessionId, persistSessionToCloud]
+  );
+
+  const saveAsNewSession = useCallback(
+    async (name: string) => {
+      if (!user) return;
+      const trimmed = name.trim() || `${title} — Snapshot`;
+      await persistSessionToCloud(undefined, trimmed, false);
+    },
+    [user, title, persistSessionToCloud]
+  );
+
+  const loadCloudSession = useCallback(
+    (sessionId: string) => {
+      const found = savedSessions.find((s) => s.id === sessionId);
+      if (!found) return;
+      applyCloudSessionToState(found);
+      setCloudSyncStatus("saved");
+    },
+    [savedSessions, applyCloudSessionToState]
+  );
+
+  const deleteCloudSessionAction = useCallback(
+    async (sessionId: string) => {
+      if (!user) return;
+      try {
+        await deleteStudioSession(sessionId);
+        setSavedSessions((prev) => {
+          const remaining = prev.filter((s) => s.id !== sessionId);
+          if (activeCloudSessionId === sessionId) {
+            const fallbackId =
+              remaining[0]?.id ?? makeDefaultWorkspaceSessionId(user.uid);
+            setActiveCloudSessionId(fallbackId);
+            if (remaining[0]) {
+              setActiveCloudSessionName(remaining[0].sessionName);
+            }
+          }
+          return remaining;
+        });
+      } catch {
+        setCloudSyncError("Could not delete cloud session.");
+      }
+    },
+    [user, activeCloudSessionId]
+  );
 
   const authValue = useMemo(
     () => ({ user, authReady, authError, signIn, signOut }),
@@ -1351,6 +1817,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       lastAutoAppliedGenreName,
       revertGenreCast,
       loadPlayIntoStudio,
+      savedSessions,
+      activeCloudSessionId,
+      activeCloudSessionName,
+      cloudSyncStatus,
+      lastCloudSavedIso,
+      cloudSyncError,
+      saveCurrentSessionNow,
+      saveAsNewSession,
+      loadCloudSession,
+      deleteCloudSession: deleteCloudSessionAction,
     }),
     [
       activeScriptId,
@@ -1440,6 +1916,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       lastAutoAppliedGenreName,
       revertGenreCast,
       loadPlayIntoStudio,
+      savedSessions,
+      activeCloudSessionId,
+      activeCloudSessionName,
+      cloudSyncStatus,
+      lastCloudSavedIso,
+      cloudSyncError,
+      saveCurrentSessionNow,
+      saveAsNewSession,
+      loadCloudSession,
+      deleteCloudSessionAction,
     ]
   );
 

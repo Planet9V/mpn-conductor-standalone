@@ -30,6 +30,7 @@ import { upsertLocalPlay } from "@/lib/local-conservatory-store";
 import {
   extractPerformanceLibretto,
   formatSceneForDisplay,
+  type DialogueCueSheet,
 } from "@/lib/play-script-parser";
 import {
   recommendVoiceForActor,
@@ -56,10 +57,12 @@ export function MasterPerformancePanel() {
     setProgressPct(6);
     setProgressText("Preparing multi-act movement scores…");
     try {
-      const compiled = studio.buildAllSceneScores();
+      const initialCompiled = studio.buildAllSceneScores();
       const voiceUrlByScene: Record<string, string> = {};
+      const cueSheetByScene: Record<string, DialogueCueSheet | null> = {};
       for (const [k, v] of Object.entries(studio.renderedVoiceSuite)) {
         if (v?.audioDataUrl) voiceUrlByScene[k] = v.audioDataUrl;
+        if (v?.cueSheet) cueSheetByScene[k] = v.cueSheet;
       }
 
       if (autoSynthesizeVoices) {
@@ -70,8 +73,8 @@ export function MasterPerformancePanel() {
           return { ...actor, voiceName: voice };
         });
 
-        for (let i = 0; i < compiled.length; i++) {
-          const mv = compiled[i];
+        for (let i = 0; i < initialCompiled.length; i++) {
+          const mv = initialCompiled[i];
           if (voiceUrlByScene[mv.sceneId]) continue;
           const sc = studio.scenes.find((s) => s.id === mv.sceneId);
           const isCurrentActive = studio.activeScene?.id === mv.sceneId;
@@ -100,10 +103,11 @@ export function MasterPerformancePanel() {
           });
           if (perf.spokenLines.length === 0) continue;
 
-          const pct = 8 + Math.round((i / Math.max(1, compiled.length)) * 45);
+          const pct =
+            8 + Math.round((i / Math.max(1, initialCompiled.length)) * 45);
           setProgressPct(pct);
           setProgressText(
-            `Synthesizing ${perf.distinctSpeakers.length} actor voices for ${mv.act}, ${mv.sceneNumber} (${i + 1}/${compiled.length})…`
+            `Synthesizing ${perf.distinctSpeakers.length} actor voices for ${mv.act}, ${mv.sceneNumber} (${i + 1}/${initialCompiled.length})…`
           );
 
           const res = await runAsyncAudioJob<{
@@ -111,6 +115,8 @@ export function MasterPerformancePanel() {
             mode?: string;
             lineCount?: number;
             durationSec?: number;
+            speechOnlySec?: number;
+            cueSheet?: DialogueCueSheet | null;
             language?: typeof studio.performanceLanguage;
             languageLabel?: string;
             voiceAssignments?: Array<{ speaker: string; voiceName: string }>;
@@ -121,6 +127,11 @@ export function MasterPerformancePanel() {
               lineCount: number;
               text?: string;
               preview: string;
+              startSec?: number;
+              endSec?: number;
+              trauma?: number;
+              entropy?: number;
+              isCuspRupture?: boolean;
             }>;
             error?: string;
           }>(
@@ -148,6 +159,8 @@ export function MasterPerformancePanel() {
               sceneId: mv.sceneId,
               lineCount: res.data.lineCount,
               durationSec: res.data.durationSec,
+              speechOnlySec: res.data.speechOnlySec,
+              cueSheet: res.data.cueSheet ?? null,
               language: res.data.language ?? studio.performanceLanguage,
               languageLabel: res.data.languageLabel,
             };
@@ -156,9 +169,13 @@ export function MasterPerformancePanel() {
               studio.setVoiceAudition(vTrack);
             }
             voiceUrlByScene[mv.sceneId] = vTrack.audioDataUrl;
+            cueSheetByScene[mv.sceneId] = vTrack.cueSheet ?? null;
           }
         }
       }
+
+      // Rebuild movement scores locked to every scene's real spoken cueSheet
+      const compiled = studio.buildAllSceneScores(cueSheetByScene);
 
       const result = await stitchMasterPerformanceToWavBlob({
         movements: compiled.map((mv) => ({
@@ -167,6 +184,7 @@ export function MasterPerformancePanel() {
           score: mv.score,
           musicDataUrl: studio.renderedSuite[mv.sceneId]?.audioDataUrl ?? null,
           voiceDataUrl: voiceUrlByScene[mv.sceneId] ?? null,
+          cueSheet: cueSheetByScene[mv.sceneId] ?? mv.score.cueSheet ?? null,
         })),
         transitionMode: studio.transitionMode,
         entractePauseSec: studio.entractePauseSec,

@@ -42,6 +42,13 @@ const VALID_DISCOURSES: LacanianDiscourse[] = [
 ];
 
 const VALID_PACES = ["largo", "adagio", "andante", "allegro", "presto"] as const;
+const VALID_TRANSITIONS = [
+  "normal",
+  "interruption",
+  "dramatic_beat",
+  "catastrophe_silence",
+] as const;
+const VALID_VOCAL_BURSTS = ["none", "breath", "gasp", "laugh", "sigh"] as const;
 const VALID_RELATIONS = [
   "explicit_address",
   "implicit_reference",
@@ -113,13 +120,17 @@ export async function POST(req: NextRequest) {
       `1. Extract the overarching play introduction (playIntro) and physical setting (playSetting). These inform orchestral mood ONLY and are NEVER spoken or sung aloud.`,
       `2. Segment the entire script into ALL distinct scenes in order (up to 25 scenes). For EACH scene extract:`,
       `   - act, sceneNumber, title, intro (silent), setting (silent), stageDirections (array of silent blocking/lighting/entrance/exit cues — NEVER voiced)`,
-      `   - dialogueLines: array of { speaker, targetSpeaker, cueDirection, tone, pace, activeBiases, text } where:`,
+      `   - dialogueLines: array of { speaker, targetSpeaker, cueDirection, tone, pace, activeBiases, dramaticBeat, transitionType, vocalBurst, linePsychometrics, text } where:`,
       `       * speaker = assigned role/character name ONLY (never inside text)`,
       `       * targetSpeaker = who the line is addressed to or directed against (optional)`,
       `       * cueDirection = any parenthetical delivery cue (never inside text)`,
       `       * tone = concise dramatic emotional/rhetorical tone (e.g. "suspicious interrogation", "pleading lament", "commanding edict")`,
       `       * pace = one of ["largo", "adagio", "andante", "allegro", "presto"]`,
       `       * activeBiases = up to 3 Kahneman-Tversky cognitive biases active in that utterance (e.g. "Authority Bias", "Confirmation Bias", "Anchoring", "Scarcity Bias", "Sunk Cost", "Optimism Bias", "Affect Heuristic")`,
+      `       * dramaticBeat = 2-4 word label for this line's emotional beat (e.g. "hushed dread", "sudden accusation", "tragic rupture", "quiet resolve")`,
+      `       * transitionType = one of ["normal", "interruption", "dramatic_beat", "catastrophe_silence"] indicating how this line transitions into the next`,
+      `       * vocalBurst = one of ["none", "breath", "gasp", "laugh", "sigh"] when an organic actor breath/gasp/sigh/laugh genuinely fits the moment (use "none" on most lines)`,
+      `       * linePsychometrics = { trauma, entropy, stability } in 0..1 tracing this specific line's real emotional arc across the scene (MUST vary dynamically across lines — rising at conflict/revelations and settling at resolutions!)`,
       `       * text = ONLY the pure words actually spoken or sung aloud in a professional performance. ZERO character names, ZERO colons, ZERO [brackets], ZERO (parentheses), ZERO stage directions!`,
       `   - interactions: array of 1 to 6 directed dialectical interactions in that scene ({ source, target, relationType, dissonance, tone, pace, biasesExploited, summary }) where relationType is one of ["explicit_address", "implicit_reference", "tension_bond"] and dissonance is 0..1.`,
       `   - psychometrics: scene-specific McKenney-Lacan vector (trauma, entropy, stability, rsi, disc in 0..1).`,
@@ -286,6 +297,18 @@ export async function POST(req: NextRequest) {
                         activeBiases: {
                           type: Type.ARRAY,
                           items: { type: Type.STRING },
+                        },
+                        dramaticBeat: { type: Type.STRING },
+                        transitionType: { type: Type.STRING },
+                        vocalBurst: { type: Type.STRING },
+                        linePsychometrics: {
+                          type: Type.OBJECT,
+                          properties: {
+                            trauma: { type: Type.NUMBER },
+                            entropy: { type: Type.NUMBER },
+                            stability: { type: Type.NUMBER },
+                          },
+                          required: ["trauma", "entropy", "stability"],
                         },
                         text: { type: Type.STRING },
                       },
@@ -519,6 +542,34 @@ export async function POST(req: NextRequest) {
                 .slice(0, 3)
             : undefined;
 
+          const transitionRaw = String(dl.transitionType || "").toLowerCase();
+          const transitionType = VALID_TRANSITIONS.includes(
+            transitionRaw as (typeof VALID_TRANSITIONS)[number]
+          )
+            ? (transitionRaw as DialogueTurn["transitionType"])
+            : undefined;
+
+          const burstRaw = String(dl.vocalBurst || "").toLowerCase();
+          const vocalBurst = VALID_VOCAL_BURSTS.includes(
+            burstRaw as (typeof VALID_VOCAL_BURSTS)[number]
+          )
+            ? (burstRaw as DialogueTurn["vocalBurst"])
+            : undefined;
+
+          const rawLinePsych = dl.linePsychometrics as
+            | Record<string, unknown>
+            | undefined;
+          const linePsychometrics = rawLinePsych
+            ? {
+                trauma: clamp01(rawLinePsych.trauma, overallPsych.trauma),
+                entropy: clamp01(rawLinePsych.entropy, overallPsych.entropy),
+                stability: clamp01(
+                  rawLinePsych.stability,
+                  overallPsych.stability
+                ),
+              }
+            : undefined;
+
           if (sanitized.text) {
             cleanTurns.push({
               id: `sc-${sIdx + 1}-ln-${lIdx + 1}`,
@@ -531,6 +582,12 @@ export async function POST(req: NextRequest) {
               pace,
               activeBiases:
                 activeBiases && activeBiases.length > 0 ? activeBiases : undefined,
+              dramaticBeat: dl.dramaticBeat
+                ? String(dl.dramaticBeat).trim().slice(0, 60)
+                : undefined,
+              transitionType,
+              vocalBurst,
+              linePsychometrics,
               text: sanitized.text,
             });
           }

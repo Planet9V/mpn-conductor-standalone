@@ -1317,7 +1317,7 @@ export function OrchestrationWizard() {
           </select>
           <Link
             href="/studio"
-            className="whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+            className="link-archival whitespace-nowrap px-2 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
           >
             Return to Studio
           </Link>
@@ -1326,17 +1326,18 @@ export function OrchestrationWizard() {
 
       {/* Step Indicator */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {STEPS.map((s) => {
+        {STEPS.map((s, idx) => {
           const active = step === s.num;
           const completed = step > s.num;
           return (
             <button
               key={s.num}
               type="button"
+              style={{ "--stagger": idx } as React.CSSProperties}
               onClick={() => setStep(s.num)}
-              className={`rounded border p-3 text-left transition-colors ${
+              className={`arch-card arch-cascade-item rounded-[var(--ui-radius-card)] border p-3 text-left ${
                 active
-                  ? "border-[var(--ui-accent)] bg-[var(--ui-surface)]"
+                  ? "border-[var(--ui-accent)] bg-[var(--ui-surface)] ring-1 ring-[var(--ui-accent)]"
                   : "border-[var(--ui-border)] bg-[var(--ui-surface-subtle)]/60 hover:bg-[var(--ui-surface)]"
               }`}
             >
@@ -1356,7 +1357,10 @@ export function OrchestrationWizard() {
       </div>
 
       {/* Step Body */}
-      <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-6">
+      <div
+        key={`wizard-step-${step}`}
+        className="tab-crossfade rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-6"
+      >
         {step === 1 && (
           <div className="space-y-4">
             <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
@@ -2809,18 +2813,18 @@ export function OrchestrationWizard() {
             <button
               type="button"
               onClick={() => setStep((s) => Math.min(4, s + 1))}
-              className="inline-flex items-center gap-1.5 rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
+              className="btn-sheen group inline-flex items-center gap-1.5 rounded-[var(--ui-radius-card)] bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
             >
               <span>Continue to {STEPS[step].title}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="arrow-glide h-3.5 w-3.5" />
             </button>
           ) : (
             <Link
               href="/studio"
-              className="inline-flex items-center gap-1.5 rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
+              className="btn-sheen group inline-flex items-center gap-1.5 rounded-[var(--ui-radius-card)] bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
             >
               <span>Open Full Conductor Studio</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="arrow-glide h-3.5 w-3.5" />
             </Link>
           )}
         </div>

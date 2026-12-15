@@ -245,7 +245,7 @@ export function GenerationAuditPanel({
                           ? "text-emerald-600"
                           : r.status === "failed"
                             ? "text-[var(--ui-accent)]"
-                            : "text-amber-600"
+                            : "text-[var(--ui-ink-secondary)]"
                       }`}
                     />
                     <div className="min-w-0">
@@ -394,7 +394,7 @@ export function GenerationAuditPanel({
                                   s.status === "error"
                                     ? "text-[var(--ui-accent)]"
                                     : s.status === "warn"
-                                      ? "text-amber-700"
+                                      ? "text-[var(--ui-ink)]"
                                       : "text-[var(--ui-ink-secondary)]"
                                 }
                               >

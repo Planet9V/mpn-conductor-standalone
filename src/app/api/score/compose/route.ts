@@ -14,6 +14,7 @@ import {
 import type {
   AiComposedStavePayload,
   ChordEvent,
+  MeasureTiming,
   PsychometricState,
 } from "@/lib/psychometric-calculus";
 import {
@@ -87,6 +88,7 @@ interface ComposeRequestBody {
   singText?: boolean;
   lyricText?: string;
   stagingContext?: PlayStagingContext | null;
+  measureTimings?: MeasureTiming[];
   async?: boolean;
 }
 
@@ -306,6 +308,25 @@ async function executeComposePipeline(
             `m${start + idx}: ${c.symbol} (op=${c.operation}, chord tones=${c.tones.join(",")})`
         )
         .join(" | "),
+      body.measureTimings && body.measureTimings.length > 0
+        ? `SPEECH-SYNCED BAR-BY-BAR PSYCHOMETRIC SPOTTING SHEET (REAL ACTOR TIMESTAMPS — OBEY STRICTLY! Thin texture & lower velocity slightly under high speechDensity >= 60% so actors stay crystal-clear; bloom melodically during pauses/prelude; hit Thom Cusp Ruptures sharply on beat 1; resolve cleanly to tonic Point de Capiton on FINAL CADENCE bars so music ends right after the final spoken cue):\n${body.measureTimings
+            .slice(start, end)
+            .map((t) => {
+              const roleTag = t.isPrelude
+                ? "PRELUDE"
+                : t.isCadenceTail
+                ? "FINAL CADENCE (Point de Capiton — resolve to tonic & let ring)"
+                : t.isCuspRupture
+                ? "CUSP RUPTURE HIT-POINT (beat 1 accent)"
+                : t.speechDensity >= 0.6
+                ? "UNDER SPOKEN DIALOGUE (leave midrange breathing space)"
+                : t.speechDensity <= 0.15
+                ? "DRAMATIC PAUSE (orchestral swell/response)"
+                : "TRANSITION";
+              return `m${t.measureIndex} [${t.startSec.toFixed(1)}s–${t.endSec.toFixed(1)}s, ${t.tempo} BPM, speech=${Math.round(t.speechDensity * 100)}%, τ=${t.linePsychometrics.trauma.toFixed(2)}, H=${t.linePsychometrics.entropy.toFixed(2)}${t.activeSpeaker ? `, Speaker=${t.activeSpeaker}` : ""}]: ${roleTag}`;
+            })
+            .join("\n")}`
+        : "",
       previousHandoff
         ? `THEMATIC CONTINUITY HANDOFF FROM IMMEDIATELY PRECEDING MEASURES (continue voice-leading smoothly without abrupt jumps):\n${previousHandoff}`
         : "",

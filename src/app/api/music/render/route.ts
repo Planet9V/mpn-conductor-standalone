@@ -20,7 +20,23 @@ import {
   stripProtectedNamesForLyria,
 } from "@/lib/lyria-prompt-recovery";
 
+import type { DialogueCueSheet } from "@/lib/play-script-parser";
+import {
+  partitionCueSheetIntoDramaticBeats,
+  type DramaticBeatSegment,
+} from "@/lib/dialogue-tempo-map";
+import { spliceLyriaBeatsToCueSheet } from "@/lib/server/lyria-audio-splice";
+
 export const maxDuration = 180;
+
+interface MusicRenderBody {
+  prompt?: string;
+  model?: string;
+  async?: boolean;
+  cueSheet?: DialogueCueSheet | null;
+  targetDurationSec?: number;
+  dramaticBeats?: DramaticBeatSegment[];
+}
 
 async function runLyriaStream(
   model: LyriaModelId,
@@ -72,7 +88,7 @@ async function runLyriaStream(
   return { audioChunks, lyrics, mimeType, finishReason, blockReason };
 }
 
-async function executeMusicRenderPipeline(
+async function executeSingleLyriaCue(
   prompt: string,
   requestedModel: LyriaModelId,
   onStage?: (stage: string) => void
@@ -199,13 +215,156 @@ async function executeMusicRenderPipeline(
   };
 }
 
+async function executeMusicRenderPipeline(
+  prompt: string,
+  requestedModel: LyriaModelId,
+  syncOptions?: {
+    cueSheet?: DialogueCueSheet | null;
+    targetDurationSec?: number;
+    dramaticBeats?: DramaticBeatSegment[];
+  },
+  onStage?: (stage: string) => void
+): Promise<{
+  audioBuffer: Buffer;
+  mimeType: string;
+  lyrics: string;
+  model: LyriaModelId;
+  compiledPrompt: string;
+  byteLength: number;
+  durationSec?: number;
+  tailSyncErrorSec?: number;
+  beatCount?: number;
+  splicedToCueSheet?: boolean;
+  notice?: string;
+}> {
+  const cueSheet = syncOptions?.cueSheet ?? null;
+  const targetSec =
+    cueSheet?.totalTargetSec ??
+    (typeof syncOptions?.targetDurationSec === "number" &&
+    Number.isFinite(syncOptions.targetDurationSec) &&
+    syncOptions.targetDurationSec >= 4
+      ? syncOptions.targetDurationSec
+      : undefined);
+
+  // Unsynced legacy render (no dialogue cue sheet or target duration)
+  if (!targetSec) {
+    return executeSingleLyriaCue(prompt, requestedModel, onStage);
+  }
+
+  const beats =
+    syncOptions?.dramaticBeats && syncOptions.dramaticBeats.length > 0
+      ? syncOptions.dramaticBeats.slice(0, 3)
+      : cueSheet
+      ? partitionCueSheetIntoDramaticBeats(cueSheet, 3)
+      : [];
+
+  // Multi-beat psychometric Lyria rendering when scene spans multiple distinct emotional beats
+  const useMultiBeat = beats.length >= 2 && targetSec >= 18;
+  const notices: string[] = [];
+
+  if (useMultiBeat) {
+    const beatOutputs: Array<{
+      audioBuffer: Buffer;
+      mimeType: string;
+      lyrics: string;
+      model: LyriaModelId;
+      compiledPrompt: string;
+    }> = [];
+
+    for (let i = 0; i < beats.length; i++) {
+      const beat = beats[i];
+      const beatModel: LyriaModelId =
+        beat.durationSec <= 26.5
+          ? FLAGSHIP_GEMINI_MODELS.musicClip
+          : requestedModel;
+      const beatPrompt = [
+        prompt,
+        `Dramatic Beat Cue (${i + 1}/${beats.length}): ${beat.promptSummary}`,
+        "Keep the exact same key, tempo, ensemble acoustics, and tonal world for seamless cross-beat continuity.",
+      ].join("\n");
+
+      const out = await executeSingleLyriaCue(beatPrompt, beatModel, (st) =>
+        onStage?.(`Beat ${i + 1}/${beats.length} (${beat.label}) · ${st}`)
+      );
+      if (out.notice) notices.push(out.notice);
+      beatOutputs.push({
+        audioBuffer: out.audioBuffer,
+        mimeType: out.mimeType,
+        lyrics: out.lyrics,
+        model: out.model,
+        compiledPrompt: out.compiledPrompt,
+      });
+    }
+
+    onStage?.(
+      `Beat-splicing ${beats.length} psychometric Lyria cues & cadence tail to ${targetSec.toFixed(1)}s…`
+    );
+    const spliced = await spliceLyriaBeatsToCueSheet({
+      beatTracks: beatOutputs.map((b) => ({
+        audioBuffer: b.audioBuffer,
+        mimeType: b.mimeType,
+      })),
+      targetDurationSec: targetSec,
+      cueSheet,
+      beats,
+    });
+
+    return {
+      audioBuffer: spliced.wavBuffer,
+      mimeType: "audio/wav",
+      lyrics: beatOutputs.map((b) => b.lyrics).filter(Boolean).join("\n"),
+      model: beatOutputs[beatOutputs.length - 1]?.model ?? requestedModel,
+      compiledPrompt: beatOutputs[0]?.compiledPrompt ?? prompt,
+      byteLength: spliced.wavBuffer.length,
+      durationSec: spliced.durationSec,
+      tailSyncErrorSec: spliced.tailSyncErrorSec,
+      beatCount: beats.length,
+      splicedToCueSheet: true,
+      notice: notices.length > 0 ? notices[0] : undefined,
+    };
+  }
+
+  // Single cohesive beat: prefer Lyria Clip for crisp <=26.5s cues, then splice real ending cadence cleanly to targetSec
+  const optimalModel: LyriaModelId =
+    targetSec <= 26.5 ? FLAGSHIP_GEMINI_MODELS.musicClip : requestedModel;
+  const singleBeatNote = beats[0]?.promptSummary
+    ? `\nDramatic Arc & Ending Cadence: ${beats[0].promptSummary}`
+    : "\nEnding Cadence: Conclude with a decisive, resonant tonic cadential resolution and natural acoustic decay.";
+
+  const rawOut = await executeSingleLyriaCue(
+    `${prompt}${singleBeatNote}`,
+    optimalModel,
+    onStage
+  );
+
+  onStage?.(
+    `Aligning Lyria ending cadence cleanly to spoken cue sheet (${targetSec.toFixed(1)}s)…`
+  );
+  const spliced = await spliceLyriaBeatsToCueSheet({
+    beatTracks: [{ audioBuffer: rawOut.audioBuffer, mimeType: rawOut.mimeType }],
+    targetDurationSec: targetSec,
+    cueSheet,
+    beats: beats.length > 0 ? [beats[0]] : undefined,
+  });
+
+  return {
+    audioBuffer: spliced.wavBuffer,
+    mimeType: "audio/wav",
+    lyrics: rawOut.lyrics,
+    model: rawOut.model,
+    compiledPrompt: rawOut.compiledPrompt,
+    byteLength: spliced.wavBuffer.length,
+    durationSec: spliced.durationSec,
+    tailSyncErrorSec: spliced.tailSyncErrorSec,
+    beatCount: 1,
+    splicedToCueSheet: true,
+    notice: rawOut.notice,
+  };
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as {
-      prompt?: string;
-      model?: string;
-      async?: boolean;
-    };
+    const body = (await req.json()) as MusicRenderBody;
 
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
     if (!prompt || prompt.length < 10) {
@@ -220,16 +379,28 @@ export async function POST(req: NextRequest) {
         ? FLAGSHIP_GEMINI_MODELS.musicClip
         : FLAGSHIP_GEMINI_MODELS.musicPro;
 
+    const syncOptions =
+      body.cueSheet || body.targetDurationSec
+        ? {
+            cueSheet: body.cueSheet ?? null,
+            targetDurationSec: body.targetDurationSec,
+            dramaticBeats: body.dramaticBeats,
+          }
+        : undefined;
+
     if (body.async) {
       const job = createRenderJob(
         "music",
-        `Dispatching ${requestedModel} orchestration…`
+        syncOptions
+          ? `Dispatching speech-synced ${requestedModel} orchestration…`
+          : `Dispatching ${requestedModel} orchestration…`
       );
       void (async () => {
         try {
           const out = await executeMusicRenderPipeline(
             prompt,
             requestedModel,
+            syncOptions,
             (stage) => updateRenderJobStage(job.id, stage)
           );
           completeRenderJob(job.id, {
@@ -241,6 +412,10 @@ export async function POST(req: NextRequest) {
               model: out.model,
               compiledPrompt: out.compiledPrompt,
               byteLength: out.byteLength,
+              durationSec: out.durationSec,
+              tailSyncErrorSec: out.tailSyncErrorSec,
+              beatCount: out.beatCount,
+              splicedToCueSheet: out.splicedToCueSheet,
               notice: out.notice,
             },
           });
@@ -260,7 +435,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const out = await executeMusicRenderPipeline(prompt, requestedModel);
+    const out = await executeMusicRenderPipeline(
+      prompt,
+      requestedModel,
+      syncOptions
+    );
     const audioBase64 = out.audioBuffer.toString("base64");
     const audioDataUrl = `data:${out.mimeType};base64,${audioBase64}`;
 
@@ -271,6 +450,10 @@ export async function POST(req: NextRequest) {
       model: out.model,
       compiledPrompt: out.compiledPrompt,
       byteLength: out.byteLength,
+      durationSec: out.durationSec,
+      tailSyncErrorSec: out.tailSyncErrorSec,
+      beatCount: out.beatCount,
+      splicedToCueSheet: out.splicedToCueSheet,
       notice: out.notice,
     });
   } catch (err) {

@@ -12,6 +12,7 @@ import {
 } from "./psychometric-calculus";
 import {
   formatSceneForDisplay,
+  type DialogueCueSheet,
   type ParsedPlayScene,
 } from "./play-script-parser";
 import {
@@ -73,6 +74,7 @@ export interface BuildSceneMovementSpecArgs {
   directorNote?: string;
   forceInstrumental?: boolean;
   language?: PerformanceLanguageId;
+  cueSheet?: DialogueCueSheet | null;
 }
 
 export interface SceneMovementSpec {
@@ -122,6 +124,7 @@ export function buildSceneMovementSpec(
     sceneIndex: args.sceneIndex,
     totalScenes: Math.max(1, args.scenes.length),
     calculusAuthority: args.calculusAuthority,
+    cueSheet: args.cueSheet ?? null,
   });
 
   const prompt = compileLyriaOrchestrationPrompt(score, {
@@ -474,19 +477,176 @@ export async function concatenateMusicTracksToMasterBlob(
   return { blob: new Blob([ab], { type: "audio/wav" }), ext: "wav" };
 }
 
+/**
+ * Applies a time-varying 2nd-order peaking EQ carve at 2400 Hz (Q = 0.85) plus
+ * gentle dynamic ducking underneath active voice energy, allowing the orchestra
+ * to swell naturally during preludes, dramatic silences, and closing cadences.
+ */
+function mixMusicWithSpectralVocalCarve(args: {
+  musicL: Float32Array;
+  musicR: Float32Array;
+  voiceL: Float32Array;
+  voiceR: Float32Array;
+  voiceOffsetFrames: number;
+  sampleRate: number;
+  musicDuckGain: number;
+  carveDb: number;
+  cueSheet?: DialogueCueSheet | null;
+}): { left: Float32Array; right: Float32Array } {
+  const {
+    musicL,
+    musicR,
+    voiceL,
+    voiceR,
+    voiceOffsetFrames,
+    sampleRate,
+    musicDuckGain,
+    carveDb,
+    cueSheet,
+  } = args;
+
+  const voiceEndFrames = voiceOffsetFrames + voiceL.length;
+  // On cue-synced scenes, guard against any residual overhang past totalTargetSec + 0.85s
+  const maxSyncedLen = cueSheet
+    ? Math.max(
+        voiceEndFrames,
+        Math.round((cueSheet.totalTargetSec + 0.85) * sampleRate)
+      )
+    : Infinity;
+  const effectiveMusicLen = Math.min(musicL.length, maxSyncedLen);
+  const totalLen = Math.max(1, effectiveMusicLen, voiceEndFrames);
+
+  const outL = new Float32Array(totalLen);
+  const outR = new Float32Array(totalLen);
+
+  const monoVoice = new Float32Array(voiceL.length);
+  for (let i = 0; i < monoVoice.length; i++) {
+    monoVoice[i] = 0.5 * (voiceL[i] + voiceR[i]);
+  }
+  const winSec = 0.06;
+  const winLen = Math.max(64, Math.floor(sampleRate * winSec));
+  const carvePoints = computeVoiceEnvelopeCarvePoints(
+    monoVoice,
+    sampleRate,
+    carveDb,
+    winSec
+  );
+
+  // Peaking biquad state at 2400 Hz, Q = 0.85 (updated per 60ms window)
+  const f0 = 2400;
+  const Q = 0.85;
+  const w0 = (2 * Math.PI * f0) / sampleRate;
+  const cosW0 = Math.cos(w0);
+  const alpha = Math.sin(w0) / (2 * Q);
+
+  let b0 = 1,
+    b1 = 0,
+    b2 = 0,
+    a1 = 0,
+    a2 = 0;
+  let z1L = 0,
+    z2L = 0,
+    z1R = 0,
+    z2R = 0;
+
+  const updatePeakingCoeffs = (gainDb: number) => {
+    if (Math.abs(gainDb) < 0.08) {
+      b0 = 1;
+      b1 = 0;
+      b2 = 0;
+      a1 = 0;
+      a2 = 0;
+      return;
+    }
+    const A = Math.pow(10, gainDb / 40);
+    const a0 = 1 + alpha / A;
+    b0 = (1 + alpha * A) / a0;
+    b1 = (-2 * cosW0) / a0;
+    b2 = (1 - alpha * A) / a0;
+    a1 = (-2 * cosW0) / a0;
+    a2 = (1 - alpha / A) / a0;
+  };
+
+  let lastWindowIdx = -2;
+  let smoothWideGain = 0.94;
+  const duckFloor = Math.max(0.22, Math.min(0.95, musicDuckGain));
+  const fadeOutSamples =
+    effectiveMusicLen < musicL.length
+      ? Math.min(Math.round(0.45 * sampleRate), Math.floor(effectiveMusicLen / 4))
+      : 0;
+
+  for (let i = 0; i < effectiveMusicLen; i++) {
+    let curCarveDb = 0;
+    let activity = 0;
+    if (i >= voiceOffsetFrames && i < voiceEndFrames && carvePoints.length > 0) {
+      const vIdx = Math.min(
+        carvePoints.length - 1,
+        Math.floor((i - voiceOffsetFrames) / winLen)
+      );
+      if (vIdx !== lastWindowIdx) {
+        lastWindowIdx = vIdx;
+        curCarveDb = carvePoints[vIdx]?.gainDb ?? 0;
+        updatePeakingCoeffs(curCarveDb);
+      } else {
+        curCarveDb = carvePoints[vIdx]?.gainDb ?? 0;
+      }
+      activity = carveDb < -0.1 ? Math.min(1, curCarveDb / carveDb) : 0;
+    } else if (lastWindowIdx !== -1) {
+      lastWindowIdx = -1;
+      updatePeakingCoeffs(0);
+    }
+
+    // Orchestra swells to 0.94 in preludes/pauses/cadence and breathes smoothly to duckFloor under active speech
+    const targetWideGain = 0.94 - activity * (0.94 - duckFloor);
+    smoothWideGain += (targetWideGain - smoothWideGain) * 0.0025;
+
+    let envTail = 1;
+    if (fadeOutSamples > 0 && i >= effectiveMusicLen - fadeOutSamples) {
+      const u = (effectiveMusicLen - i) / fadeOutSamples;
+      envTail = 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, u)));
+    }
+
+    const xL = musicL[i];
+    const yL = b0 * xL + z1L;
+    z1L = b1 * xL - a1 * yL + z2L;
+    z2L = b2 * xL - a2 * yL;
+
+    const xR = musicR[i];
+    const yR = b0 * xR + z1R;
+    z1R = b1 * xR - a1 * yR + z2R;
+    z2R = b2 * xR - a2 * yR;
+
+    const g = smoothWideGain * envTail;
+    outL[i] += yL * g;
+    outR[i] += yR * g;
+  }
+
+  for (let i = 0; i < voiceL.length; i++) {
+    outL[voiceOffsetFrames + i] += voiceL[i] * 0.98;
+    outR[voiceOffsetFrames + i] += voiceR[i] * 0.98;
+  }
+
+  return { left: outL, right: outR };
+}
+
 export async function mixMusicAndVoiceScenesToWavBlob(args: {
-  scenes: Array<{ musicDataUrl?: string | null; voiceDataUrl?: string | null }>;
+  scenes: Array<{
+    musicDataUrl?: string | null;
+    voiceDataUrl?: string | null;
+    cueSheet?: DialogueCueSheet | null;
+    hasBakedPrelude?: boolean;
+  }>;
   voiceOffsetSec?: number;
   musicDuckGain?: number;
   sidechainCarveDb?: number;
 }): Promise<Blob> {
   const targetRate = 24000;
-  const voiceOffsetFrames = Math.max(
+  const defaultVoiceOffsetFrames = Math.max(
     0,
     Math.round((args.voiceOffsetSec ?? 1.5) * targetRate)
   );
-  const musicDuckGain = args.musicDuckGain ?? 0.55;
-  const carveDb = args.sidechainCarveDb ?? -4.2;
+  const musicDuckGain = args.musicDuckGain ?? 0.58;
+  const carveDb = args.sidechainCarveDb ?? -4.5;
 
   const sceneBuffers: Array<{ left: Float32Array; right: Float32Array }> = [];
 
@@ -498,45 +658,32 @@ export async function mixMusicAndVoiceScenesToWavBlob(args: {
       ? await decodeAnyAudioDataUrlToStereo(sc.voiceDataUrl, targetRate)
       : null;
 
-    const musicLen = music?.left.length ?? 0;
-    const voiceLen = voice ? voiceOffsetFrames + voice.left.length : 0;
-    const totalLen = Math.max(1, musicLen, voiceLen);
-    const outL = new Float32Array(totalLen);
-    const outR = new Float32Array(totalLen);
-
-    let carvePoints: VoiceEnvelopeCarvePoint[] = [];
-    if (voice) {
-      const mono = new Float32Array(voice.left.length);
-      for (let i = 0; i < mono.length; i++) {
-        mono[i] = 0.5 * (voice.left[i] + voice.right[i]);
-      }
-      carvePoints = computeVoiceEnvelopeCarvePoints(mono, targetRate, carveDb, 0.08);
+    if (music && voice) {
+      const sceneOffsetFrames =
+        sc.cueSheet || sc.hasBakedPrelude ? 0 : defaultVoiceOffsetFrames;
+      sceneBuffers.push(
+        mixMusicWithSpectralVocalCarve({
+          musicL: music.left,
+          musicR: music.right,
+          voiceL: voice.left,
+          voiceR: voice.right,
+          voiceOffsetFrames: sceneOffsetFrames,
+          sampleRate: targetRate,
+          musicDuckGain,
+          carveDb,
+          cueSheet: sc.cueSheet ?? null,
+        })
+      );
+    } else if (music) {
+      sceneBuffers.push({ left: music.left, right: music.right });
+    } else if (voice) {
+      sceneBuffers.push({ left: voice.left, right: voice.right });
+    } else {
+      sceneBuffers.push({
+        left: new Float32Array(1),
+        right: new Float32Array(1),
+      });
     }
-
-    if (music) {
-      const winLen = Math.max(1, Math.floor(targetRate * 0.08));
-      for (let i = 0; i < music.left.length; i++) {
-        let gain = voice ? musicDuckGain : 1.0;
-        if (voice && i >= voiceOffsetFrames && carvePoints.length > 0) {
-          const vIdx = Math.floor((i - voiceOffsetFrames) / winLen);
-          const pt = carvePoints[Math.min(vIdx, carvePoints.length - 1)];
-          if (pt) {
-            gain *= Math.pow(10, pt.gainDb / 20);
-          }
-        }
-        outL[i] += music.left[i] * gain;
-        outR[i] += music.right[i] * gain;
-      }
-    }
-
-    if (voice) {
-      for (let i = 0; i < voice.left.length; i++) {
-        outL[voiceOffsetFrames + i] += voice.left[i] * 0.95;
-        outR[voiceOffsetFrames + i] += voice.right[i] * 0.95;
-      }
-    }
-
-    sceneBuffers.push({ left: outL, right: outR });
   }
 
   const gapFrames = Math.round(0.8 * targetRate);
@@ -630,6 +777,7 @@ export async function stitchMasterPerformanceToWavBlob(args: {
     score: GeneratedScore;
     musicDataUrl?: string | null;
     voiceDataUrl?: string | null;
+    cueSheet?: DialogueCueSheet | null;
   }>;
   transitionMode: SceneTransitionPolicy;
   entractePauseSec?: number;
@@ -651,11 +799,13 @@ export async function stitchMasterPerformanceToWavBlob(args: {
     const mv = args.movements[i];
     args.onProgress?.(i + 1, args.movements.length, mv.label);
 
+    const activeCueSheet = mv.cueSheet ?? mv.score.cueSheet ?? null;
     let musicUrl = mv.musicDataUrl ?? null;
     if (!musicUrl) {
       const rendered = await renderScoreToWavDataUrl(mv.score, {
         sampleRate: targetRate,
         practicum: args.practicum,
+        cueSheet: activeCueSheet,
       });
       musicUrl = rendered.audioDataUrl;
     }
@@ -664,19 +814,19 @@ export async function stitchMasterPerformanceToWavBlob(args: {
 
     if (mv.voiceDataUrl) {
       const voice = await decodeAnyAudioDataUrlToStereo(mv.voiceDataUrl, targetRate);
-      const offsetFrames = Math.round(1.0 * targetRate);
-      const totalLen = Math.max(decoded.left.length, offsetFrames + voice.left.length);
-      const mixL = new Float32Array(totalLen);
-      const mixR = new Float32Array(totalLen);
-      for (let s = 0; s < decoded.left.length; s++) {
-        mixL[s] = decoded.left[s] * 0.6;
-        mixR[s] = decoded.right[s] * 0.6;
-      }
-      for (let s = 0; s < voice.left.length; s++) {
-        mixL[offsetFrames + s] += voice.left[s] * 0.95;
-        mixR[offsetFrames + s] += voice.right[s] * 0.95;
-      }
-      decoded = { left: mixL, right: mixR, sampleRate: targetRate };
+      const offsetFrames = activeCueSheet ? 0 : Math.round(1.0 * targetRate);
+      const mixed = mixMusicWithSpectralVocalCarve({
+        musicL: decoded.left,
+        musicR: decoded.right,
+        voiceL: voice.left,
+        voiceR: voice.right,
+        voiceOffsetFrames: offsetFrames,
+        sampleRate: targetRate,
+        musicDuckGain: 0.62,
+        carveDb: args.practicum?.sidechainVocalCarveDb ?? -4.5,
+        cueSheet: activeCueSheet,
+      });
+      decoded = { left: mixed.left, right: mixed.right, sampleRate: targetRate };
     }
 
     segments.push({
@@ -849,23 +999,56 @@ export function exportMultiMovementMidi(
   let tickOffset = 0;
   for (const mv of movements) {
     const sc = mv.score;
-    const usPerBeat = Math.round(60_000_000 / Math.max(30, sc.tempo));
-    tempoEvents.push({
-      tick: tickOffset,
-      bytes: [
-        0xff,
-        0x51,
-        0x03,
-        (usPerBeat >> 16) & 0xff,
-        (usPerBeat >> 8) & 0xff,
-        usPerBeat & 0xff,
-      ],
-    });
+    const timings =
+      sc.measureTimings && sc.measureTimings.length === sc.barCount
+        ? sc.measureTimings
+        : null;
+
     const labelBytes = Array.from(mv.label.slice(0, 60)).map((c) => c.charCodeAt(0) & 0x7f);
     tempoEvents.push({
       tick: tickOffset,
       bytes: [0xff, 0x06, ...writeVarLen(labelBytes.length), ...labelBytes],
     });
+
+    const barTickStarts: number[] = [];
+    let mvBeatsAccum = 0;
+    if (timings) {
+      for (let b = 0; b < timings.length; b++) {
+        const mt = timings[b];
+        const barStartTick = tickOffset + Math.round(mvBeatsAccum * ppq);
+        barTickStarts.push(barStartTick);
+        const usPerBeat = Math.round(60_000_000 / Math.max(30, mt.tempo));
+        tempoEvents.push({
+          tick: barStartTick,
+          bytes: [
+            0xff,
+            0x51,
+            0x03,
+            (usPerBeat >> 16) & 0xff,
+            (usPerBeat >> 8) & 0xff,
+            usPerBeat & 0xff,
+          ],
+        });
+        mvBeatsAccum += mt.beatsInMeasure;
+      }
+    } else {
+      const usPerBeat = Math.round(60_000_000 / Math.max(30, sc.tempo));
+      tempoEvents.push({
+        tick: tickOffset,
+        bytes: [
+          0xff,
+          0x51,
+          0x03,
+          (usPerBeat >> 16) & 0xff,
+          (usPerBeat >> 8) & 0xff,
+          usPerBeat & 0xff,
+        ],
+      });
+      for (let b = 0; b < sc.barCount; b++) {
+        barTickStarts.push(tickOffset + b * sc.beatsPerMeasure * ppq);
+      }
+      mvBeatsAccum = sc.barCount * sc.beatsPerMeasure;
+    }
 
     sc.staves.forEach((stave, sIdx) => {
       const key = stave.actorId || `stave-${sIdx}`;
@@ -881,7 +1064,9 @@ export function exportMultiMovementMidi(
       }
 
       for (const m of stave.measures) {
-        const mTick = tickOffset + m.measureIndex * sc.beatsPerMeasure * ppq;
+        const mTick =
+          barTickStarts[m.measureIndex] ??
+          tickOffset + m.measureIndex * sc.beatsPerMeasure * ppq;
         for (const n of m.notes) {
           const onTick = Math.round(mTick + n.startBeat * ppq);
           const offTick = Math.max(onTick + 24, Math.round(onTick + n.durationBeats * ppq));
@@ -897,7 +1082,7 @@ export function exportMultiMovementMidi(
       }
     });
 
-    tickOffset += (sc.barCount * sc.beatsPerMeasure + 2) * ppq;
+    tickOffset += Math.round((mvBeatsAccum + 2) * ppq);
   }
 
   const tracks: number[][] = [makeMidiTrackChunk(tempoEvents)];

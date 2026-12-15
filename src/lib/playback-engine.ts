@@ -2,6 +2,7 @@ import {
   INSTRUMENTS,
   VOCAL_FACH_SPECS,
   type Articulation,
+  type DialogueCueSheet,
   type GeneratedScore,
   type InstrumentFamily,
   type PsychometricAudioMod,
@@ -9,6 +10,11 @@ import {
   type VocalFach,
   type VocalProfile,
 } from "./psychometric-calculus";
+import {
+  getScoreTotalDurationSec,
+  mapCumulativeBeatToTimeSec,
+  mapTimeSecToMeasureAndBeat,
+} from "./dialogue-tempo-map";
 import {
   DEFAULT_PRACTICUM_CONFIG,
   HALL_ACOUSTIC_SPECS,
@@ -103,6 +109,8 @@ export interface AcousticBus {
   reverbSend: GainNode;
   reverbTone: BiquadFilterNode;
   masterGain: GainNode;
+  bedDuckGain: GainNode;
+  vocalCarve: BiquadFilterNode;
   lowShelf: BiquadFilterNode;
   midCarve: BiquadFilterNode;
   presenceShelf: BiquadFilterNode;
@@ -118,6 +126,11 @@ function midiToHz(midi: number, detuneCents = 0): number {
   return 440 * Math.pow(2, (midi - 69) / 12) * Math.pow(2, detuneCents / 1200);
 }
 
+/**
+ * Generates a realistic stereo concert-hall impulse response combining
+ * discrete early reflections (11–54ms with L/R spatial decorrelation) and
+ * frequency-damped late reverberation tail.
+ */
 function buildImpulseResponse(
   ctx: BaseAudioContext,
   decaySec: number,
@@ -128,15 +141,42 @@ function buildImpulseResponse(
   const preDelaySamples = Math.floor(preDelaySec * sr);
   const buffer = ctx.createBuffer(2, length, sr);
 
+  const earlyTapsL = [
+    { ms: 11, gain: 0.42 },
+    { ms: 19, gain: -0.34 },
+    { ms: 28, gain: 0.28 },
+    { ms: 41, gain: -0.22 },
+    { ms: 54, gain: 0.16 },
+  ];
+  const earlyTapsR = [
+    { ms: 13, gain: -0.4 },
+    { ms: 22, gain: 0.33 },
+    { ms: 31, gain: -0.26 },
+    { ms: 45, gain: 0.21 },
+    { ms: 58, gain: -0.15 },
+  ];
+
   for (let ch = 0; ch < 2; ch++) {
     const data = buffer.getChannelData(ch);
+    const taps = ch === 0 ? earlyTapsL : earlyTapsR;
+    for (const tap of taps) {
+      const idx = preDelaySamples + Math.floor((tap.ms / 1000) * sr);
+      if (idx >= 0 && idx < length) {
+        data[idx] += tap.gain * 0.55;
+      }
+    }
+
     let seed = ch === 0 ? 1234567 : 7654321;
+    let lpState = 0;
     for (let i = preDelaySamples; i < length; i++) {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       const white = (seed / 0xffffffff) * 2 - 1;
       const t = (i - preDelaySamples) / Math.max(1, length - preDelaySamples);
-      const decay = Math.pow(1 - t, 2.4);
-      data[i] = white * decay * 0.42;
+      // Progressive high-frequency air absorption as reverb tail decays
+      const lpCoeff = 0.25 + t * 0.62;
+      lpState = lpState * lpCoeff + white * (1 - lpCoeff);
+      const decay = Math.pow(1 - t, 2.35);
+      data[i] += lpState * decay * 0.4;
     }
   }
   return buffer;
@@ -187,8 +227,10 @@ export function buildAcousticBus(
   const reverbTone = ctx.createBiquadFilter();
   const lowShelf = ctx.createBiquadFilter();
   const midCarve = ctx.createBiquadFilter();
+  const vocalCarve = ctx.createBiquadFilter();
   const presenceShelf = ctx.createBiquadFilter();
   const compressor = ctx.createDynamicsCompressor();
+  const bedDuckGain = ctx.createGain();
   const masterGain = ctx.createGain();
 
   dryGain.gain.value = clamp(1 - reverbWet * 0.25, 0.45, 1);
@@ -217,6 +259,12 @@ export function buildAcousticBus(
   midCarve.Q.value = 1.1;
   midCarve.gain.value = cfg.masterEq.midCarveDb;
 
+  // Dynamic spectral sidechain pocket (1.2kHz–4.2kHz speech intelligibility band)
+  vocalCarve.type = "peaking";
+  vocalCarve.frequency.value = 2400;
+  vocalCarve.Q.value = 0.85;
+  vocalCarve.gain.value = 0;
+
   presenceShelf.type = "highshelf";
   presenceShelf.frequency.value = 4200;
   presenceShelf.gain.value = cfg.masterEq.presenceShelfDb;
@@ -227,6 +275,7 @@ export function buildAcousticBus(
   compressor.attack.value = 0.008;
   compressor.release.value = 0.18;
 
+  bedDuckGain.gain.value = 1.0;
   masterGain.gain.value = clamp(masterVolume, 0, 1.5);
 
   input.connect(dryGain);
@@ -238,9 +287,11 @@ export function buildAcousticBus(
   reverbTone.connect(lowShelf);
 
   lowShelf.connect(midCarve);
-  midCarve.connect(presenceShelf);
+  midCarve.connect(vocalCarve);
+  vocalCarve.connect(presenceShelf);
   presenceShelf.connect(compressor);
-  compressor.connect(masterGain);
+  compressor.connect(bedDuckGain);
+  bedDuckGain.connect(masterGain);
 
   let analyser: AnalyserNode | null = null;
   if (typeof (ctx as AudioContext).createAnalyser === "function") {
@@ -259,6 +310,8 @@ export function buildAcousticBus(
     reverbSend,
     reverbTone,
     masterGain,
+    bedDuckGain,
+    vocalCarve,
     lowShelf,
     midCarve,
     presenceShelf,
@@ -293,41 +346,50 @@ const PATCH_SPECS: Record<string, PatchSpec> = {
   violin: {
     peakingFreqs: [520, 2600],
     peakingGains: [4.2, 3.6],
-    lowpassBaseHz: 5200,
+    lowpassBaseHz: 5400,
     attackSec: 0.055,
-    releaseSec: 0.16,
-    oscTypes: ["sawtooth", "triangle"],
-    harmonics: [1, 2],
+    releaseSec: 0.18,
+    oscTypes: ["sawtooth", "sawtooth", "triangle"],
+    harmonics: [1, 1, 2],
+    detuneSpreadCents: [-4.5, 4.5, 1.5],
+    partialWeights: [0.44, 0.42, 0.22],
     hasVibratoLfo: true,
+    noiseTransient: "breath",
   },
   viola: {
     peakingFreqs: [380, 1900],
     peakingGains: [4.5, 3.0],
-    lowpassBaseHz: 4200,
+    lowpassBaseHz: 4300,
     attackSec: 0.065,
-    releaseSec: 0.18,
-    oscTypes: ["sawtooth", "triangle"],
-    harmonics: [1, 2],
+    releaseSec: 0.2,
+    oscTypes: ["sawtooth", "sawtooth", "triangle"],
+    harmonics: [1, 1, 2],
+    detuneSpreadCents: [-4, 4, 0],
+    partialWeights: [0.46, 0.42, 0.22],
     hasVibratoLfo: true,
   },
   cello: {
     peakingFreqs: [240, 1150],
     peakingGains: [4.8, 3.2],
-    lowpassBaseHz: 3200,
+    lowpassBaseHz: 3300,
     attackSec: 0.075,
-    releaseSec: 0.22,
-    oscTypes: ["sawtooth", "triangle"],
-    harmonics: [1, 2],
+    releaseSec: 0.24,
+    oscTypes: ["sawtooth", "sawtooth", "triangle"],
+    harmonics: [1, 1, 2],
+    detuneSpreadCents: [-3.5, 3.5, 0],
+    partialWeights: [0.48, 0.42, 0.24],
     hasVibratoLfo: true,
   },
   double_bass: {
     peakingFreqs: [135, 620],
     peakingGains: [5.0, 2.8],
-    lowpassBaseHz: 1850,
+    lowpassBaseHz: 1950,
     attackSec: 0.09,
-    releaseSec: 0.25,
-    oscTypes: ["sawtooth", "sine"],
-    harmonics: [1, 2],
+    releaseSec: 0.26,
+    oscTypes: ["sawtooth", "triangle", "sine"],
+    harmonics: [1, 1, 2],
+    detuneSpreadCents: [-2.5, 2.5, 0],
+    partialWeights: [0.5, 0.42, 0.22],
     hasVibratoLfo: true,
   },
   flute: {
@@ -412,13 +474,15 @@ const PATCH_SPECS: Record<string, PatchSpec> = {
     hasVibratoLfo: false,
   },
   piano: {
-    peakingFreqs: [920],
-    peakingGains: [2.2],
-    lowpassBaseHz: 4800,
-    attackSec: 0.008,
-    releaseSec: 0.32,
-    oscTypes: ["triangle", "sine", "sawtooth"],
-    harmonics: [1, 2, 3],
+    peakingFreqs: [920, 2400],
+    peakingGains: [2.4, 1.4],
+    lowpassBaseHz: 5200,
+    attackSec: 0.007,
+    releaseSec: 0.36,
+    oscTypes: ["triangle", "triangle", "sine", "sawtooth"],
+    harmonics: [1, 1, 2, 3],
+    detuneSpreadCents: [-2, 2, 0, 1],
+    partialWeights: [0.46, 0.44, 0.24, 0.12],
     hasVibratoLfo: false,
     noiseTransient: "hammer",
   },
@@ -1137,6 +1201,7 @@ export async function renderScoreToWavDataUrl(
     mutedActors?: Set<string>;
     soloActorId?: string | null;
     practicum?: Partial<PracticumConfig>;
+    cueSheet?: DialogueCueSheet | null;
   }
 ): Promise<{
   audioDataUrl: string;
@@ -1145,9 +1210,18 @@ export async function renderScoreToWavDataUrl(
   mimeType: "audio/wav";
 }> {
   const sampleRate = options?.sampleRate ?? 24000;
-  const beatSec = 60 / Math.max(30, score.tempo);
-  const totalBeats = score.barCount * score.beatsPerMeasure;
-  const durationSec = Math.max(1.2, totalBeats * beatSec + 1.2);
+  const timings = score.measureTimings;
+  const activeCueSheet = options?.cueSheet ?? score.cueSheet ?? null;
+  const fallbackBeatSec = 60 / Math.max(30, score.tempo);
+  const scoreEndSec = getScoreTotalDurationSec(
+    score.barCount,
+    score.beatsPerMeasure,
+    score.tempo,
+    timings
+  );
+  // Keep tight acoustic ringout tail (0.75s when speech-synced so music never overhangs!)
+  const ringTailSec = activeCueSheet ? 0.65 : 1.1;
+  const durationSec = Math.max(1.2, scoreEndSec + ringTailSec);
   const frameCount = Math.ceil(durationSec * sampleRate);
 
   const OfflineCtx =
@@ -1167,6 +1241,28 @@ export async function renderScoreToWavDataUrl(
     hallPreset: options?.practicum?.hallPreset ?? score.style?.hallPreset ?? "chamber_opera",
   };
   const bus = buildAcousticBus(ctx, styleReverbWet, 0.86, effectivePracticum);
+
+  // Schedule smooth spectral vocal-carve (2.4 kHz, -4.8 dB) and subtle bed breath around spoken cues
+  if (activeCueSheet && activeCueSheet.cues.length > 0 && !score.singText) {
+    bus.vocalCarve.gain.setValueAtTime(0, 0);
+    bus.bedDuckGain.gain.setValueAtTime(1.0, 0);
+    for (const cue of activeCueSheet.cues) {
+      const atkStart = Math.max(0, cue.startSec - 0.11);
+      const atkEnd = Math.max(atkStart + 0.01, cue.startSec + 0.02);
+      const relStart = Math.max(atkEnd + 0.02, cue.endSec - 0.04);
+      const relEnd = Math.min(durationSec, cue.endSec + 0.24);
+      bus.vocalCarve.gain.setValueAtTime(0, atkStart);
+      bus.vocalCarve.gain.linearRampToValueAtTime(-4.8, atkEnd);
+      bus.vocalCarve.gain.setValueAtTime(-4.8, relStart);
+      bus.vocalCarve.gain.linearRampToValueAtTime(0, relEnd);
+
+      bus.bedDuckGain.gain.setValueAtTime(1.0, atkStart);
+      bus.bedDuckGain.gain.linearRampToValueAtTime(0.76, atkEnd);
+      bus.bedDuckGain.gain.setValueAtTime(0.76, relStart);
+      bus.bedDuckGain.gain.linearRampToValueAtTime(1.0, relEnd);
+    }
+  }
+
   const swingRatio = score.style?.swingRatio ?? 0;
   const muted = options?.mutedActors ?? new Set<string>();
   const soloId = options?.soloActorId ?? null;
@@ -1183,12 +1279,19 @@ export async function renderScoreToWavDataUrl(
     const baseGain = clamp(0.42 / Math.sqrt(Math.max(1, staves.length)), 0.14, 0.34);
 
     for (const measure of stave.measures) {
-      const mStartBeat = measure.measureIndex * score.beatsPerMeasure;
+      const mTiming = timings?.[measure.measureIndex];
+      const mStartSec = mTiming
+        ? mTiming.startSec
+        : measure.measureIndex * score.beatsPerMeasure * fallbackBeatSec;
+      const localBeatSec = mTiming
+        ? mTiming.durationSec / Math.max(1, score.beatsPerMeasure)
+        : fallbackBeatSec;
       const calc = measure.calculus;
+
       for (const note of measure.notes) {
         const swungStart = computeSwungBeatTime(note.startBeat, swingRatio);
-        const startTime = (mStartBeat + swungStart) * beatSec + 0.02;
-        const noteDur = Math.max(0.08, note.durationBeats * beatSec);
+        const startTime = mStartSec + swungStart * localBeatSec + 0.02;
+        const noteDur = Math.max(0.08, note.durationBeats * localBeatSec);
         const velGain = baseGain * clamp(note.velocity / 100, 0.25, 1.15);
 
         triggerAcousticVoice(
@@ -1387,6 +1490,26 @@ export class MPNPlaybackEngine {
     }
   }
 
+  /**
+   * Smoothly engages the 2.4 kHz spectral vocal-carve EQ pocket (-4.5 dB) when
+   * live character speech is active so dialogue sits cleanly inside the orchestra
+   * without collapsing bass warmth or stereo depth.
+   */
+  public setSpeechPresence(speaking: boolean): void {
+    if (!this.bus || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const targetCarveDb = speaking ? -4.5 : 0;
+    const targetBed = speaking ? 0.78 : 1.0;
+    const tc = speaking ? 0.045 : 0.14;
+    if (typeof this.bus.vocalCarve.gain.setTargetAtTime === "function") {
+      this.bus.vocalCarve.gain.setTargetAtTime(targetCarveDb, now, tc);
+      this.bus.bedDuckGain.gain.setTargetAtTime(targetBed, now, tc);
+    } else {
+      this.bus.vocalCarve.gain.value = targetCarveDb;
+      this.bus.bedDuckGain.gain.value = targetBed;
+    }
+  }
+
   public setPracticumMastering(config: Partial<PracticumConfig>): void {
     this.practicum = sanitizePracticumConfig(config);
     if (this.bus) {
@@ -1410,40 +1533,76 @@ export class MPNPlaybackEngine {
     return Math.max(1, this.score.barCount * this.score.beatsPerMeasure);
   }
 
-  private getBeatDurationSec(): number {
+  private getBeatDurationSec(measureIndex?: number): number {
+    const timings = this.score?.measureTimings;
+    if (timings && timings.length > 0 && typeof measureIndex === "number") {
+      const m = timings[clamp(measureIndex, 0, timings.length - 1)];
+      if (m) {
+        return m.durationSec / Math.max(1, this.score?.beatsPerMeasure ?? 4);
+      }
+    }
     const tempo = Math.max(30, this.score?.tempo ?? 90);
     return 60 / tempo;
+  }
+
+  private getTotalDurationSec(): number {
+    if (!this.score) return 40;
+    return getScoreTotalDurationSec(
+      this.score.barCount,
+      this.score.beatsPerMeasure,
+      this.score.tempo,
+      this.score.measureTimings
+    );
   }
 
   public getPosition(): PlaybackPosition {
     const totalBeats = this.getTotalBeats();
     const bpm = this.score?.beatsPerMeasure ?? 4;
-    const beatSec = this.getBeatDurationSec();
     const clampedBeat = clamp(this.currentBeat, 0, totalBeats);
     const currentMeasure = Math.min(
       Math.max(0, (this.score?.barCount ?? 1) - 1),
       Math.floor(clampedBeat / Math.max(1, bpm))
     );
+    const currentTimeSec = mapCumulativeBeatToTimeSec(
+      clampedBeat,
+      bpm,
+      this.score?.tempo ?? 90,
+      this.score?.measureTimings
+    );
+    const totalDurationSec = this.getTotalDurationSec();
     return {
       isPlaying: this.isPlaying,
       currentMeasure,
       currentBeat: clampedBeat,
       totalBeats,
-      progress: totalBeats > 0 ? clampedBeat / totalBeats : 0,
-      currentTimeSec: clampedBeat * beatSec,
-      totalDurationSec: totalBeats * beatSec,
+      progress: totalDurationSec > 0 ? clamp(currentTimeSec / totalDurationSec, 0, 1) : 0,
+      currentTimeSec,
+      totalDurationSec,
     };
   }
 
   public getAudibleTimeSec(frameNowMs?: number, avOffsetMs = 0): number {
-    const beatSec = this.getBeatDurationSec();
-    const totalDuration = this.getTotalBeats() * beatSec;
+    const totalDuration = this.getTotalDurationSec();
+    const bpm = this.score?.beatsPerMeasure ?? 4;
+    const tempo = this.score?.tempo ?? 90;
+    const timings = this.score?.measureTimings;
     if (!this.isPlaying) {
-      return clamp(this.currentBeat * beatSec, 0, totalDuration);
+      return clamp(
+        mapCumulativeBeatToTimeSec(this.currentBeat, bpm, tempo, timings),
+        0,
+        totalDuration
+      );
     }
-    const nowMs = frameNowMs ?? (typeof performance !== "undefined" ? performance.now() : Date.now());
+    const nowMs =
+      frameNowMs ?? (typeof performance !== "undefined" ? performance.now() : Date.now());
     const elapsedSec = Math.max(0, (nowMs - this.playStartWallMs) / 1000);
-    const baseSec = this.playStartBeat * beatSec + elapsedSec + avOffsetMs / 1000;
+    const startSec = mapCumulativeBeatToTimeSec(
+      this.playStartBeat,
+      bpm,
+      tempo,
+      timings
+    );
+    const baseSec = startSec + elapsedSec + avOffsetMs / 1000;
     return clamp(baseSec, 0, totalDuration);
   }
 
@@ -1477,7 +1636,7 @@ export class MPNPlaybackEngine {
     if (!this.score) return;
     if (measureIndex < 0 || measureIndex >= this.score.barCount) return;
     const { ctx, bus } = this.ensureContext();
-    const beatSec = this.getBeatDurationSec();
+    const beatSec = this.getBeatDurationSec(measureIndex);
 
     const activeStaves = this.score.staves.filter((st) => {
       if (this.soloActorId) return st.actorId === this.soloActorId;
@@ -1572,10 +1731,9 @@ export class MPNPlaybackEngine {
       this.lastCtxTime = nowCtx;
       // Use real AudioContext delta when running in a browser; fall back to tickMs in fake-timer/mock environments
       const dtSec = ctxDelta > 0.0005 && ctxDelta < 0.5 ? ctxDelta : tickMs / 1000;
-      const beatSec = this.getBeatDurationSec();
-      const prevMeasure = Math.floor(
-        this.currentBeat / Math.max(1, this.score.beatsPerMeasure)
-      );
+      const curBpm = Math.max(1, this.score.beatsPerMeasure);
+      const prevMeasure = Math.floor(this.currentBeat / curBpm);
+      const beatSec = this.getBeatDurationSec(prevMeasure);
 
       this.currentBeat += dtSec / beatSec;
       const total = this.getTotalBeats();
@@ -1594,9 +1752,7 @@ export class MPNPlaybackEngine {
         return;
       }
 
-      const curMeasure = Math.floor(
-        this.currentBeat / Math.max(1, this.score.beatsPerMeasure)
-      );
+      const curMeasure = Math.floor(this.currentBeat / curBpm);
 
       // Apply pending barline-quantized hot-swap on barline crossing
       if (curMeasure > prevMeasure && this.pendingBarlineScore) {
@@ -1658,8 +1814,20 @@ export class MPNPlaybackEngine {
 
   public seekToProgress(progress: number): void {
     const p = clamp(progress, 0, 1);
-    const total = this.getTotalBeats();
-    this.currentBeat = p * total;
+    if (this.score?.measureTimings && this.score.measureTimings.length > 0) {
+      const targetSec = p * this.getTotalDurationSec();
+      const mapped = mapTimeSecToMeasureAndBeat(
+        targetSec,
+        this.score.barCount,
+        this.score.beatsPerMeasure,
+        this.score.tempo,
+        this.score.measureTimings
+      );
+      this.currentBeat = mapped.cumulativeBeat;
+    } else {
+      const total = this.getTotalBeats();
+      this.currentBeat = p * total;
+    }
     this.playStartBeat = this.currentBeat;
     this.playStartWallMs =
       typeof performance !== "undefined" ? performance.now() : Date.now();

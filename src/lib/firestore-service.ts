@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   serverTimestamp,
@@ -12,9 +13,11 @@ import {
   where,
   type Timestamp,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 import type {
   ActorConfig,
+  EngravingTier,
+  PerformanceLanguageId,
   PlayScene,
   PsychometricState,
   VocalStyle,
@@ -23,6 +26,67 @@ import type {
   PerturbationEvent,
   SceneTransitionPolicy,
 } from "./narrative-continuity";
+import type { UiThemeId } from "./ui-theme";
+
+// ============================================================================
+// Mandatory Structured Firestore Error Handler (Firebase Integration Spec)
+// ============================================================================
+
+export enum OperationType {
+  CREATE = "create",
+  UPDATE = "update",
+  DELETE = "delete",
+  LIST = "list",
+  GET = "get",
+  WRITE = "write",
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error("Firestore Error: ", JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+// ============================================================================
+// Domain Interfaces
+// ============================================================================
 
 export interface AcousticMetrics {
   rmsEnergy: number;
@@ -42,6 +106,53 @@ export interface MultiTakeSnapshot {
   actors: ActorConfig[];
   scenes: PlayScene[];
   perturbations: PerturbationEvent[];
+}
+
+export interface UserProfileRecord {
+  ownerId: string;
+  displayName: string;
+  email: string;
+  photoUrl: string;
+  uiTheme: UiThemeId;
+  performanceLanguage: PerformanceLanguageId;
+  lastActiveSessionId: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface SavedStudioSession {
+  id: string;
+  ownerId: string;
+  sessionName: string;
+  isActiveWorkspace: boolean;
+  activeScriptId: string;
+  title: string;
+  author: string;
+  theme: string;
+  playIntro: string;
+  playSetting: string;
+  activeSceneIndex: number;
+  scriptText: string;
+  styleId: string;
+  keyRoot: string;
+  timeSignature: string;
+  barCount: number;
+  singText: boolean;
+  vocalStyle: VocalStyle;
+  performanceLanguage: PerformanceLanguageId;
+  calculusAuthority: number;
+  engravingTier: EngravingTier;
+  continuityGamma: number;
+  transitionMode: SceneTransitionPolicy;
+  entractePauseSec: number;
+  normalizeLoudness: boolean;
+  psychometrics: PsychometricState;
+  actors: ActorConfig[];
+  scenes: PlayScene[];
+  perturbations: PerturbationEvent[];
+  takes: MultiTakeSnapshot[];
+  createdAtIso?: string;
+  updatedAtIso?: string;
 }
 
 export interface SavedPlayScript {
@@ -109,6 +220,20 @@ export interface SavedVoiceAnalysis {
   psychometrics: PsychometricState;
   createdAtIso?: string;
 }
+
+// ============================================================================
+// Validation & Sanitization Helpers (Synchronized with firebase-blueprint.json)
+// ============================================================================
+
+const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+const VALID_UI_THEMES: UiThemeId[] = ["cupertino", "obsidian", "monolith"];
+const VALID_PERF_LANGS: PerformanceLanguageId[] = ["en", "nl", "de", "fr", "it", "es"];
+const VALID_ENGRAVING_TIERS: EngravingTier[] = ["concert", "symbolic", "full"];
+const VALID_TRANSITION_MODES: SceneTransitionPolicy[] = [
+  "entracte_pause",
+  "crossfade_attacca",
+  "pivot_bridge",
+];
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
   const n = Number(value);
@@ -235,6 +360,21 @@ function serializeScenesForFirestore(scenes: PlayScene[]): PlayScene[] {
   );
 }
 
+function serializePerturbationsForFirestore(
+  perturbations: PerturbationEvent[] | undefined
+): PerturbationEvent[] {
+  return (perturbations || []).slice(0, 40).map((p, pIdx) => ({
+    id: (p.id || `pert-${pIdx + 1}`).slice(0, 80),
+    sceneIndex: Math.round(clamp(p.sceneIndex, 0, 39, 0)),
+    measureIndex: Math.round(clamp(p.measureIndex, 0, 63, 0)),
+    kind: p.kind,
+    label: (p.label || "Perturbation").trim().slice(0, 140),
+    magnitude: clamp(p.magnitude, 0, 1, 0.5),
+    createdAtIso: p.createdAtIso || new Date().toISOString(),
+    ...(p.actorId ? { actorId: p.actorId.slice(0, 80) } : {}),
+  }));
+}
+
 export function serializeTakesForFirestore(
   takes: MultiTakeSnapshot[] | undefined
 ): MultiTakeSnapshot[] {
@@ -245,20 +385,12 @@ export function serializeTakesForFirestore(
       name: (t.name || `Take ${idx + 1}`).trim().slice(0, 140),
       note: t.note ? t.note.trim().slice(0, 400) : "",
       createdAtIso: t.createdAtIso || new Date().toISOString(),
-      calculusAuthority: clamp(t.calculusAuthority, 0, 1, 0.72),
-      continuityGamma: clamp(t.continuityGamma, 0.5, 0.85, 0.68),
+      calculusAuthority: clamp(t.calculusAuthority, 0, 1, 0.5),
+      continuityGamma: clamp(t.continuityGamma, 0.5, 0.85, 0.72),
       psychometrics: sanitizePsychometricsForFirestore(t.psychometrics),
       actors: serializeActorsForFirestore(t.actors),
       scenes: serializeScenesForFirestore(t.scenes),
-      perturbations: (t.perturbations || []).slice(0, 40).map((p, pIdx) => ({
-        id: (p.id || `pert-${pIdx + 1}`).slice(0, 80),
-        sceneIndex: Math.round(clamp(p.sceneIndex, 0, 39, 0)),
-        measureIndex: Math.round(clamp(p.measureIndex, 0, 63, 0)),
-        kind: p.kind,
-        label: (p.label || "Perturbation").trim().slice(0, 140),
-        magnitude: clamp(p.magnitude, 0, 1, 0.5),
-        ...(p.actorId ? { actorId: p.actorId.slice(0, 80) } : {}),
-      })),
+      perturbations: serializePerturbationsForFirestore(t.perturbations),
     })
   );
 }
@@ -276,7 +408,7 @@ export function serializeProgramItemsForFirestore(
       sceneNumber: (item.sceneNumber || `Scene ${idx + 1}`).trim().slice(0, 60),
       title: (item.title || `Movement ${idx + 1}`).trim().slice(0, 160),
       scene: serializeScenesForFirestore([item.scene])[0],
-      styleId: (item.styleId || "orchestral_romantic").slice(0, 80),
+      styleId: (item.styleId || "full_orchestra").slice(0, 80),
       keyRoot: (item.keyRoot || "D").slice(0, 8),
       timeSignature: (item.timeSignature || "4/4").slice(0, 8),
       singText: Boolean(item.singText),
@@ -301,39 +433,327 @@ function makeDocId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export async function listUserScripts(uid: string): Promise<SavedPlayScript[]> {
-  const q = query(
-    collection(db, "scripts"),
-    where("ownerId", "==", uid),
-    orderBy("updatedAt", "desc")
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => {
-    const data = d.data();
+export function makeDefaultWorkspaceSessionId(uid: string): string {
+  const safeUid = uid.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 96) || "member";
+  return `workspace_${safeUid}`;
+}
+
+// ============================================================================
+// Private User Profiles (/users/{userId})
+// ============================================================================
+
+export async function getUserProfile(
+  uid: string
+): Promise<UserProfileRecord | null> {
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, "users", uid));
+    if (!snap.exists()) return null;
+    const data = snap.data();
     return {
-      id: d.id,
       ownerId: String(data.ownerId ?? uid),
-      title: String(data.title ?? "Untitled Play"),
-      author: String(data.author ?? "Unknown"),
-      theme: String(data.theme ?? ""),
-      playIntro: String(data.playIntro ?? ""),
-      playSetting: String(data.playSetting ?? ""),
-      sourceText: String(data.sourceText ?? ""),
-      scenes: Array.isArray(data.scenes) ? (data.scenes as PlayScene[]) : [],
-      styleId: String(data.styleId ?? "orchestral_romantic"),
-      keyRoot: String(data.keyRoot ?? "D"),
-      timeSignature: String(data.timeSignature ?? "4/4"),
-      singText: Boolean(data.singText),
-      vocalStyle: (data.vocalStyle as VocalStyle) ?? "art_song",
-      psychometrics: sanitizePsychometricsForFirestore(
-        data.psychometrics as PsychometricState
-      ),
-      actors: Array.isArray(data.actors) ? (data.actors as ActorConfig[]) : [],
-      takes: Array.isArray(data.takes) ? (data.takes as MultiTakeSnapshot[]) : [],
+      displayName: String(data.displayName ?? "Conservatory Composer"),
+      email: String(data.email ?? ""),
+      photoUrl: String(data.photoUrl ?? ""),
+      uiTheme: VALID_UI_THEMES.includes(data.uiTheme as UiThemeId)
+        ? (data.uiTheme as UiThemeId)
+        : "cupertino",
+      performanceLanguage: VALID_PERF_LANGS.includes(
+        data.performanceLanguage as PerformanceLanguageId
+      )
+        ? (data.performanceLanguage as PerformanceLanguageId)
+        : "en",
+      lastActiveSessionId: String(data.lastActiveSessionId ?? ""),
       createdAtIso: tsToIso(data.createdAt),
       updatedAtIso: tsToIso(data.updatedAt),
     };
-  });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function upsertUserProfile(
+  uid: string,
+  input: {
+    displayName?: string | null;
+    email?: string | null;
+    photoUrl?: string | null;
+    uiTheme?: UiThemeId;
+    performanceLanguage?: PerformanceLanguageId;
+    lastActiveSessionId?: string;
+  }
+): Promise<void> {
+  const path = `users/${uid}`;
+  const ref = doc(db, "users", uid);
+  const uiTheme: UiThemeId =
+    input.uiTheme && VALID_UI_THEMES.includes(input.uiTheme)
+      ? input.uiTheme
+      : "cupertino";
+  const performanceLanguage: PerformanceLanguageId =
+    input.performanceLanguage &&
+    VALID_PERF_LANGS.includes(input.performanceLanguage)
+      ? input.performanceLanguage
+      : "en";
+
+  const sanitized = {
+    ownerId: uid,
+    displayName: (input.displayName || "Conservatory Composer")
+      .trim()
+      .slice(0, 140),
+    email: (input.email || "").trim().slice(0, 254),
+    photoUrl: (input.photoUrl || "").trim().slice(0, 1000),
+    uiTheme,
+    performanceLanguage,
+    lastActiveSessionId: (input.lastActiveSessionId || "").slice(0, 128),
+  };
+
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        ...sanitized,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ...sanitized,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+// ============================================================================
+// Saved Conservatory Studio Sessions (/studioSessions/{sessionId})
+// ============================================================================
+
+export async function listUserStudioSessions(
+  uid: string
+): Promise<SavedStudioSession[]> {
+  const path = "studioSessions";
+  try {
+    const q = query(
+      collection(db, path),
+      where("ownerId", "==", uid),
+      limit(25)
+    );
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ownerId: String(data.ownerId ?? uid),
+        sessionName: String(data.sessionName ?? "Untitled Session"),
+        isActiveWorkspace: Boolean(data.isActiveWorkspace),
+        activeScriptId: String(data.activeScriptId ?? ""),
+        title: String(data.title ?? "Untitled Play"),
+        author: String(data.author ?? "Unknown"),
+        theme: String(data.theme ?? ""),
+        playIntro: String(data.playIntro ?? ""),
+        playSetting: String(data.playSetting ?? ""),
+        activeSceneIndex: Math.round(clamp(data.activeSceneIndex, 0, 39, 0)),
+        scriptText: String(data.scriptText ?? ""),
+        styleId: String(data.styleId ?? "chamber_drama"),
+        keyRoot: String(data.keyRoot ?? "D"),
+        timeSignature: String(data.timeSignature ?? "4/4"),
+        barCount: Math.round(clamp(data.barCount, 4, 64, 16)),
+        singText: Boolean(data.singText),
+        vocalStyle: (data.vocalStyle as VocalStyle) ?? "art_song",
+        performanceLanguage: VALID_PERF_LANGS.includes(
+          data.performanceLanguage as PerformanceLanguageId
+        )
+          ? (data.performanceLanguage as PerformanceLanguageId)
+          : "en",
+        calculusAuthority: clamp(data.calculusAuthority, 0, 1, 0.5),
+        engravingTier: VALID_ENGRAVING_TIERS.includes(
+          data.engravingTier as EngravingTier
+        )
+          ? (data.engravingTier as EngravingTier)
+          : "symbolic",
+        continuityGamma: clamp(data.continuityGamma, 0.5, 0.85, 0.72),
+        transitionMode: VALID_TRANSITION_MODES.includes(
+          data.transitionMode as SceneTransitionPolicy
+        )
+          ? (data.transitionMode as SceneTransitionPolicy)
+          : "entracte_pause",
+        entractePauseSec: clamp(data.entractePauseSec, 0.4, 5.0, 1.8),
+        normalizeLoudness: Boolean(data.normalizeLoudness),
+        psychometrics: sanitizePsychometricsForFirestore(
+          data.psychometrics as PsychometricState
+        ),
+        actors: Array.isArray(data.actors) ? (data.actors as ActorConfig[]) : [],
+        scenes: Array.isArray(data.scenes) ? (data.scenes as PlayScene[]) : [],
+        perturbations: Array.isArray(data.perturbations)
+          ? (data.perturbations as PerturbationEvent[])
+          : [],
+        takes: Array.isArray(data.takes)
+          ? (data.takes as MultiTakeSnapshot[])
+          : [],
+        createdAtIso: tsToIso(data.createdAt),
+        updatedAtIso: tsToIso(data.updatedAt),
+      };
+    });
+    return items.sort((a, b) =>
+      (b.updatedAtIso || "").localeCompare(a.updatedAtIso || "")
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveStudioSession(
+  uid: string,
+  input: Omit<SavedStudioSession, "id" | "ownerId" | "createdAtIso" | "updatedAtIso">,
+  existingId?: string,
+  knownExists?: boolean
+): Promise<string> {
+  const docId =
+    existingId && VALID_ID_REGEX.test(existingId)
+      ? existingId
+      : makeDocId("session");
+  const path = `studioSessions/${docId}`;
+  const ref = doc(db, "studioSessions", docId);
+
+  const scenes = serializeScenesForFirestore(input.scenes);
+  const actors = serializeActorsForFirestore(input.actors);
+  if (scenes.length === 0 || actors.length === 0) {
+    throw new Error("Studio session requires at least one scene and one cast voice.");
+  }
+
+  const sanitizedBase = {
+    ownerId: uid,
+    sessionName: (
+      input.sessionName?.trim() ||
+      input.title?.trim() ||
+      "Conservatory Session"
+    ).slice(0, 160),
+    isActiveWorkspace: Boolean(input.isActiveWorkspace),
+    activeScriptId: (input.activeScriptId || "").slice(0, 128),
+    title: (input.title?.trim() || "Untitled Play").slice(0, 200),
+    author: (input.author?.trim() || "Conservatory Composer").slice(0, 150),
+    theme: (input.theme || "").trim().slice(0, 160),
+    playIntro: (input.playIntro || "").trim().slice(0, 4000),
+    playSetting: (input.playSetting || "").trim().slice(0, 2000),
+    activeSceneIndex: Math.round(
+      clamp(input.activeSceneIndex, 0, Math.max(0, scenes.length - 1), 0)
+    ),
+    scriptText: (input.scriptText || "").slice(0, 60000),
+    styleId: (input.styleId?.trim() || "chamber_drama").slice(0, 80),
+    keyRoot: (input.keyRoot?.trim() || "D").slice(0, 8),
+    timeSignature: (input.timeSignature?.trim() || "4/4").slice(0, 8),
+    barCount: Math.round(clamp(input.barCount, 4, 64, 16)),
+    singText: Boolean(input.singText),
+    vocalStyle: (input.vocalStyle?.trim() || "art_song").slice(0, 40),
+    performanceLanguage: VALID_PERF_LANGS.includes(input.performanceLanguage)
+      ? input.performanceLanguage
+      : "en",
+    calculusAuthority: clamp(input.calculusAuthority, 0, 1, 0.5),
+    engravingTier: VALID_ENGRAVING_TIERS.includes(input.engravingTier)
+      ? input.engravingTier
+      : "symbolic",
+    continuityGamma: clamp(input.continuityGamma, 0.5, 0.85, 0.72),
+    transitionMode: VALID_TRANSITION_MODES.includes(input.transitionMode)
+      ? input.transitionMode
+      : "entracte_pause",
+    entractePauseSec: clamp(input.entractePauseSec, 0.4, 5.0, 1.8),
+    normalizeLoudness: Boolean(input.normalizeLoudness),
+    psychometrics: sanitizePsychometricsForFirestore(input.psychometrics),
+    actors,
+    scenes,
+    perturbations: serializePerturbationsForFirestore(input.perturbations),
+    takes: serializeTakesForFirestore(input.takes),
+  };
+
+  let opType: OperationType =
+    existingId && knownExists !== false
+      ? OperationType.UPDATE
+      : OperationType.CREATE;
+
+  try {
+    if (existingId) {
+      let existsInCloud = knownExists;
+      if (existsInCloud === undefined) {
+        opType = OperationType.GET;
+        const snap = await getDoc(ref);
+        existsInCloud = snap.exists();
+      }
+      if (existsInCloud) {
+        opType = OperationType.UPDATE;
+        await updateDoc(ref, {
+          ...sanitizedBase,
+          updatedAt: serverTimestamp(),
+        });
+        return docId;
+      }
+    }
+
+    opType = OperationType.CREATE;
+    await setDoc(ref, {
+      ...sanitizedBase,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return docId;
+  } catch (error) {
+    handleFirestoreError(error, opType, path);
+  }
+}
+
+export async function deleteStudioSession(sessionId: string): Promise<void> {
+  const path = `studioSessions/${sessionId}`;
+  try {
+    await deleteDoc(doc(db, "studioSessions", sessionId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ============================================================================
+// Play Script Library (/scripts/{scriptId})
+// ============================================================================
+
+export async function listUserScripts(uid: string): Promise<SavedPlayScript[]> {
+  const path = "scripts";
+  try {
+    const q = query(
+      collection(db, path),
+      where("ownerId", "==", uid),
+      orderBy("updatedAt", "desc"),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ownerId: String(data.ownerId ?? uid),
+        title: String(data.title ?? "Untitled Play"),
+        author: String(data.author ?? "Unknown"),
+        theme: String(data.theme ?? ""),
+        playIntro: String(data.playIntro ?? ""),
+        playSetting: String(data.playSetting ?? ""),
+        sourceText: String(data.sourceText ?? ""),
+        scenes: Array.isArray(data.scenes) ? (data.scenes as PlayScene[]) : [],
+        styleId: String(data.styleId ?? "full_orchestra"),
+        keyRoot: String(data.keyRoot ?? "D"),
+        timeSignature: String(data.timeSignature ?? "4/4"),
+        singText: Boolean(data.singText),
+        vocalStyle: (data.vocalStyle as VocalStyle) ?? "art_song",
+        psychometrics: sanitizePsychometricsForFirestore(
+          data.psychometrics as PsychometricState
+        ),
+        actors: Array.isArray(data.actors) ? (data.actors as ActorConfig[]) : [],
+        takes: Array.isArray(data.takes) ? (data.takes as MultiTakeSnapshot[]) : [],
+        createdAtIso: tsToIso(data.createdAt),
+        updatedAtIso: tsToIso(data.updatedAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
 }
 
 export async function saveUserScript(
@@ -341,7 +761,9 @@ export async function saveUserScript(
   input: Omit<SavedPlayScript, "id" | "ownerId" | "createdAtIso" | "updatedAtIso">,
   existingId?: string
 ): Promise<string> {
-  const docId = existingId && /^[a-zA-Z0-9_-]{1,128}$/.test(existingId) ? existingId : makeDocId("play");
+  const docId =
+    existingId && VALID_ID_REGEX.test(existingId) ? existingId : makeDocId("play");
+  const path = `scripts/${docId}`;
   const ref = doc(db, "scripts", docId);
 
   const sanitizedBase = {
@@ -353,7 +775,7 @@ export async function saveUserScript(
     playSetting: (input.playSetting || "").trim().slice(0, 2000),
     sourceText: (input.sourceText || input.title || "Script").slice(0, 150000),
     scenes: serializeScenesForFirestore(input.scenes),
-    styleId: (input.styleId || "orchestral_romantic").slice(0, 80),
+    styleId: (input.styleId || "full_orchestra").slice(0, 80),
     keyRoot: (input.keyRoot || "D").slice(0, 8),
     timeSignature: (input.timeSignature || "4/4").slice(0, 8),
     singText: Boolean(input.singText),
@@ -363,23 +785,31 @@ export async function saveUserScript(
     ...(input.takes ? { takes: serializeTakesForFirestore(input.takes) } : {}),
   };
 
-  if (existingId) {
-    const snap = await getDoc(ref);
-    if (snap.exists()) {
-      await updateDoc(ref, {
-        ...sanitizedBase,
-        updatedAt: serverTimestamp(),
-      });
-      return docId;
+  try {
+    if (existingId) {
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        await updateDoc(ref, {
+          ...sanitizedBase,
+          updatedAt: serverTimestamp(),
+        });
+        return docId;
+      }
     }
-  }
 
-  await setDoc(ref, {
-    ...sanitizedBase,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  return docId;
+    await setDoc(ref, {
+      ...sanitizedBase,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return docId;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      existingId ? OperationType.UPDATE : OperationType.CREATE,
+      path
+    );
+  }
 }
 
 export async function deleteUserScript(
@@ -387,32 +817,47 @@ export async function deleteUserScript(
   maybeScriptId?: string
 ): Promise<void> {
   const scriptId = maybeScriptId ?? uidOrScriptId;
-  await deleteDoc(doc(db, "scripts", scriptId));
+  const path = `scripts/${scriptId}`;
+  try {
+    await deleteDoc(doc(db, "scripts", scriptId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }
 
+// ============================================================================
+// Cross-Play Modular Concert Programs (/programs/{programId})
+// ============================================================================
+
 export async function listUserPrograms(uid: string): Promise<ModularConcertProgram[]> {
-  const q = query(
-    collection(db, "programs"),
-    where("ownerId", "==", uid),
-    orderBy("updatedAt", "desc")
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => {
-    const data = d.data();
-    return {
-      id: d.id,
-      ownerId: String(data.ownerId ?? uid),
-      title: String(data.title ?? "Untitled Program"),
-      subtitle: String(data.subtitle ?? ""),
-      transitionMode: (data.transitionMode as SceneTransitionPolicy) ?? "entracte_pause",
-      entractePauseSec: clamp(data.entractePauseSec, 0.4, 5.0, 1.6),
-      normalizeLoudness: Boolean(data.normalizeLoudness),
-      continuityGamma: clamp(data.continuityGamma, 0.5, 0.85, 0.68),
-      items: Array.isArray(data.items) ? (data.items as ProgramSceneItem[]) : [],
-      createdAtIso: tsToIso(data.createdAt),
-      updatedAtIso: tsToIso(data.updatedAt),
-    };
-  });
+  const path = "programs";
+  try {
+    const q = query(
+      collection(db, path),
+      where("ownerId", "==", uid),
+      orderBy("updatedAt", "desc"),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ownerId: String(data.ownerId ?? uid),
+        title: String(data.title ?? "Untitled Program"),
+        subtitle: String(data.subtitle ?? ""),
+        transitionMode: (data.transitionMode as SceneTransitionPolicy) ?? "entracte_pause",
+        entractePauseSec: clamp(data.entractePauseSec, 0.4, 5.0, 1.6),
+        normalizeLoudness: Boolean(data.normalizeLoudness),
+        continuityGamma: clamp(data.continuityGamma, 0.5, 0.85, 0.68),
+        items: Array.isArray(data.items) ? (data.items as ProgramSceneItem[]) : [],
+        createdAtIso: tsToIso(data.createdAt),
+        updatedAtIso: tsToIso(data.updatedAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
 }
 
 export async function saveUserProgram(
@@ -420,71 +865,98 @@ export async function saveUserProgram(
   input: Omit<ModularConcertProgram, "id" | "ownerId" | "createdAtIso" | "updatedAtIso">,
   existingId?: string
 ): Promise<string> {
-  const docId = existingId && /^[a-zA-Z0-9_-]{1,128}$/.test(existingId) ? existingId : makeDocId("prog");
+  const docId =
+    existingId && VALID_ID_REGEX.test(existingId) ? existingId : makeDocId("prog");
+  const path = `programs/${docId}`;
   const ref = doc(db, "programs", docId);
 
   const sanitizedBase = {
     ownerId: uid,
     title: (input.title || "Untitled Concert Program").trim().slice(0, 200),
     subtitle: (input.subtitle || "").trim().slice(0, 400),
-    transitionMode: input.transitionMode || "entracte_pause",
+    transitionMode: VALID_TRANSITION_MODES.includes(input.transitionMode)
+      ? input.transitionMode
+      : "entracte_pause",
     entractePauseSec: clamp(input.entractePauseSec, 0.4, 5.0, 1.6),
     normalizeLoudness: Boolean(input.normalizeLoudness),
     continuityGamma: clamp(input.continuityGamma, 0.5, 0.85, 0.68),
     items: serializeProgramItemsForFirestore(input.items),
   };
 
-  if (existingId) {
-    const snap = await getDoc(ref);
-    if (snap.exists()) {
-      await updateDoc(ref, {
-        ...sanitizedBase,
-        updatedAt: serverTimestamp(),
-      });
-      return docId;
+  try {
+    if (existingId) {
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        await updateDoc(ref, {
+          ...sanitizedBase,
+          updatedAt: serverTimestamp(),
+        });
+        return docId;
+      }
     }
-  }
 
-  await setDoc(ref, {
-    ...sanitizedBase,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  return docId;
+    await setDoc(ref, {
+      ...sanitizedBase,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return docId;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      existingId ? OperationType.UPDATE : OperationType.CREATE,
+      path
+    );
+  }
 }
 
 export async function deleteUserProgram(programId: string): Promise<void> {
-  await deleteDoc(doc(db, "programs", programId));
+  const path = `programs/${programId}`;
+  try {
+    await deleteDoc(doc(db, "programs", programId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }
 
+// ============================================================================
+// Voice & Audio Psychometric Analyses (/voiceAnalyses/{analysisId})
+// ============================================================================
+
 export async function listVoiceAnalyses(uid: string): Promise<SavedVoiceAnalysis[]> {
-  const q = query(
-    collection(db, "voiceAnalyses"),
-    where("ownerId", "==", uid),
-    orderBy("createdAt", "desc")
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => {
-    const data = d.data();
-    return {
-      id: d.id,
-      ownerId: String(data.ownerId ?? uid),
-      label: String(data.label ?? "Voice Sample"),
-      transcript: String(data.transcript ?? ""),
-      rationale: String(data.rationale ?? ""),
-      durationSeconds: clamp(data.durationSeconds, 0, 1800, 0),
-      acousticMetrics: {
-        rmsEnergy: clamp(data.acousticMetrics?.rmsEnergy, 0, 10, 0),
-        spectralCentroidHz: clamp(data.acousticMetrics?.spectralCentroidHz, 0, 24000, 0),
-        zeroCrossingRate: clamp(data.acousticMetrics?.zeroCrossingRate, 0, 1, 0),
-        speechCadence: clamp(data.acousticMetrics?.speechCadence, 0, 20, 0),
-      },
-      psychometrics: sanitizePsychometricsForFirestore(
-        data.psychometrics as PsychometricState
-      ),
-      createdAtIso: tsToIso(data.createdAt),
-    };
-  });
+  const path = "voiceAnalyses";
+  try {
+    const q = query(
+      collection(db, path),
+      where("ownerId", "==", uid),
+      orderBy("createdAt", "desc"),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ownerId: String(data.ownerId ?? uid),
+        label: String(data.label ?? "Voice Sample"),
+        transcript: String(data.transcript ?? ""),
+        rationale: String(data.rationale ?? ""),
+        durationSeconds: clamp(data.durationSeconds, 0, 1800, 0),
+        acousticMetrics: {
+          rmsEnergy: clamp(data.acousticMetrics?.rmsEnergy, 0, 10, 0),
+          spectralCentroidHz: clamp(data.acousticMetrics?.spectralCentroidHz, 0, 24000, 0),
+          zeroCrossingRate: clamp(data.acousticMetrics?.zeroCrossingRate, 0, 1, 0),
+          speechCadence: clamp(data.acousticMetrics?.speechCadence, 0, 20, 0),
+        },
+        psychometrics: sanitizePsychometricsForFirestore(
+          data.psychometrics as PsychometricState
+        ),
+        createdAtIso: tsToIso(data.createdAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
 }
 
 export async function saveVoiceAnalysis(
@@ -492,52 +964,76 @@ export async function saveVoiceAnalysis(
   input: Omit<SavedVoiceAnalysis, "id" | "ownerId" | "createdAtIso">
 ): Promise<string> {
   const docId = makeDocId("voice");
-  await setDoc(doc(db, "voiceAnalyses", docId), {
-    ownerId: uid,
-    label: (input.label || "Voice Sample").trim().slice(0, 200),
-    transcript: (input.transcript || "").slice(0, 10000),
-    rationale: (input.rationale || "").slice(0, 4000),
-    durationSeconds: clamp(input.durationSeconds, 0, 1800, 0),
-    acousticMetrics: {
-      rmsEnergy: clamp(input.acousticMetrics?.rmsEnergy, 0, 10, 0),
-      spectralCentroidHz: clamp(input.acousticMetrics?.spectralCentroidHz, 0, 24000, 0),
-      zeroCrossingRate: clamp(input.acousticMetrics?.zeroCrossingRate, 0, 1, 0),
-      speechCadence: clamp(input.acousticMetrics?.speechCadence, 0, 20, 0),
-    },
-    psychometrics: sanitizePsychometricsForFirestore(input.psychometrics),
-    createdAt: serverTimestamp(),
-  });
-  return docId;
+  const path = `voiceAnalyses/${docId}`;
+  try {
+    await setDoc(doc(db, "voiceAnalyses", docId), {
+      ownerId: uid,
+      label: (input.label || "Voice Sample").trim().slice(0, 200),
+      transcript: (input.transcript || "").slice(0, 10000),
+      rationale: (input.rationale || "").slice(0, 4000),
+      durationSeconds: clamp(input.durationSeconds, 0, 1800, 0),
+      acousticMetrics: {
+        rmsEnergy: clamp(input.acousticMetrics?.rmsEnergy, 0, 10, 0),
+        spectralCentroidHz: clamp(input.acousticMetrics?.spectralCentroidHz, 0, 24000, 0),
+        zeroCrossingRate: clamp(input.acousticMetrics?.zeroCrossingRate, 0, 1, 0),
+        speechCadence: clamp(input.acousticMetrics?.speechCadence, 0, 20, 0),
+      },
+      psychometrics: sanitizePsychometricsForFirestore(input.psychometrics),
+      createdAt: serverTimestamp(),
+    });
+    return docId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
 }
 
 export async function deleteVoiceAnalysis(analysisId: string): Promise<void> {
-  await deleteDoc(doc(db, "voiceAnalyses", analysisId));
+  const path = `voiceAnalyses/${analysisId}`;
+  try {
+    await deleteDoc(doc(db, "voiceAnalyses", analysisId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }
 
+// ============================================================================
+// McKenney-Lacan Roadmap Progress (/roadmapProgress/{userId})
+// ============================================================================
+
 export async function getRoadmapProgress(uid: string): Promise<string[]> {
-  const snap = await getDoc(doc(db, "roadmapProgress", uid));
-  if (!snap.exists()) return [];
-  const ids = snap.data()?.completedTaskIds;
-  return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : [];
+  const path = `roadmapProgress/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, "roadmapProgress", uid));
+    if (!snap.exists()) return [];
+    const ids = snap.data()?.completedTaskIds;
+    return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : [];
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
 }
 
 export async function saveRoadmapProgress(
   uid: string,
   completedTaskIds: string[]
 ): Promise<void> {
+  const path = `roadmapProgress/${uid}`;
   const ref = doc(db, "roadmapProgress", uid);
   const clean = Array.from(new Set(completedTaskIds)).slice(0, 30);
-  const snap = await getDoc(ref);
-  if (snap.exists()) {
-    await updateDoc(ref, {
-      completedTaskIds: clean,
-      updatedAt: serverTimestamp(),
-    });
-  } else {
-    await setDoc(ref, {
-      ownerId: uid,
-      completedTaskIds: clean,
-      updatedAt: serverTimestamp(),
-    });
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        completedTaskIds: clean,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ownerId: uid,
+        completedTaskIds: clean,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

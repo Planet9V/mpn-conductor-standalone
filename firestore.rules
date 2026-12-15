@@ -50,6 +50,89 @@ service cloud.firestore {
         && p.disc.C is number && p.disc.C >= 0 && p.disc.C <= 1;
     }
 
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'email', 'photoUrl',
+          'uiTheme', 'performanceLanguage', 'lastActiveSessionId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'email', 'photoUrl',
+          'uiTheme', 'performanceLanguage', 'lastActiveSessionId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 140
+        && data.email is string && data.email.size() <= 254
+        && (data.email == '' || data.email == request.auth.token.email)
+        && data.photoUrl is string && data.photoUrl.size() <= 1000
+        && data.uiTheme in ['cupertino', 'obsidian', 'monolith']
+        && data.performanceLanguage in ['en', 'nl', 'de', 'fr', 'it', 'es']
+        && data.lastActiveSessionId is string && data.lastActiveSessionId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudioSession(data) {
+      return data.keys().hasAll([
+          'ownerId', 'sessionName', 'isActiveWorkspace', 'activeScriptId',
+          'title', 'author', 'theme', 'playIntro', 'playSetting',
+          'activeSceneIndex', 'scriptText', 'styleId', 'keyRoot',
+          'timeSignature', 'barCount', 'singText', 'vocalStyle',
+          'performanceLanguage', 'calculusAuthority', 'engravingTier',
+          'continuityGamma', 'transitionMode', 'entractePauseSec',
+          'normalizeLoudness', 'psychometrics', 'actors', 'scenes',
+          'perturbations', 'takes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'sessionName', 'isActiveWorkspace', 'activeScriptId',
+          'title', 'author', 'theme', 'playIntro', 'playSetting',
+          'activeSceneIndex', 'scriptText', 'styleId', 'keyRoot',
+          'timeSignature', 'barCount', 'singText', 'vocalStyle',
+          'performanceLanguage', 'calculusAuthority', 'engravingTier',
+          'continuityGamma', 'transitionMode', 'entractePauseSec',
+          'normalizeLoudness', 'psychometrics', 'actors', 'scenes',
+          'perturbations', 'takes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.sessionName is string && data.sessionName.size() >= 1 && data.sessionName.size() <= 160
+        && data.isActiveWorkspace is bool
+        && data.activeScriptId is string && data.activeScriptId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 150
+        && data.theme is string && data.theme.size() <= 160
+        && data.playIntro is string && data.playIntro.size() <= 4000
+        && data.playSetting is string && data.playSetting.size() <= 2000
+        && data.activeSceneIndex is number && data.activeSceneIndex >= 0 && data.activeSceneIndex <= 39
+        && data.scriptText is string && data.scriptText.size() <= 60000
+        && data.styleId is string && data.styleId.size() >= 1 && data.styleId.size() <= 80
+        && data.keyRoot is string && data.keyRoot.size() >= 1 && data.keyRoot.size() <= 8
+        && data.timeSignature is string && data.timeSignature.size() >= 1 && data.timeSignature.size() <= 8
+        && data.barCount is number && data.barCount >= 4 && data.barCount <= 64
+        && data.singText is bool
+        && data.vocalStyle is string && data.vocalStyle.size() >= 1 && data.vocalStyle.size() <= 40
+        && data.performanceLanguage in ['en', 'nl', 'de', 'fr', 'it', 'es']
+        && data.calculusAuthority is number && data.calculusAuthority >= 0 && data.calculusAuthority <= 1
+        && data.engravingTier in ['concert', 'symbolic', 'full']
+        && data.continuityGamma is number && data.continuityGamma >= 0.5 && data.continuityGamma <= 0.85
+        && data.transitionMode in ['entracte_pause', 'crossfade_attacca', 'pivot_bridge']
+        && data.entractePauseSec is number && data.entractePauseSec >= 0.4 && data.entractePauseSec <= 5.0
+        && data.normalizeLoudness is bool
+        && isValidPsychometrics(data.psychometrics)
+        && data.actors is list && data.actors.size() >= 1 && data.actors.size() <= 16
+        && data.actors[0] is map
+        && data.scenes is list && data.scenes.size() >= 1 && data.scenes.size() <= 40
+        && data.scenes[0] is map
+        && data.perturbations is list && data.perturbations.size() <= 40
+        && (data.perturbations.size() == 0 || data.perturbations[0] is map)
+        && data.takes is list && data.takes.size() <= 20
+        && (data.takes.size() == 0 || data.takes[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidScript(data) {
       return data.keys().hasAll([
           'ownerId', 'title', 'author', 'theme', 'playIntro', 'playSetting',
@@ -138,6 +221,64 @@ service cloud.firestore {
         && data.completedTaskIds is list && data.completedTaskIds.size() <= 30
         && (data.completedTaskIds.size() == 0 || data.completedTaskIds[0] is string)
         && data.updatedAt is timestamp;
+    }
+
+    // Owner-isolated Private User Profiles (PII protected; NO list allowed)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'photoUrl', 'uiTheme',
+          'performanceLanguage', 'lastActiveSessionId', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid;
+    }
+
+    // Owner-scoped Conservatory Studio Sessions (automatic cloud continuity)
+    match /studioSessions/{sessionId} {
+      allow get: if isSignedIn()
+        && isValidId(sessionId)
+        && (
+          (resource == null && sessionId == 'workspace_' + request.auth.uid)
+          || (resource != null && existing().ownerId == request.auth.uid)
+        );
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(sessionId)
+        && isValidStudioSession(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(sessionId)
+        && isValidStudioSession(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'sessionName', 'isActiveWorkspace', 'activeScriptId',
+          'title', 'author', 'theme', 'playIntro', 'playSetting',
+          'activeSceneIndex', 'scriptText', 'styleId', 'keyRoot',
+          'timeSignature', 'barCount', 'singText', 'vocalStyle',
+          'performanceLanguage', 'calculusAuthority', 'engravingTier',
+          'continuityGamma', 'transitionMode', 'entractePauseSec',
+          'normalizeLoudness', 'psychometrics', 'actors', 'scenes',
+          'perturbations', 'takes', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(sessionId) && existing().ownerId == request.auth.uid;
     }
 
     // Play Script Library (owner-scoped, full multi-scene plays)

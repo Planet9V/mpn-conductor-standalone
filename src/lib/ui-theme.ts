@@ -23,30 +23,30 @@ export const UI_THEMES: UiThemeDefinition[] = [
     id: "cupertino",
     name: "Cupertino Conservatory",
     shortName: "Cupertino",
-    lineage: "Cool Alabaster · Pure Paper · Archival Crimson",
+    lineage: "Cool Alabaster · Pure Paper · Oxford Navy",
     description:
       "Bright, unhurried architectural luminance inspired by precision industrial studios—pairing tactile matte alabaster chrome with pure white engraved scores.",
     isDarkChrome: false,
     swatches: {
       canvas: "#F5F5F7",
       scorePaper: "#FFFFFF",
-      accent: "#8C1D2C",
-      secondary: "#8A692C",
+      accent: "#1D3557",
+      secondary: "#475569",
     },
   },
   {
     id: "obsidian",
     name: "Obsidian Podium",
     shortName: "Obsidian",
-    lineage: "Anodized Graphite · Illuminated Ivory Paper · Brushed Gold",
+    lineage: "Anodized Graphite · Illuminated Ivory Paper · Platinum Silver",
     description:
-      "Low-glare darkened concert podium for late-night conducting and theater projection, keeping the engraved multi-stave score crisp on warm illuminated ivory paper.",
+      "Low-glare darkened concert podium for late-night conducting and theater projection, keeping the engraved multi-stave score crisp on illuminated ivory paper.",
     isDarkChrome: true,
     swatches: {
       canvas: "#111214",
       scorePaper: "#FCFBF8",
-      accent: "#C8A45D",
-      secondary: "#C83E4D",
+      accent: "#F4F4F5",
+      secondary: "#CBD5E1",
     },
   },
   {
@@ -61,7 +61,7 @@ export const UI_THEMES: UiThemeDefinition[] = [
       canvas: "#F2F0EC",
       scorePaper: "#FFFFFF",
       accent: "#1D3E8A",
-      secondary: "#B83227",
+      secondary: "#475569",
     },
   },
 ];

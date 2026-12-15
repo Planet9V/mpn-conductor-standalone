@@ -1,5 +1,229 @@
 {
   "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Owner-isolated Conservatory member profile storing private Google identity metadata and workspace appearance/session preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "uiTheme": {
+          "type": "string",
+          "enum": ["cupertino", "obsidian", "monolith"]
+        },
+        "performanceLanguage": {
+          "type": "string",
+          "enum": ["en", "nl", "de", "fr", "it", "es"]
+        },
+        "lastActiveSessionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "email",
+        "photoUrl",
+        "uiTheme",
+        "performanceLanguage",
+        "lastActiveSessionId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudioSession": {
+      "title": "StudioSession",
+      "description": "Owner-scoped saved Conservatory Studio session capturing play metadata, active genre style, ensemble cast, psychometric state, scenes, perturbations, takes, and continuity settings without binary audio blobs.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "isActiveWorkspace": {
+          "type": "boolean"
+        },
+        "activeScriptId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "theme": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "playIntro": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "playSetting": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "activeSceneIndex": {
+          "type": "number"
+        },
+        "scriptText": {
+          "type": "string",
+          "maxLength": 60000
+        },
+        "styleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "keyRoot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "timeSignature": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "barCount": {
+          "type": "number"
+        },
+        "singText": {
+          "type": "boolean"
+        },
+        "vocalStyle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "performanceLanguage": {
+          "type": "string",
+          "enum": ["en", "nl", "de", "fr", "it", "es"]
+        },
+        "calculusAuthority": {
+          "type": "number"
+        },
+        "engravingTier": {
+          "type": "string",
+          "enum": ["concert", "symbolic", "full"]
+        },
+        "continuityGamma": {
+          "type": "number"
+        },
+        "transitionMode": {
+          "type": "string",
+          "enum": ["entracte_pause", "crossfade_attacca", "pivot_bridge"]
+        },
+        "entractePauseSec": {
+          "type": "number"
+        },
+        "normalizeLoudness": {
+          "type": "boolean"
+        },
+        "psychometrics": {
+          "type": "object",
+          "description": "McKenney-Lacan psychometric state (trauma, entropy, stability, rsi, disc)."
+        },
+        "actors": {
+          "type": "array",
+          "description": "Bounded cast list (1 to 16 actors)."
+        },
+        "scenes": {
+          "type": "array",
+          "description": "Bounded scenes list (1 to 40 scenes)."
+        },
+        "perturbations": {
+          "type": "array",
+          "description": "Bounded live perturbation markers (0 to 40)."
+        },
+        "takes": {
+          "type": "array",
+          "description": "Bounded multi-take snapshots (0 to 20)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "sessionName",
+        "isActiveWorkspace",
+        "activeScriptId",
+        "title",
+        "author",
+        "theme",
+        "playIntro",
+        "playSetting",
+        "activeSceneIndex",
+        "scriptText",
+        "styleId",
+        "keyRoot",
+        "timeSignature",
+        "barCount",
+        "singText",
+        "vocalStyle",
+        "performanceLanguage",
+        "calculusAuthority",
+        "engravingTier",
+        "continuityGamma",
+        "transitionMode",
+        "entractePauseSec",
+        "normalizeLoudness",
+        "psychometrics",
+        "actors",
+        "scenes",
+        "perturbations",
+        "takes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "PlayScript": {
       "title": "PlayScript",
       "description": "Validated full theatrical play or multi-scene dramatic script with play intro, setting, structured scenes (stage directions separated from performable lines), extracted cast DISC profiles, psychometric vector, and vocal libretto settings.",
@@ -7,6 +231,9 @@
       "properties": {
         "ownerId": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Firebase Auth UID of the owning composer."
         },
         "title": {
@@ -40,7 +267,7 @@
         },
         "scenes": {
           "type": "array",
-          "description": "Ordered scenes (1 to 40) containing scene intro, setting, silent stageDirections, purified dialogueLines (speaker separated from spoken text), and scene psychometrics."
+          "description": "Ordered scenes (1 to 40) containing scene intro, setting, silent stageDirections, purified dialogueLines, and scene psychometrics."
         },
         "styleId": {
           "type": "string",
@@ -73,6 +300,10 @@
           "type": "array",
           "description": "Bounded cast list (1 to 16 actors with DISC, instrumentId, and optional voiceName and voicePersona)."
         },
+        "takes": {
+          "type": "array",
+          "description": "Optional multi-take snapshots (0 to 20)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -102,13 +333,75 @@
         "updatedAt"
       ]
     },
+    "ModularProgram": {
+      "title": "ModularProgram",
+      "description": "Owner-scoped cross-play modular concert program chaining scenes with narrative continuity transition policies.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "transitionMode": {
+          "type": "string",
+          "enum": ["entracte_pause", "crossfade_attacca", "pivot_bridge"]
+        },
+        "entractePauseSec": {
+          "type": "number"
+        },
+        "normalizeLoudness": {
+          "type": "boolean"
+        },
+        "continuityGamma": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded sequence of program scene items (1 to 40)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "subtitle",
+        "transitionMode",
+        "entractePauseSec",
+        "normalizeLoudness",
+        "continuityGamma",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "VoiceAnalysis": {
       "title": "VoiceAnalysis",
       "description": "Spoken audio psychometric analysis combining acoustic DSP telemetry, Gemini transcription, and inferred psychometric coordinates.",
       "type": "object",
       "properties": {
         "ownerId": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "label": {
           "type": "string",
@@ -154,7 +447,10 @@
       "type": "object",
       "properties": {
         "ownerId": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "completedTaskIds": {
           "type": "array"
@@ -168,9 +464,21 @@
     }
   },
   "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated private user profile and workspace preferences (strictly restricted to owner read/write)."
+    },
+    "/studioSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StudioSession" },
+      "description": "Owner-scoped saved Conservatory Studio sessions for automatic cloud continuity and multi-session recovery."
+    },
     "/scripts/{scriptId}": {
       "schema": { "$ref": "#/entities/PlayScript" },
       "description": "Owner-scoped saved full plays, scenes, and psychometric orchestrations."
+    },
+    "/programs/{programId}": {
+      "schema": { "$ref": "#/entities/ModularProgram" },
+      "description": "Owner-scoped cross-play modular concert programs."
     },
     "/voiceAnalyses/{analysisId}": {
       "schema": { "$ref": "#/entities/VoiceAnalysis" },
