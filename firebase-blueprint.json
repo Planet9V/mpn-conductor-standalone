@@ -461,6 +461,36 @@
         }
       },
       "required": ["ownerId", "completedTaskIds", "updatedAt"]
+    },
+    "CinemaPreset": {
+      "title": "CinemaPreset",
+      "description": "Owner-scoped Observatory 3D Cinema Director preset storing venue, sculpture material, camera choreography, look/grade, framing, and audio reactivity dials.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "config": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "config", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -487,6 +517,10 @@
     "/roadmapProgress/{userId}": {
       "schema": { "$ref": "#/entities/RoadmapProgress" },
       "description": "Per-user McKenney-Lacan 19-task roadmap completion checklist."
+    },
+    "/cinemaPresets/{presetId}": {
+      "schema": { "$ref": "#/entities/CinemaPreset" },
+      "description": "Owner-scoped Observatory 3D Cinema Director presets synced across sessions."
     }
   }
 }

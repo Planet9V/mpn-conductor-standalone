@@ -34,6 +34,10 @@ export interface SavedConcertFilm {
   durationSec: number;
   audioSourceLabel: string;
   hasCinemaBackdrop: boolean;
+  resolutionLabel?: string;
+  venueLabel?: string;
+  directorPresetName?: string;
+  thumbnailDataUrl?: string;
   blob: Blob;
   byteLength: number;
   updatedAt: number;

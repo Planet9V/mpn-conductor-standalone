@@ -27,6 +27,10 @@ import type {
   SceneTransitionPolicy,
 } from "./narrative-continuity";
 import type { UiThemeId } from "./ui-theme";
+import {
+  sanitizeDirectorConfig,
+  type CinemaDirectorConfig,
+} from "./cinema-director-types";
 
 // ============================================================================
 // Mandatory Structured Firestore Error Handler (Firebase Integration Spec)
@@ -1037,3 +1041,95 @@ export async function saveRoadmapProgress(
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+// ============================================================================
+// Observatory Cinema Director Presets (/cinemaPresets/{presetId})
+// ============================================================================
+
+export interface SavedCinemaPreset {
+  id: string;
+  ownerId: string;
+  name: string;
+  config: CinemaDirectorConfig;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export async function listUserCinemaPresets(
+  uid: string
+): Promise<SavedCinemaPreset[]> {
+  const path = "cinemaPresets";
+  try {
+    const q = query(
+      collection(db, "cinemaPresets"),
+      where("ownerId", "==", uid),
+      orderBy("updatedAt", "desc"),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ownerId: String(data.ownerId || uid),
+        name: String(data.name || "Untitled Cinema Preset"),
+        config: sanitizeDirectorConfig(data.config),
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveCinemaPreset(
+  uid: string,
+  input: {
+    id?: string;
+    name: string;
+    config: CinemaDirectorConfig;
+  }
+): Promise<string> {
+  const cleanName = (input.name || "Untitled Cinema Preset").trim().slice(0, 80);
+  const cleanConfig = sanitizeDirectorConfig(input.config);
+
+  if (input.id) {
+    const path = `cinemaPresets/${input.id}`;
+    try {
+      await updateDoc(doc(db, "cinemaPresets", input.id), {
+        name: cleanName,
+        config: cleanConfig,
+        updatedAt: serverTimestamp(),
+      });
+      return input.id;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+
+  const ref = doc(collection(db, "cinemaPresets"));
+  const path = `cinemaPresets/${ref.id}`;
+  try {
+    await setDoc(ref, {
+      ownerId: uid,
+      name: cleanName,
+      config: cleanConfig,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteCinemaPreset(presetId: string): Promise<void> {
+  const path = `cinemaPresets/${presetId}`;
+  try {
+    await deleteDoc(doc(db, "cinemaPresets", presetId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

@@ -20,6 +20,8 @@ import {
   Mic2,
   Minimize2,
   Music,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   RefreshCw,
@@ -44,7 +46,11 @@ import {
   formatSceneForDisplay,
 } from "@/lib/play-script-parser";
 import {
+  deleteCinemaPreset,
+  listUserCinemaPresets,
   listUserScripts,
+  saveCinemaPreset,
+  type SavedCinemaPreset,
   type SavedPlayScript,
 } from "@/lib/firestore-service";
 import {
@@ -85,6 +91,24 @@ import {
   runAsyncAudioJob,
   runAsyncMediaJob,
 } from "@/lib/safe-fetch";
+import {
+  DEFAULT_DIRECTOR_CONFIG,
+  HOUSE_DIRECTOR_PRESETS,
+  getVenueSpec,
+  type CinemaDirectorConfig,
+  type ExportResolutionId,
+} from "@/lib/cinema-director-types";
+import {
+  compositeCinemaExportFrame,
+  resolveActiveSubtitleCue,
+  type CinemaSubtitleCue,
+} from "@/lib/cinema-compositor";
+import {
+  ObservatoryCinemaStage3D,
+  type CinemaAudioFrame,
+  type CinemaStage3DHandle,
+} from "./ObservatoryCinemaStage3D";
+import { CinemaDirectorDock } from "./CinemaDirectorDock";
 import { PercentageProgressBar } from "./PercentageProgressBar";
 
 interface ActiveAudioSource {
@@ -156,10 +180,27 @@ export function ObservatoryWorkspace() {
   const studio = useStudio();
   const { user } = useAuth();
 
-  // Scope & visual configuration
+  // Scope & visual configuration (Cinema Stage is default; Diagnostic View is a 1-click toggle)
   const [visualMode, setVisualMode] =
-    useState<ObservatoryVisualMode>("diagnostic");
-  const [cinemaOptions, setCinemaOptions] = useState<CinemaPresentationOptions>({
+    useState<ObservatoryVisualMode>("cinema");
+  const [directorConfig, setDirectorConfig] = useState<CinemaDirectorConfig>({
+    ...DEFAULT_DIRECTOR_CONFIG,
+  });
+  const [activePresetId, setActivePresetId] = useState<string>(
+    HOUSE_DIRECTOR_PRESETS[0].id
+  );
+  const [activePresetName, setActivePresetName] = useState<string>(
+    HOUSE_DIRECTOR_PRESETS[0].name
+  );
+  const [cloudPresets, setCloudPresets] = useState<SavedCinemaPreset[]>([]);
+  const [presetBusy, setPresetBusy] = useState<boolean>(false);
+  const [exportResolution, setExportResolution] =
+    useState<ExportResolutionId>("1080p");
+  const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [liveVoiceLevel, setLiveVoiceLevel] = useState<number>(0);
+  const [liveOrchestraLevel, setLiveOrchestraLevel] = useState<number>(0);
+  const [cinemaOptions] = useState<CinemaPresentationOptions>({
     letterbox: true,
     showSubtitles: true,
     showOpeningTitle: true,
@@ -178,7 +219,7 @@ export function ObservatoryWorkspace() {
   });
   const [backdropOpacity, setBackdropOpacity] = useState<number>(0.48);
   const [avOffsetMs, setAvOffsetMs] = useState<number>(0);
-  const [showCinemaPrelude, setShowCinemaPrelude] = useState<boolean>(true);
+  const [showCinemaPrelude] = useState<boolean>(false);
   const [monitorAudioDuringExport, setMonitorAudioDuringExport] =
     useState<boolean>(true);
 
@@ -241,9 +282,26 @@ export function ObservatoryWorkspace() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
-  // Refs for canvas, theater stage container, live audio engine, backdrop media elements, and abort controllers
+  // Refs for canvas, 3D cinema stage, theater stage container, live audio engine, backdrop media elements, and abort controllers
   const stageWrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cinemaStageRef = useRef<CinemaStage3DHandle | null>(null);
+  const cinemaAudioFrameRef = useRef<CinemaAudioFrame>({
+    voiceEnergy: 0.14,
+    orchestraEnergy: 0.12,
+    bassEnergy: 0.1,
+    midEnergy: 0.12,
+    trebleEnergy: 0.1,
+    catastrophePulse: 0,
+    trauma: 0.45,
+    entropy: 0.4,
+    rsiReal: 0.34,
+    rsiSymbolic: 0.33,
+    rsiImaginary: 0.33,
+    currentTimeSec: 0,
+    durationSec: 30,
+    isPlaying: false,
+  });
   const hoverNormXRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -348,9 +406,147 @@ export function ObservatoryWorkspace() {
 
   const totalDurationSec = activeAudio?.durationSec || estimatedScoreDurationSec;
 
+  // Build speech-synced subtitle cues from exact score cueSheet or scene dialogue lines
+  const subtitleCues = useMemo<CinemaSubtitleCue[]>(() => {
+    const dur = Math.max(4, totalDurationSec);
+    const sheet = activeScore.cueSheet;
+    if (sheet && sheet.cues.length > 0) {
+      const sheetDur = Math.max(1, sheet.totalTargetSec || dur);
+      const scale = dur / sheetDur;
+      return sheet.cues
+        .filter((c) => c.text && c.text.trim().length > 0)
+        .map((c) => ({
+          speaker: c.speaker || "",
+          text: c.text.trim(),
+          startSec: c.startSec * scale,
+          endSec: Math.max(c.startSec * scale + 0.6, c.endSec * scale),
+        }));
+    }
+
+    const lines = studio.activeScene?.dialogueLines ?? [];
+    const usable = lines.filter((l) => l.text && l.text.trim().length > 0);
+    if (usable.length === 0) return [];
+    const leadIn = Math.min(2.2, dur * 0.08);
+    const tailOut = Math.min(2.2, dur * 0.08);
+    const span = Math.max(2, dur - leadIn - tailOut);
+    const slice = span / usable.length;
+    return usable.map((item, idx) => ({
+      speaker: item.speaker || "",
+      text: item.text.trim(),
+      startSec: leadIn + idx * slice,
+      endSec: leadIn + (idx + 1) * slice - 0.15,
+    }));
+  }, [activeScore.cueSheet, studio.activeScene?.dialogueLines, totalDurationSec]);
+
+  const castNames = useMemo(
+    () =>
+      Array.from(
+        new Set(activeScore.staves.map((st) => st.actorName).filter(Boolean))
+      ).slice(0, 6),
+    [activeScore.staves]
+  );
+
   const userUid = user?.uid ?? null;
 
-  // Refresh saved scripts + IndexedDB cached audio index + visual/film vault
+  // Keyboard shortcut: 'H' toggles collapsible Director Console in Cinema mode
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if ((e.key === "h" || e.key === "H") && visualMode === "cinema") {
+        setDockCollapsed((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [visualMode]);
+
+  // Cloud Director Preset CRUD handlers
+  const handleSelectHousePreset = useCallback((presetId: string) => {
+    const found = HOUSE_DIRECTOR_PRESETS.find((p) => p.id === presetId);
+    if (!found) return;
+    setDirectorConfig({ ...found.config });
+    setActivePresetId(found.id);
+    setActivePresetName(found.name);
+    setStatusNote(`Applied Director preset "${found.name}".`);
+  }, []);
+
+  const handleSelectCloudPreset = useCallback((preset: SavedCinemaPreset) => {
+    setDirectorConfig({ ...preset.config });
+    setActivePresetId(preset.id);
+    setActivePresetName(preset.name);
+    setStatusNote(`Loaded cloud preset "${preset.name}".`);
+  }, []);
+
+  const handleSaveCloudPreset = useCallback(
+    async (name: string, overwriteId?: string) => {
+      if (!userUid) return;
+      setPresetBusy(true);
+      setErrorBanner(null);
+      try {
+        const savedId = await saveCinemaPreset(userUid, {
+          id: overwriteId,
+          name,
+          config: directorConfig,
+        });
+        const updated = await listUserCinemaPresets(userUid);
+        setCloudPresets(updated);
+        setActivePresetId(savedId);
+        setActivePresetName(name.trim());
+        setStatusNote(
+          overwriteId
+            ? `Updated cloud preset "${name.trim()}".`
+            : `Saved "${name.trim()}" to your cloud Director presets.`
+        );
+      } catch (err) {
+        setErrorBanner(
+          err instanceof Error
+            ? `Could not save cloud preset: ${err.message}`
+            : "Could not save cloud preset."
+        );
+      } finally {
+        setPresetBusy(false);
+      }
+    },
+    [userUid, directorConfig]
+  );
+
+  const handleDeleteCloudPreset = useCallback(
+    async (presetId: string) => {
+      if (!userUid) return;
+      setPresetBusy(true);
+      setErrorBanner(null);
+      try {
+        await deleteCinemaPreset(presetId);
+        const updated = await listUserCinemaPresets(userUid);
+        setCloudPresets(updated);
+        if (activePresetId === presetId) {
+          setActivePresetId(HOUSE_DIRECTOR_PRESETS[0].id);
+          setActivePresetName(HOUSE_DIRECTOR_PRESETS[0].name);
+        }
+        setStatusNote("Deleted cloud Director preset.");
+      } catch (err) {
+        setErrorBanner(
+          err instanceof Error
+            ? `Could not delete cloud preset: ${err.message}`
+            : "Could not delete cloud preset."
+        );
+      } finally {
+        setPresetBusy(false);
+      }
+    },
+    [userUid, activePresetId]
+  );
+
+  // Refresh saved scripts + IndexedDB cached audio index + visual/film vault + cloud presets
   const refreshLibraryAndVault = useCallback(async () => {
     setLoadingLibrary(true);
     try {
@@ -364,10 +560,15 @@ export function ObservatoryWorkspace() {
       setConcertFilms(films);
 
       if (userUid) {
-        const scripts = await listUserScripts(userUid);
+        const [scripts, presets] = await Promise.all([
+          listUserScripts(userUid),
+          listUserCinemaPresets(userUid).catch(() => []),
+        ]);
         setSavedScripts(scripts);
+        setCloudPresets(presets);
       } else {
         setSavedScripts([]);
+        setCloudPresets([]);
       }
     } catch {
       // Keep existing UI state cleanly if offline
@@ -380,17 +581,21 @@ export function ObservatoryWorkspace() {
     let cancelled = false;
     async function hydrateVault() {
       try {
-        const [idx, visuals, films, scripts] = await Promise.all([
+        const [idx, visuals, films, scripts, presets] = await Promise.all([
           listAllCachedAudioIndex(),
           listVisualAssets(),
           listConcertFilms(),
           userUid ? listUserScripts(userUid) : Promise.resolve([]),
+          userUid
+            ? listUserCinemaPresets(userUid).catch(() => [])
+            : Promise.resolve([]),
         ]);
         if (cancelled) return;
         setAudioIndex(idx);
         setVisualAssets(visuals);
         setConcertFilms(films);
         setSavedScripts(scripts);
+        setCloudPresets(presets);
       } catch {
         // Keep existing UI state cleanly if offline
       }
@@ -805,65 +1010,118 @@ export function ObservatoryWorkspace() {
         }
       }
 
+      // Extract live FFT frequency/time domain buffers regardless of whether 3D Cinema or 2D Diagnostic is mounted
+      let activeFreq: Uint8Array | null = null;
+      let activeTime: Uint8Array | null = null;
+      if (analyserRef.current && isPlayingRef.current) {
+        analyserRef.current.getByteFrequencyData(freqBuf);
+        analyserRef.current.getByteTimeDomainData(timeBuf);
+        activeFreq = freqBuf;
+        activeTime = timeBuf;
+      }
+
+      // Resolve movement-local score & timestamp for Act or Full Play scopes
+      let frameScore = cfg.activeScore;
+      let localScoreTimeSec = currentTimeRef.current;
+      if (
+        cfg.scope === "act" &&
+        cfg.actMovements.length > 0 &&
+        cfg.totalDurationSec > 0
+      ) {
+        const sliceDur = cfg.totalDurationSec / cfg.actMovements.length;
+        const idx = Math.min(
+          cfg.actMovements.length - 1,
+          Math.floor(currentTimeRef.current / Math.max(0.01, sliceDur))
+        );
+        frameScore = cfg.actMovements[idx].score;
+        localScoreTimeSec = Math.max(
+          0,
+          currentTimeRef.current - idx * sliceDur
+        );
+      } else if (
+        cfg.scope === "play" &&
+        cfg.movements.length > 0 &&
+        cfg.totalDurationSec > 0
+      ) {
+        const sliceDur = cfg.totalDurationSec / cfg.movements.length;
+        const idx = Math.min(
+          cfg.movements.length - 1,
+          Math.floor(currentTimeRef.current / Math.max(0.01, sliceDur))
+        );
+        frameScore = cfg.movements[idx].score;
+        localScoreTimeSec = Math.max(
+          0,
+          currentTimeRef.current - idx * sliceDur
+        );
+      }
+
+      const rawBands = extractAudioEnergyBands(activeFreq, activeTime);
+      const tracked = isPlayingRef.current
+        ? tracker.update(rawBands, nowMs)
+        : { bands: rawBands, onsetFlux: 0 };
+      const characterImpulses = isPlayingRef.current
+        ? computeActiveCharacterImpulses(frameScore, localScoreTimeSec)
+        : {};
+
+      // Separate Voice vs Orchestra channels for 3D Cinema Stage & live Director meters
+      const maxCharImpulse = Object.values(characterImpulses).reduce(
+        (m, v) => Math.max(m, v.attack * 0.75 + v.sustain * 0.45),
+        0
+      );
+      const voiceEnergy = isPlayingRef.current
+        ? Math.min(
+            1,
+            tracked.bands.mid * 0.65 +
+              tracked.bands.treble * 0.25 +
+              maxCharImpulse * 0.55
+          )
+        : 0.14 + 0.05 * Math.sin(nowMs * 0.0014);
+      const orchestraEnergy = isPlayingRef.current
+        ? Math.min(
+            1,
+            tracked.bands.bass * 0.55 +
+              tracked.bands.rms * 0.48 +
+              tracked.onsetFlux * 0.3
+          )
+        : 0.12 + 0.04 * Math.cos(nowMs * 0.0011);
+      const catastrophePulse = isPlayingRef.current
+        ? Math.min(
+            1,
+            tracked.onsetFlux * 0.75 +
+              Math.max(0, frameScore.psychometrics.trauma - 0.55) *
+                orchestraEnergy *
+                0.85
+          )
+        : 0;
+
+      const cf = cinemaAudioFrameRef.current;
+      cf.voiceEnergy = voiceEnergy;
+      cf.orchestraEnergy = orchestraEnergy;
+      cf.bassEnergy = tracked.bands.bass;
+      cf.midEnergy = tracked.bands.mid;
+      cf.trebleEnergy = tracked.bands.treble;
+      cf.catastrophePulse = catastrophePulse;
+      cf.trauma = frameScore.psychometrics.trauma;
+      cf.entropy = frameScore.psychometrics.entropy;
+      cf.rsiReal = frameScore.psychometrics.rsi.real;
+      cf.rsiSymbolic = frameScore.psychometrics.rsi.symbolic;
+      cf.rsiImaginary = frameScore.psychometrics.rsi.imaginary;
+      cf.currentTimeSec = currentTimeRef.current;
+      cf.durationSec = cfg.totalDurationSec;
+      cf.isPlaying = isPlayingRef.current;
+
+      if (nowMs - lastUiSyncMs > 120 && isPlayingRef.current) {
+        setLiveVoiceLevel(voiceEnergy);
+        setLiveOrchestraLevel(orchestraEnergy);
+      }
+
+      // Render 2D Diagnostic canvas whenever mounted
       const canvas = canvasRef.current;
-      if (canvas) {
+      if (canvas && cfg.visualMode === "diagnostic") {
         const ctx = canvas.getContext("2d");
         if (ctx) {
-          let activeFreq: Uint8Array | null = null;
-          let activeTime: Uint8Array | null = null;
-          if (analyserRef.current && isPlayingRef.current) {
-            analyserRef.current.getByteFrequencyData(freqBuf);
-            analyserRef.current.getByteTimeDomainData(timeBuf);
-            activeFreq = freqBuf;
-            activeTime = timeBuf;
-          }
-
-          // Prefer active Cinema Video backdrop if loaded, otherwise active Keyframe Plate
           const backdropMedia: HTMLImageElement | HTMLVideoElement | null =
             backdropVideoRef.current ?? backdropImageRef.current ?? null;
-
-          // When in Act or Play scope, select the score matching the current playhead movement
-          let frameScore = cfg.activeScore;
-          let localScoreTimeSec = currentTimeRef.current;
-          if (
-            cfg.scope === "act" &&
-            cfg.actMovements.length > 0 &&
-            cfg.totalDurationSec > 0
-          ) {
-            const sliceDur = cfg.totalDurationSec / cfg.actMovements.length;
-            const idx = Math.min(
-              cfg.actMovements.length - 1,
-              Math.floor(currentTimeRef.current / Math.max(0.01, sliceDur))
-            );
-            frameScore = cfg.actMovements[idx].score;
-            localScoreTimeSec = Math.max(
-              0,
-              currentTimeRef.current - idx * sliceDur
-            );
-          } else if (
-            cfg.scope === "play" &&
-            cfg.movements.length > 0 &&
-            cfg.totalDurationSec > 0
-          ) {
-            const sliceDur = cfg.totalDurationSec / cfg.movements.length;
-            const idx = Math.min(
-              cfg.movements.length - 1,
-              Math.floor(currentTimeRef.current / Math.max(0.01, sliceDur))
-            );
-            frameScore = cfg.movements[idx].score;
-            localScoreTimeSec = Math.max(
-              0,
-              currentTimeRef.current - idx * sliceDur
-            );
-          }
-
-          const rawBands = extractAudioEnergyBands(activeFreq, activeTime);
-          const tracked = isPlayingRef.current
-            ? tracker.update(rawBands, nowMs)
-            : { bands: rawBands, onsetFlux: 0 };
-          const characterImpulses = isPlayingRef.current
-            ? computeActiveCharacterImpulses(frameScore, localScoreTimeSec)
-            : {};
 
           renderObservatoryFrame(ctx, canvas.width, canvas.height, {
             visualMode: cfg.visualMode,
@@ -1269,14 +1527,16 @@ export function ObservatoryWorkspace() {
     }
   };
 
-  // --- Phase B Opt-In Cloud Visual Actions (Never auto-run) ---
-  const handleSynthesizeKeyframePlate = async () => {
-    if (!cloudVisualOptIn) return;
+  // --- Phase B Opt-In Cloud Visual Actions (Never auto-run; Venue-aware in 3D Cinema Mode) ---
+  const handleSynthesizeKeyframePlate = async (forceOptIn = false) => {
+    if (!cloudVisualOptIn && !forceOptIn) return;
+    if (forceOptIn && !cloudVisualOptIn) setCloudVisualOptIn(true);
     setErrorBanner(null);
+    const venueSpec = getVenueSpec(directorConfig.venueId);
     setPlateProgress({
       active: true,
       percent: 14,
-      stage: "Drafting McKenney-Lacan symbolic visual specification...",
+      stage: `Drafting ${venueSpec.shortLabel} cinema keyframe plate...`,
     });
 
     const ticker = window.setInterval(() => {
@@ -1299,6 +1559,14 @@ export function ObservatoryWorkspace() {
         )
         .join(", ");
 
+      const combinedArtDirection = [
+        venueSpec.aiPromptContext,
+        artDirection.trim(),
+        directorConfig.customVenuePrompt.trim(),
+      ]
+        .filter(Boolean)
+        .join(". ");
+
       const res = await postJsonWithRetry<{
         model: string;
         interactionId: string | null;
@@ -1315,14 +1583,14 @@ export function ObservatoryWorkspace() {
         dominantRegister: activeScore.dominantRegister,
         discourse:
           activeActorStave?.psychometricDossier?.discourse ?? "Master",
-        setting: activeMovement?.setting || studio.playSetting,
+        setting: `${venueSpec.label} — ${activeMovement?.setting || studio.playSetting}`,
         keySignature: `${activeScore.keyRoot} ${activeScore.mode}`,
         styleName: activeScore.style.name,
         castEmotionSummary,
         trauma: p.trauma,
         entropy: p.entropy,
         stability: p.stability,
-        customArtDirection: artDirection,
+        customArtDirection: combinedArtDirection,
       });
 
       window.clearInterval(ticker);
@@ -1346,7 +1614,7 @@ export function ObservatoryWorkspace() {
         scope,
         scopeLabel,
         kind: "keyframe_plate",
-        name: `${studio.title} — ${scopeLabel} Plate`,
+        name: `${studio.title} — ${venueSpec.shortLabel} Plate`,
         mimeType: res.data.mimeType,
         dataUrl: res.data.imageDataUrl,
         model: res.data.model,
@@ -1359,14 +1627,20 @@ export function ObservatoryWorkspace() {
       await saveVisualAsset(asset);
       setActivePlate(asset);
       setLayers((prev) => ({ ...prev, showCinemaBackdrop: true }));
+      if (visualMode === "cinema") {
+        setDirectorConfig((prev) => ({
+          ...prev,
+          backdropMode: "ai_plate_blend",
+        }));
+      }
       await refreshLibraryAndVault();
 
       setPlateProgress({
         active: true,
         percent: 100,
-        stage: "Keyframe Plate ready and composited.",
+        stage: "Keyframe Plate ready and composited behind 3D sculpture.",
       });
-      setStatusNote(`Saved Keyframe Plate (${res.data.model}).`);
+      setStatusNote(`Saved ${venueSpec.shortLabel} Keyframe Plate (${res.data.model}).`);
       setTimeout(
         () => setPlateProgress({ active: false, percent: 0, stage: "" }),
         1400
@@ -1382,10 +1656,15 @@ export function ObservatoryWorkspace() {
     }
   };
 
-  const handleSynthesizeCinemaClip = async (extendLast = false) => {
-    if (!cloudVisualOptIn) return;
+  const handleSynthesizeCinemaClip = async (
+    extendLast = false,
+    forceOptIn = false
+  ) => {
+    if (!cloudVisualOptIn && !forceOptIn) return;
+    if (forceOptIn && !cloudVisualOptIn) setCloudVisualOptIn(true);
     setErrorBanner(null);
 
+    const venueSpec = getVenueSpec(directorConfig.venueId);
     const controller = new AbortController();
     cinemaAbortRef.current = controller;
 
@@ -1394,7 +1673,7 @@ export function ObservatoryWorkspace() {
       percent: 5,
       stage: extendLast
         ? "Preparing multi-turn Omni cinema continuation..."
-        : "Submitting opt-in Gemini Omni Flash cinema job...",
+        : `Submitting opt-in ${venueSpec.shortLabel} cinema backdrop job...`,
     });
 
     try {
@@ -1409,6 +1688,14 @@ export function ObservatoryWorkspace() {
         )
         .join(", ");
 
+      const combinedMotion = [
+        venueSpec.aiPromptContext,
+        artDirection.trim(),
+        directorConfig.customVenuePrompt.trim(),
+      ]
+        .filter(Boolean)
+        .join(". ");
+
       const payload: Record<string, unknown> = {
         title: studio.title,
         visualMode,
@@ -1417,7 +1704,7 @@ export function ObservatoryWorkspace() {
         dominantRegister: activeScore.dominantRegister,
         discourse:
           activeActorStave?.psychometricDossier?.discourse ?? "Master",
-        setting: activeMovement?.setting || studio.playSetting,
+        setting: `${venueSpec.label} — ${activeMovement?.setting || studio.playSetting}`,
         styleName: activeScore.style.name,
         castEmotionSummary,
         trauma: p.trauma,
@@ -1425,7 +1712,7 @@ export function ObservatoryWorkspace() {
         stability: p.stability,
         duration: cinemaDuration,
         resolution: cinemaResolution,
-        motionDirection: artDirection,
+        motionDirection: combinedMotion,
       };
 
       if (extendLast && activeCinema?.interactionId) {
@@ -1469,7 +1756,7 @@ export function ObservatoryWorkspace() {
         kind: "cinema_clip",
         name: extendLast
           ? `${studio.title} — Extended Cinema (${cinemaDuration})`
-          : `${studio.title} — ${scopeLabel} Cinema (${cinemaDuration})`,
+          : `${studio.title} — ${venueSpec.shortLabel} Cinema (${cinemaDuration})`,
         mimeType: res.data.mimeType || "video/mp4",
         dataUrl: res.data.mediaDataUrl,
         model: res.data.model || "gemini-omni-1.2-flash",
@@ -1482,9 +1769,15 @@ export function ObservatoryWorkspace() {
       await saveVisualAsset(asset);
       setActiveCinema(asset);
       setLayers((prev) => ({ ...prev, showCinemaBackdrop: true }));
+      if (visualMode === "cinema") {
+        setDirectorConfig((prev) => ({
+          ...prev,
+          backdropMode: "ai_cinema_blend",
+        }));
+      }
       await refreshLibraryAndVault();
       setStatusNote(
-        `Saved Omni Cinema Clip (${cinemaDuration}, ${cinemaResolution}).`
+        `Saved ${venueSpec.shortLabel} Omni Cinema Clip (${cinemaDuration}, ${cinemaResolution}).`
       );
       setTimeout(
         () => setCinemaProgress({ active: false, percent: 0, stage: "" }),
@@ -1500,10 +1793,16 @@ export function ObservatoryWorkspace() {
     }
   };
 
-  // --- Full Combined Audio + Visual Archival Film Export (Beat-Locked MediaRecorder) ---
+  // --- Full Combined Audio + Visual HD Archival Film Export (1080p/720p 3D Cinema or 2D Diagnostic) ---
   const handleRenderCombinedArchivalFilm = async () => {
     setErrorBanner(null);
-    if (!canvasRef.current) {
+    const isCinema3D = visualMode === "cinema";
+    const glCanvas = isCinema3D ? cinemaStageRef.current?.getWebGLCanvas() : null;
+    if (isCinema3D && !glCanvas) {
+      setErrorBanner("3D Cinema Stage is not ready.");
+      return;
+    }
+    if (!isCinema3D && !canvasRef.current) {
       setErrorBanner("Observatory canvas is not ready.");
       return;
     }
@@ -1514,7 +1813,6 @@ export function ObservatoryWorkspace() {
       return;
     }
 
-    // Ensure we have a decoded AudioBuffer (if user hasn't picked audio yet, synthesize Exact Score WAV automatically)
     let audioBuffer = decodedBufferRef.current;
     const audioLabel = activeAudio?.label ?? `Exact Score WAV — ${scopeLabel}`;
     if (!audioBuffer) {
@@ -1570,7 +1868,66 @@ export function ObservatoryWorkspace() {
       void backdropVideoRef.current.play().catch(() => {});
     }
 
-    const canvasStream = canvasRef.current.captureStream(30);
+    const venueSpec = getVenueSpec(directorConfig.venueId);
+    const targetW = isCinema3D && exportResolution === "1080p" ? 1920 : 1280;
+    const targetH = isCinema3D && exportResolution === "1080p" ? 1080 : 720;
+    const resolutionTag = isCinema3D
+      ? exportResolution === "1080p"
+        ? "1080p HD"
+        : "720p HD"
+      : "720p Diagnostic";
+
+    let exportCanvas: HTMLCanvasElement;
+    let exportCtx: CanvasRenderingContext2D | null = null;
+    let exportRafId = 0;
+    let recordingActive = true;
+    const posterDataUrl = isCinema3D
+      ? cinemaStageRef.current?.capturePosterDataUrl(640, 360) ?? undefined
+      : undefined;
+
+    if (isCinema3D && glCanvas) {
+      exportCanvas = document.createElement("canvas");
+      exportCanvas.width = targetW;
+      exportCanvas.height = targetH;
+      exportCtx = exportCanvas.getContext("2d");
+    } else {
+      exportCanvas = canvasRef.current!;
+    }
+
+    const duration = audioBuffer.duration;
+    const pumpExportFrame = () => {
+      if (!recordingActive) return;
+      if (isCinema3D && exportCtx && glCanvas) {
+        cinemaStageRef.current?.renderSyncFrame();
+        const curT = currentTimeRef.current;
+        compositeCinemaExportFrame(
+          exportCtx,
+          glCanvas,
+          targetW,
+          targetH,
+          directorConfig,
+          {
+            playTitle: studio.title,
+            author: studio.author,
+            sceneLabel: scopeLabel,
+            venueLabel: venueSpec.label,
+            presetName: activePresetName,
+            castNames,
+            currentTimeSec: curT,
+            durationSec: duration,
+            activeCue: resolveActiveSubtitleCue(subtitleCues, curT),
+            isPlaying: true,
+          }
+        );
+      }
+      exportRafId = window.requestAnimationFrame(pumpExportFrame);
+    };
+
+    if (isCinema3D) {
+      pumpExportFrame();
+    }
+
+    const canvasStream = exportCanvas.captureStream(30);
     const combinedStream = new MediaStream([
       ...canvasStream.getVideoTracks(),
       ...mediaDest.stream.getAudioTracks(),
@@ -1579,7 +1936,8 @@ export function ObservatoryWorkspace() {
     const mimeType = pickSupportedRecorderMime();
     const recorder = new MediaRecorder(combinedStream, {
       mimeType,
-      videoBitsPerSecond: 4_500_000,
+      videoBitsPerSecond:
+        isCinema3D && exportResolution === "1080p" ? 8_000_000 : 4_800_000,
       audioBitsPerSecond: 192_000,
     });
     filmRecorderRef.current = recorder;
@@ -1589,11 +1947,12 @@ export function ObservatoryWorkspace() {
       if (ev.data && ev.data.size > 0) chunks.push(ev.data);
     };
 
-    const duration = audioBuffer.duration;
     let progressTimer = 0;
 
     const finishPromise = new Promise<Blob | null>((resolve) => {
       recorder.onstop = () => {
+        recordingActive = false;
+        window.cancelAnimationFrame(exportRafId);
         window.clearInterval(progressTimer);
         if (filmAbortFlagRef.current) {
           resolve(null);
@@ -1613,9 +1972,9 @@ export function ObservatoryWorkspace() {
     setFilmProgress({
       active: true,
       percent: 6,
-      stage: `Recording beat-locked Audio + Visual film (${formatClock(
-        duration
-      )})...`,
+      stage: isCinema3D
+        ? `Filming ${targetW}×${targetH} Cinema Master in ${venueSpec.shortLabel} (${formatClock(duration)})...`
+        : `Recording beat-locked Diagnostic film (${formatClock(duration)})...`,
       detail: `00:00 / ${formatClock(duration)}`,
     });
 
@@ -1631,7 +1990,9 @@ export function ObservatoryWorkspace() {
       setFilmProgress({
         active: true,
         percent: pct,
-        stage: "Capturing synchronized 1280×720 calculus frames & stereo PCM...",
+        stage: isCinema3D
+          ? `Capturing ${targetW}×${targetH} 3D Cinema frames, subtitles & stereo PCM...`
+          : "Capturing synchronized 1280×720 calculus frames & stereo PCM...",
         detail: `${formatClock(elapsed)} / ${formatClock(duration)}`,
       });
     }, 180);
@@ -1658,24 +2019,32 @@ export function ObservatoryWorkspace() {
     setFilmProgress({
       active: true,
       percent: 98,
-      stage: "Archiving finished concert film into Vault...",
+      stage: "Archiving finished HD concert film into local Vault...",
     });
 
-    const modeSuffix =
-      visualMode === "cinema" ? "Theatrical Film" : "Diagnostic Film";
+    const modeSuffix = isCinema3D
+      ? `${venueSpec.shortLabel} Cinema Master`
+      : "Diagnostic Film";
     const savedFilm: SavedConcertFilm = {
       key: `film_${Date.now().toString(36)}`,
       playKey,
       playTitle: studio.title,
       scope,
       scopeLabel,
-      name: `${studio.title} — ${scopeLabel} ${modeSuffix}`,
+      name: `${studio.title} — ${scopeLabel} (${modeSuffix})`,
       mimeType: recordedBlob.type || mimeType,
       durationSec: duration,
       audioSourceLabel: audioLabel,
       hasCinemaBackdrop: Boolean(
-        layers.showCinemaBackdrop && (activeCinema || activePlate)
+        isCinema3D
+          ? directorConfig.backdropMode !== "venue_3d" &&
+              (activeCinema || activePlate)
+          : layers.showCinemaBackdrop && (activeCinema || activePlate)
       ),
+      resolutionLabel: resolutionTag,
+      venueLabel: isCinema3D ? venueSpec.label : "Diagnostic Observatory",
+      directorPresetName: isCinema3D ? activePresetName : undefined,
+      thumbnailDataUrl: posterDataUrl,
       blob: recordedBlob,
       byteLength: recordedBlob.size,
       updatedAt: Date.now(),
@@ -1693,11 +2062,13 @@ export function ObservatoryWorkspace() {
     setFilmProgress({
       active: true,
       percent: 100,
-      stage: `Archival Concert Film saved (${formatBytes(recordedBlob.size)}).`,
+      stage: `HD Film archived in local Vault (${resolutionTag}, ${formatBytes(
+        recordedBlob.size
+      )}).`,
       detail: formatClock(duration),
     });
     setStatusNote(
-      `Rendered & archived "${savedFilm.name}" (${formatBytes(
+      `Rendered & archived "${savedFilm.name}" (${resolutionTag}, ${formatBytes(
         recordedBlob.size
       )}).`
     );
@@ -1821,7 +2192,7 @@ export function ObservatoryWorkspace() {
       <div className="mb-5 flex flex-col gap-4 border-b border-[var(--ui-border)] pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-xs font-medium tracking-wide text-[var(--ui-accent)]">
-            Diagnostic Observatory &amp; Archival Concert Film Engine
+            3D Cinema Production Stage &amp; Archival Concert Film Studio
           </p>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ui-ink)] sm:text-3xl">
             {studio.title}
@@ -1837,31 +2208,19 @@ export function ObservatoryWorkspace() {
             <span aria-hidden="true">·</span>
             <span className="text-[#0F766E]">
               {visualMode === "cinema"
-                ? "Theatrical Cinema Stage: Pure Visual Mode"
-                : "Live Diagnostic Stage: Local Zero-API Mode"}
+                ? `3D Cinema Stage · ${getVenueSpec(directorConfig.venueId).label}`
+                : "2D Diagnostic View · Calculus & Waveforms"}
             </span>
           </div>
         </div>
 
-        {/* Visual Mode Toggle + 4-Scale Scope Segmented Control */}
+        {/* Visual Mode Toggle (Cinema Stage Default / Diagnostic View Toggle) + Wide Stage + Scope Control */}
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
             aria-label="Visual presentation mode"
             className="inline-flex items-center rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-0.5"
           >
-            <button
-              type="button"
-              onClick={() => setVisualMode("diagnostic")}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium transition-colors ${
-                visualMode === "diagnostic"
-                  ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
-                  : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
-              }`}
-            >
-              <Layers className="h-3.5 w-3.5" />
-              <span>Diagnostic</span>
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -1875,9 +2234,40 @@ export function ObservatoryWorkspace() {
               }`}
             >
               <Clapperboard className="h-3.5 w-3.5" />
-              <span>Theatrical Cinema</span>
+              <span>Cinema Stage</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setVisualMode("diagnostic")}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                visualMode === "diagnostic"
+                  ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                  : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span>Diagnostic View</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-border-strong)] hover:text-[var(--ui-ink)]"
+            title={sidebarOpen ? "Collapse Library sidebar for wide screening" : "Show Library & Audio sidebar"}
+          >
+            {sidebarOpen ? (
+              <>
+                <PanelLeftClose className="h-3.5 w-3.5" />
+                <span>Wide Stage</span>
+              </>
+            ) : (
+              <>
+                <PanelLeftOpen className="h-3.5 w-3.5" />
+                <span>Show Library</span>
+              </>
+            )}
+          </button>
 
           <div className="inline-flex items-center rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-0.5">
             {(
@@ -1983,9 +2373,10 @@ export function ObservatoryWorkspace() {
         </div>
       )}
 
-      {/* Asymmetric Split Scientific Console */}
+      {/* Asymmetric Split Cinema & Diagnostic Console */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* LEFT CONTROL COLUMN: Library, Decoupled Audio Pipeline & Opt-In Cloud Visuals */}
+        {sidebarOpen && (
         <aside className="space-y-4 lg:col-span-4">
           {/* 1. Saved Library Loader with Cached Audio Indicators */}
           <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
@@ -2404,10 +2795,11 @@ export function ObservatoryWorkspace() {
             )}
           </section>
         </aside>
+        )}
 
         {/* CENTER/RIGHT MAIN VIEWPORT STAGE & FULL COMBINED FILM RENDERER */}
-        <main className="space-y-4 lg:col-span-8">
-          {/* Obsidian Scientific Viewport */}
+        <main className={`space-y-4 ${sidebarOpen ? "lg:col-span-8" : "lg:col-span-12"}`}>
+          {/* Obsidian 3D Cinema / Diagnostic Viewport */}
           <section className="overflow-hidden rounded border border-[#1E293B] bg-[#07090E] text-[#F8FAFC]">
             {/* Top Viewport Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E293B] bg-[#0B0E17] px-3.5 py-2">
@@ -2480,26 +2872,29 @@ export function ObservatoryWorkspace() {
                   ))
                 ) : (
                   <>
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-amber-300/90">
+                      {getVenueSpec(directorConfig.venueId).shortLabel} · {activePresetName}
+                    </span>
                     <label className="inline-flex cursor-pointer items-center gap-1">
                       <input
                         type="checkbox"
-                        checked={cinemaOptions.letterbox}
+                        checked={directorConfig.letterbox}
                         onChange={(e) =>
-                          setCinemaOptions((prev) => ({
+                          setDirectorConfig((prev) => ({
                             ...prev,
                             letterbox: e.target.checked,
                           }))
                         }
                         className="h-3 w-3 accent-[#F59E0B]"
                       />
-                      <span>2.39:1 Scope</span>
+                      <span>2.39:1</span>
                     </label>
                     <label className="inline-flex cursor-pointer items-center gap-1">
                       <input
                         type="checkbox"
-                        checked={cinemaOptions.showSubtitles}
+                        checked={directorConfig.showSubtitles}
                         onChange={(e) =>
-                          setCinemaOptions((prev) => ({
+                          setDirectorConfig((prev) => ({
                             ...prev,
                             showSubtitles: e.target.checked,
                           }))
@@ -2511,69 +2906,28 @@ export function ObservatoryWorkspace() {
                     <label className="inline-flex cursor-pointer items-center gap-1">
                       <input
                         type="checkbox"
-                        checked={showCinemaPrelude}
-                        onChange={(e) => setShowCinemaPrelude(e.target.checked)}
-                        className="h-3 w-3 accent-[#F59E0B]"
-                      />
-                      <span>14s Prelude</span>
-                    </label>
-                    <label className="inline-flex cursor-pointer items-center gap-1">
-                      <input
-                        type="checkbox"
-                        checked={cinemaOptions.showOpeningTitle}
+                        checked={directorConfig.showOpeningTitle}
                         onChange={(e) =>
-                          setCinemaOptions((prev) => ({
+                          setDirectorConfig((prev) => ({
                             ...prev,
                             showOpeningTitle: e.target.checked,
                           }))
                         }
                         className="h-3 w-3 accent-[#F59E0B]"
                       />
-                      <span>Title Card</span>
+                      <span>Titles</span>
                     </label>
-                    <label className="inline-flex cursor-pointer items-center gap-1">
-                      <input
-                        type="checkbox"
-                        checked={layers.showCinemaBackdrop}
-                        onChange={(e) =>
-                          setLayers((prev) => ({
-                            ...prev,
-                            showCinemaBackdrop: e.target.checked,
-                          }))
-                        }
-                        className="h-3 w-3 accent-[#F59E0B]"
-                      />
-                      <span>Plate</span>
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[#94A3B8]">Intensity</span>
-                      <input
-                        type="range"
-                        aria-label="Emotional visual intensity"
-                        min={0.45}
-                        max={1.35}
-                        step={0.05}
-                        value={cinemaOptions.emotionalIntensity}
-                        onChange={(e) =>
-                          setCinemaOptions((prev) => ({
-                            ...prev,
-                            emotionalIntensity: Number(e.target.value),
-                          }))
-                        }
-                        className="h-1.5 w-16 accent-[#F59E0B]"
-                      />
-                    </div>
                   </>
                 )}
 
-                {(activePlate || activeCinema) && (
+                {visualMode === "diagnostic" && (activePlate || activeCinema) && (
                   <div className="flex items-center gap-1.5">
                     <span className="text-[#94A3B8]">Opacity</span>
                     <input
                       type="range"
                       aria-label="Backdrop opacity"
                       min={0.1}
-                      max={visualMode === "cinema" ? 0.95 : 0.85}
+                      max={0.85}
                       step={0.05}
                       value={backdropOpacity}
                       onChange={(e) =>
@@ -2610,7 +2964,7 @@ export function ObservatoryWorkspace() {
               </div>
             </div>
 
-            {/* 16:9 HiDPI Stage Canvas (Supports Fullscreen Theater Projection) */}
+            {/* 16:9 Real-Time 3D Cinema Stage OR 2D Diagnostic Canvas (Supports Fullscreen Theater Projection) */}
             <div
               ref={stageWrapperRef}
               className={`group relative w-full bg-black ${
@@ -2619,126 +2973,117 @@ export function ObservatoryWorkspace() {
                   : "aspect-video"
               }`}
             >
-              <canvas
-                ref={canvasRef}
-                width={1280}
-                height={720}
-                onMouseMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const norm = (e.clientX - rect.left) / Math.max(1, rect.width);
-                  hoverNormXRef.current = Math.max(0, Math.min(1, norm));
-                }}
-                onMouseLeave={() => {
-                  hoverNormXRef.current = null;
-                }}
-                onClick={(e) => {
-                  if (filmProgress.active) return;
-                  if (isTheaterFullscreen) {
-                    if (isPlaying) pausePlayback();
-                    else void startPlayback();
-                    return;
-                  }
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const norm = (e.clientX - rect.left) / Math.max(1, rect.width);
-                  const targetSec =
-                    Math.max(0, Math.min(1, norm)) * totalDurationSec;
-                  currentTimeRef.current = targetSec;
-                  playbackOffsetRef.current = targetSec;
-                  setCurrentTimeSec(targetSec);
-                  if (isPlaying) {
-                    void startPlayback(targetSec);
-                  }
-                }}
-                className={`block ${
-                  isTheaterFullscreen
-                    ? "max-h-full max-w-full aspect-video cursor-pointer"
-                    : visualMode === "cinema"
-                    ? "h-full w-full cursor-pointer"
-                    : "h-full w-full cursor-crosshair"
-                }`}
-              />
+              {visualMode === "cinema" ? (
+                <ObservatoryCinemaStage3D
+                  ref={cinemaStageRef}
+                  config={directorConfig}
+                  audioFrameRef={cinemaAudioFrameRef}
+                  playTitle={studio.title}
+                  author={studio.author}
+                  sceneLabel={scopeLabel}
+                  presetName={activePresetName}
+                  castNames={castNames}
+                  subtitleCues={subtitleCues}
+                  aiPlateDataUrl={activePlate?.dataUrl ?? null}
+                  aiCinemaVideoRef={backdropVideoRef}
+                />
+              ) : (
+                <canvas
+                  ref={canvasRef}
+                  width={1280}
+                  height={720}
+                  onMouseMove={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const norm = (e.clientX - rect.left) / Math.max(1, rect.width);
+                    hoverNormXRef.current = Math.max(0, Math.min(1, norm));
+                  }}
+                  onMouseLeave={() => {
+                    hoverNormXRef.current = null;
+                  }}
+                  onClick={(e) => {
+                    if (filmProgress.active) return;
+                    if (isTheaterFullscreen) {
+                      if (isPlaying) pausePlayback();
+                      else void startPlayback();
+                      return;
+                    }
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const norm = (e.clientX - rect.left) / Math.max(1, rect.width);
+                    const targetSec =
+                      Math.max(0, Math.min(1, norm)) * totalDurationSec;
+                    currentTimeRef.current = targetSec;
+                    playbackOffsetRef.current = targetSec;
+                    setCurrentTimeSec(targetSec);
+                    if (isPlaying) {
+                      void startPlayback(targetSec);
+                    }
+                  }}
+                  className={`block ${
+                    isTheaterFullscreen
+                      ? "max-h-full max-w-full aspect-video cursor-pointer"
+                      : "h-full w-full cursor-crosshair"
+                  }`}
+                />
+              )}
 
-              {/* Pre-Cinematic & Loading Photorealistic 14-Second Full-Cycle Borromean Studio Film */}
-              <div
-                onClick={() => {
-                  if (!activeLoadingPrelude && !filmProgress.active) {
-                    void startPlayback();
-                  }
-                }}
-                className={`absolute inset-0 overflow-hidden bg-[#090B0E] transition-opacity duration-700 ${
-                  showBorromeanVideoOverlay
-                    ? activeLoadingPrelude
+              {/* Loading Progress Prelude Overlay (shown only during long AI synthesis or when manually enabled) */}
+              {showBorromeanVideoOverlay && (
+                <div
+                  onClick={() => {
+                    if (!activeLoadingPrelude && !filmProgress.active) {
+                      void startPlayback();
+                    }
+                  }}
+                  className={`absolute inset-0 overflow-hidden bg-[#090B0E] transition-opacity duration-700 ${
+                    activeLoadingPrelude
                       ? "pointer-events-none opacity-100"
                       : "cursor-pointer opacity-100"
-                    : "pointer-events-none opacity-0"
-                }`}
-                aria-hidden={!showBorromeanVideoOverlay}
-              >
-                <video
-                  src="/assets/borromean-prelude-loop.mp4"
-                  poster="/assets/borromean-prelude-poster.jpg"
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  preload="auto"
-                  className="h-full w-full object-cover"
-                />
-
-                {/* Optional 2.39:1 Anamorphic Letterbox Bars in Cinema Mode */}
-                {visualMode === "cinema" && cinemaOptions.letterbox && (
-                  <>
-                    <div className="pointer-events-none absolute inset-x-0 top-0 h-[10.5%] bg-black" />
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[10.5%] bg-black" />
-                  </>
-                )}
-
-                {/* Quiet Editorial Title & Loading Progress Hairline */}
-                <div
-                  className={`pointer-events-none absolute inset-x-0 flex flex-col items-center justify-between px-6 ${
-                    visualMode === "cinema" && cinemaOptions.letterbox
-                      ? "inset-y-[12.5%]"
-                      : "inset-y-6"
                   }`}
                 >
-                  <div className="text-center">
-                    {visualMode === "cinema" &&
-                      cinemaOptions.showOpeningTitle && (
-                        <p className="font-display text-lg font-medium tracking-[0.06em] text-[#F4EBDC]/90 drop-shadow-[0_2px_12px_rgba(0,0,0,0.8)] sm:text-2xl">
-                          {studio.title}
-                        </p>
+                  <video
+                    src="/assets/borromean-prelude-loop.mp4"
+                    poster="/assets/borromean-prelude-poster.jpg"
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="auto"
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="pointer-events-none absolute inset-x-0 inset-y-6 flex flex-col items-center justify-between px-6">
+                    <div className="text-center">
+                      <p className="font-display text-lg font-medium tracking-[0.06em] text-[#F4EBDC]/90 sm:text-2xl">
+                        {studio.title}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-center gap-2.5">
+                      <p className="font-mono-tabular text-[11px] tracking-[0.12em] text-[#DFD5C3]/85">
+                        {activeLoadingPrelude
+                          ? activeLoadingPrelude.caption
+                          : `${studio.author ? `${studio.author} · ` : ""}${scopeLabel}`}
+                      </p>
+                      {activeLoadingPrelude && (
+                        <div className="h-[2px] w-64 overflow-hidden rounded-full bg-white/15">
+                          <div
+                            className="h-full bg-gradient-to-r from-[#C8A670] to-[#FAF3E6] transition-all duration-300"
+                            style={{
+                              width: `${Math.max(
+                                4,
+                                Math.min(100, Math.round(activeLoadingPrelude.progress * 100))
+                              )}%`,
+                            }}
+                          />
+                        </div>
                       )}
-                  </div>
-
-                  <div className="flex flex-col items-center gap-2.5">
-                    <p className="font-mono-tabular text-[11px] tracking-[0.12em] text-[#DFD5C3]/85 drop-shadow-[0_1px_8px_rgba(0,0,0,0.85)]">
-                      {activeLoadingPrelude
-                        ? activeLoadingPrelude.caption
-                        : `${
-                            studio.author ? `${studio.author} · ` : ""
-                          }${scopeLabel}`}
-                    </p>
-                    {activeLoadingPrelude && (
-                      <div className="h-[2px] w-64 overflow-hidden rounded-full bg-white/15">
-                        <div
-                          className="h-full bg-gradient-to-r from-[#C8A670] to-[#FAF3E6] transition-all duration-300"
-                          style={{
-                            width: `${Math.max(
-                              4,
-                              Math.min(100, Math.round(activeLoadingPrelude.progress * 100))
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
-              {/* Hover-Only Minimal Transport Overlay during Theater Fullscreen */}
+              {/* Hover-Only Minimal Transport Overlay during Theater Fullscreen (zero backdrop-blur over WebGL) */}
               {isTheaterFullscreen && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                  <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-white/15 bg-black/75 px-4 py-2 text-xs text-white backdrop-blur-md">
+                  <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-white/15 bg-[#090b10]/90 px-4 py-2 text-xs text-white">
                     <button
                       type="button"
                       onClick={() =>
@@ -2794,7 +3139,7 @@ export function ObservatoryWorkspace() {
                     void startPlayback(val);
                   }
                 }}
-                className="h-1.5 min-w-[140px] flex-1 accent-[#06B6D4]"
+                className="h-1.5 min-w-[140px] flex-1 accent-[#F59E0B]"
               />
               <span className="font-mono text-[11px] tabular-nums text-[#94A3B8]">
                 {totalDurationSec > 0
@@ -2809,18 +3154,49 @@ export function ObservatoryWorkspace() {
                 <input
                   type="range"
                   aria-label="Audio-visual sync offset in milliseconds"
-                  min={-50}
-                  max={50}
-                  step={2}
+                  min={-300}
+                  max={300}
+                  step={10}
                   value={avOffsetMs}
                   onChange={(e) => setAvOffsetMs(Number(e.target.value))}
                   className="h-1.5 w-16 accent-[#F59E0B]"
                 />
-                <span className="w-11 text-right font-mono tabular-nums text-[#CBD5E1]">
+                <span className="w-12 text-right font-mono tabular-nums text-[#CBD5E1]">
                   {avOffsetMs > 0 ? `+${avOffsetMs}` : avOffsetMs}ms
                 </span>
               </div>
             </div>
+
+            {/* Collapsible 6-Pillar Bottom Director Console (Cinema Stage Mode) */}
+            {visualMode === "cinema" && (
+              <CinemaDirectorDock
+                config={directorConfig}
+                onChange={setDirectorConfig}
+                collapsed={dockCollapsed}
+                onToggleCollapse={() => setDockCollapsed((prev) => !prev)}
+                activePresetId={activePresetId}
+                activePresetName={activePresetName}
+                cloudPresets={cloudPresets}
+                isSignedIn={Boolean(userUid)}
+                presetBusy={presetBusy}
+                onSelectHousePreset={handleSelectHousePreset}
+                onSelectCloudPreset={handleSelectCloudPreset}
+                onSaveCloudPreset={handleSaveCloudPreset}
+                onDeleteCloudPreset={handleDeleteCloudPreset}
+                hasAiPlate={Boolean(activePlate)}
+                hasAiCinema={Boolean(activeCinema)}
+                aiPlateLoading={plateProgress.active}
+                aiCinemaLoading={cinemaProgress.active}
+                onGenerateAiPlate={() => void handleSynthesizeKeyframePlate(true)}
+                onGenerateAiCinema={() => void handleSynthesizeCinemaClip(false, true)}
+                exportResolution={exportResolution}
+                onExportResolutionChange={setExportResolution}
+                audioSyncOffsetMs={avOffsetMs}
+                onAudioSyncOffsetChange={setAvOffsetMs}
+                liveVoiceLevel={liveVoiceLevel}
+                liveOrchestraLevel={liveOrchestraLevel}
+              />
+            )}
           </section>
 
           {/* FULL COMBINED AUDIO + VISUAL ARCHIVAL CONCERT FILM RENDERER */}
@@ -2829,12 +3205,12 @@ export function ObservatoryWorkspace() {
               <div>
                 <h2 className="text-sm font-semibold text-[var(--ui-ink)]">
                   {visualMode === "cinema"
-                    ? "Full Combined Theatrical Cinema Film Export"
+                    ? `Render ${exportResolution === "1080p" ? "1080p Full HD" : "720p HD"} Cinema Film Master`
                     : "Full Combined Audio + Visual Archival Film Export"}
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--ui-ink-secondary)]">
                   {visualMode === "cinema"
-                    ? "Captures the pure 1280×720 abstract theatrical cinema stage (zero technical overlays, emotion-mapped light & character presences, optional 2.39:1 letterbox and subtitles) locked frame-for-frame with your active stereo audio."
+                    ? `Captures your real-time 3D ${getVenueSpec(directorConfig.venueId).label} stage, kinetic Thom Fold sculpture, luminous 3D audio overlay, 2.39:1 letterbox, title cards, and synced speaker subtitles locked to stereo audio and saved in your local HD Film Vault.`
                     : "Captures the live 1280×720 McKenney–Lacan diagnostic canvas (plus any selected Keyframe or Omni Cinema backdrop) locked frame-for-frame with your active stereo audio into a downloadable concert video saved in your Vault."}
                 </p>
               </div>
@@ -2998,46 +3374,68 @@ export function ObservatoryWorkspace() {
                   concertFilms.map((film) => (
                     <div
                       key={film.key}
-                      className="flex flex-col gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-3 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <div className="min-w-0 flex-1">
-                        {renamingKey === film.key ? (
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={renameDraft}
-                              onChange={(e) => setRenameDraft(e.target.value)}
-                              className="w-full max-w-xs rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
-                            />
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await renameConcertFilm(film.key, renameDraft);
-                                setRenamingKey(null);
-                                await refreshLibraryAndVault();
-                              }}
-                              className="rounded bg-[var(--ui-inverse-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-inverse-ink)]"
-                            >
-                              Save
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="truncate text-xs font-semibold text-[var(--ui-ink)]">
-                            {film.name}
-                          </div>
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        {film.thumbnailDataUrl && (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={film.thumbnailDataUrl}
+                            alt={film.name}
+                            className="h-14 w-24 shrink-0 rounded border border-zinc-700/60 object-cover bg-black"
+                          />
                         )}
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ui-ink-secondary)]">
-                          <span>{film.scope.toUpperCase()}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {formatClock(film.durationSec)}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {formatBytes(film.byteLength)}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{film.audioSourceLabel}</span>
+                        <div className="min-w-0 flex-1">
+                          {renamingKey === film.key ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={renameDraft}
+                                onChange={(e) => setRenameDraft(e.target.value)}
+                                className="w-full max-w-xs rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await renameConcertFilm(film.key, renameDraft);
+                                  setRenamingKey(null);
+                                  await refreshLibraryAndVault();
+                                }}
+                                className="rounded bg-[var(--ui-inverse-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-inverse-ink)]"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="truncate text-xs font-semibold text-[var(--ui-ink)]">
+                              {film.name}
+                            </div>
+                          )}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ui-ink-secondary)]">
+                            {film.resolutionLabel && (
+                              <>
+                                <span className="font-mono font-medium text-[var(--ui-accent)]">
+                                  {film.resolutionLabel}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                              </>
+                            )}
+                            {film.venueLabel && (
+                              <>
+                                <span>{film.venueLabel}</span>
+                                <span aria-hidden="true">·</span>
+                              </>
+                            )}
+                            <span className="font-mono tabular-nums">
+                              {formatClock(film.durationSec)}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums">
+                              {formatBytes(film.byteLength)}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>{film.audioSourceLabel}</span>
+                          </div>
                         </div>
                       </div>
 

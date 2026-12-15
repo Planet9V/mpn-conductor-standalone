@@ -223,6 +223,63 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCinemaDirectorConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll([
+          'venueId', 'backdropMode', 'aiBackdropOpacity', 'customVenuePrompt',
+          'materialPreset', 'sculptureScale', 'foldComplexity', 'overlayFilamentIntensity',
+          'cameraMode', 'cameraSpeed', 'shotTransitionStyle', 'fov',
+          'lookPreset', 'bloomStrength', 'filmGrain', 'vignette', 'exposure', 'fogDensity',
+          'letterbox', 'showOpeningTitle', 'showClosingCredits', 'showSubtitles', 'subtitleStyle',
+          'voiceReactivity', 'orchestraReactivity', 'catastropheResponse'
+        ])
+        && cfg.keys().hasOnly([
+          'venueId', 'backdropMode', 'aiBackdropOpacity', 'customVenuePrompt',
+          'materialPreset', 'sculptureScale', 'foldComplexity', 'overlayFilamentIntensity',
+          'cameraMode', 'cameraSpeed', 'shotTransitionStyle', 'fov',
+          'lookPreset', 'bloomStrength', 'filmGrain', 'vignette', 'exposure', 'fogDensity',
+          'letterbox', 'showOpeningTitle', 'showClosingCredits', 'showSubtitles', 'subtitleStyle',
+          'voiceReactivity', 'orchestraReactivity', 'catastropheResponse'
+        ])
+        && cfg.venueId is string && cfg.venueId.size() <= 40
+        && cfg.backdropMode is string && cfg.backdropMode.size() <= 32
+        && cfg.aiBackdropOpacity is number && cfg.aiBackdropOpacity >= 0 && cfg.aiBackdropOpacity <= 1
+        && cfg.customVenuePrompt is string && cfg.customVenuePrompt.size() <= 500
+        && cfg.materialPreset is string && cfg.materialPreset.size() <= 40
+        && cfg.sculptureScale is number && cfg.sculptureScale >= 0.4 && cfg.sculptureScale <= 2.0
+        && cfg.foldComplexity is number && cfg.foldComplexity >= 0.2 && cfg.foldComplexity <= 3.0
+        && cfg.overlayFilamentIntensity is number && cfg.overlayFilamentIntensity >= 0.2 && cfg.overlayFilamentIntensity <= 3.0
+        && cfg.cameraMode is string && cfg.cameraMode.size() <= 32
+        && cfg.cameraSpeed is number && cfg.cameraSpeed >= 0 && cfg.cameraSpeed <= 4.0
+        && cfg.shotTransitionStyle is string && cfg.shotTransitionStyle.size() <= 32
+        && cfg.fov is number && cfg.fov >= 24 && cfg.fov <= 75
+        && cfg.lookPreset is string && cfg.lookPreset.size() <= 40
+        && cfg.bloomStrength is number && cfg.bloomStrength >= 0 && cfg.bloomStrength <= 2.0
+        && cfg.filmGrain is number && cfg.filmGrain >= 0 && cfg.filmGrain <= 1.0
+        && cfg.vignette is number && cfg.vignette >= 0 && cfg.vignette <= 1.0
+        && cfg.exposure is number && cfg.exposure >= 0.4 && cfg.exposure <= 2.5
+        && cfg.fogDensity is number && cfg.fogDensity >= 0 && cfg.fogDensity <= 4.0
+        && cfg.letterbox is bool
+        && cfg.showOpeningTitle is bool
+        && cfg.showClosingCredits is bool
+        && cfg.showSubtitles is bool
+        && cfg.subtitleStyle is string && cfg.subtitleStyle.size() <= 32
+        && cfg.voiceReactivity is number && cfg.voiceReactivity >= 0 && cfg.voiceReactivity <= 3.0
+        && cfg.orchestraReactivity is number && cfg.orchestraReactivity >= 0 && cfg.orchestraReactivity <= 3.0
+        && cfg.catastropheResponse is number && cfg.catastropheResponse >= 0 && cfg.catastropheResponse <= 3.0;
+    }
+
+    function isValidCinemaPreset(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'config', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'config', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidCinemaDirectorConfig(data.config)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Owner-isolated Private User Profiles (PII protected; NO list allowed)
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
@@ -356,6 +413,26 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['completedTaskIds', 'updatedAt']);
       allow delete: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid;
+    }
+
+    // Observatory Cinema Director Presets (owner-scoped)
+    match /cinemaPresets/{presetId} {
+      allow get: if isSignedIn() && isValidId(presetId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(presetId)
+        && isValidCinemaPreset(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(presetId)
+        && isValidCinemaPreset(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'config', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(presetId) && existing().ownerId == request.auth.uid;
     }
   }
 }
