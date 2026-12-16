@@ -110,15 +110,29 @@ export function PricingAndAdminConsole() {
   }, [isAdmin]);
 
   useEffect(() => {
-    if (user) {
-      void loadQuotaAndUsage();
-    }
+    if (!user) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void loadQuotaAndUsage();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [user, loadQuotaAndUsage]);
 
   useEffect(() => {
-    if (isAdmin) {
-      void loadAdminData();
-    }
+    if (!isAdmin) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void loadAdminData();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isAdmin, loadAdminData]);
 
   const handleSaveCapConfig = async (e: React.FormEvent) => {

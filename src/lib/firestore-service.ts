@@ -1225,7 +1225,6 @@ function mapMembershipDoc(uid: string, data: Record<string, unknown>): Membershi
 }
 
 export async function getRegistrationStatus(): Promise<RegistrationStatusRecord> {
-  const path = "systemConfig/registration";
   try {
     const snap = await getDoc(doc(db, "systemConfig", "registration"));
     if (!snap.exists()) {

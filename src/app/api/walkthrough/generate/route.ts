@@ -56,14 +56,6 @@ const CHAPTER_SCRIPTS: Record<string, Record<string, string>> = {
     it: "Entrate dietro le quinte per osservare l'architettura emotiva di ogni scena, seguire l'ascesa e la risoluzione della tensione drammatica e custodire ogni partitura nel vostro archivio privato. L'ingresso è gratuito con il vostro account Google.",
     es: "Adéntrese entre bastidores para estudiar la arquitectura emocional de cada escena, observar cómo crece y se resuelve la tensión dramática, y conservar cada partitura en su archivo privado. La admisión es gratuita con su cuenta de Google—la casa está abierta.",
   },
-  "act4-invitation": {
-    en: "This is M. P. N. Conservatory... where your written scenes are studied, scored across seventeen musical traditions, and performed aloud in six languages. Sign in free with your Google account... and step inside whenever you are ready.",
-    nl: "Dit is MPN Conservatory... waar uw geschreven scènes worden bestudeerd, georkestreerd in zeventien muzikale tradities en uitgevoerd in zes talen. Log kosteloos in met uw Google-account... en treed binnen wanneer u er klaar voor bent.",
-    de: "Dies ist das MPN Conservatory... wo Ihre geschriebenen Szenen studiert, in siebzehn musikalischen Traditionen orchestriert und in sechs Sprachen zum Leben erweckt werden. Melden Sie sich kostenlos mit Ihrem Google-Konto an... und treten Sie ein, wann immer Sie bereit sind.",
-    fr: "Voici MPN Conservatory... où vos scènes écrites sont étudiées, orchestrées selon dix-sept traditions musicales et interprétées en six langues. Connectez-vous gratuitement avec votre compte Google... et entrez dès que vous êtes prêt.",
-    it: "Questo è MPN Conservatory... dove le vostre scene scritte vengono studiate, orchestrate in diciassette tradizioni musicali e interpretate in sei lingue. Accedete gratuitamente con il vostro account Google... ed entrate quando siete pronti.",
-    es: "Esto es MPN Conservatory... donde sus escenas escritas se estudian, se orquestan en diecisiete tradiciones musicales y cobran vida en seis idiomas. Inicie sesión gratis con su cuenta de Google... y entre cuando esté listo.",
-  },
 };
 
 export async function POST(req: NextRequest) {

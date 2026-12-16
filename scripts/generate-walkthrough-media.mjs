@@ -141,40 +141,6 @@ const ACTS = [
       },
     ],
   },
-  {
-    id: "act4-invitation",
-    voice: WALKTHROUGH_NARRATOR_VOICE,
-    language: WALKTHROUGH_NARRATOR_LANGUAGE,
-    voiceStyle: WALKTHROUGH_NARRATOR_STYLE,
-    narration:
-      "This is M. P. N. Conservatory... where your written scenes are studied, scored across seventeen musical traditions, and performed aloud in six languages. Sign in free with your Google account... and step inside whenever you are ready.",
-    shots: [
-      {
-        id: "act4_s1_grand_welcome",
-        imagePath: "src/assets/images/venue_conservatory_library_1797284766454.jpg",
-        prompt:
-          "Expansive slow architectural steadicam glide moving forward into this double-height pale limestone conservatory music library, morning daylight streaming across the monolithic travertine table and open conductor score, serene welcoming prestige cinema, zero text.",
-      },
-      {
-        id: "act4_s2_conductor_desk",
-        imagePath: "src/assets/images/folio_orchestral_engraving_1797283463037.jpg",
-        prompt:
-          "Graceful slow diagonal crane rise lifting gently over the freshly engraved multi-stave orchestral score, ebony baton, and fountain pen on pale stone, bright north conservatory daylight gliding softly across the staves, crisp 50mm cinema optics, zero text.",
-      },
-      {
-        id: "act4_s3_living_performance",
-        imagePath: "src/assets/images/venue_rehearsal_ensemble_1797284764219.jpg",
-        prompt:
-          "Uplifting sweeping documentary arc around the sunlit European conservatory stage as the string quartet and grand pianist play together in radiant musical unity, bows sweeping smoothly through bright natural daylight, zero text.",
-      },
-      {
-        id: "act4_s4_stage_awaits",
-        imagePath: "src/assets/images/venue_stage_spotlight_1797284764550.jpg",
-        prompt:
-          "Majestic slow cinema push-in from the grand concert hall toward the open illuminated proscenium stage, the silver-white beam gently widening over the grand piano and conductor podium as the house invites the audience forward, poised 35mm finale, zero text.",
-      },
-    ],
-  },
 ];
 
 function probeDurationSeconds(filePath) {

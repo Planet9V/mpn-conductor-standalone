@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  experimental: {
+    reactDebugChannel: false,
+  },
 };
 
 export default nextConfig;

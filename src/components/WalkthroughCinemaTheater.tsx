@@ -20,7 +20,6 @@ import { postJsonWithRetry } from "@/lib/safe-fetch";
 import venueStageSpotlight from "@/assets/images/venue_stage_spotlight_1797284764550.jpg";
 import venueRehearsalEnsemble from "@/assets/images/venue_rehearsal_ensemble_1797284764219.jpg";
 import venueDramaticStage from "@/assets/images/venue_dramatic_stage_1797284766068.jpg";
-import venueConservatoryLibrary from "@/assets/images/venue_conservatory_library_1797284766454.jpg";
 
 function GoogleMark({ className = "h-4 w-4" }: { className?: string }) {
   return (
@@ -51,8 +50,7 @@ interface WalkthroughAct {
   id:
     | "act1-calculus"
     | "act2-ensemble"
-    | "act3-observatory"
-    | "act4-invitation";
+    | "act3-observatory";
   index: string;
   title: string;
   subtitle: string;
@@ -147,33 +145,6 @@ const WALKTHROUGH_ACTS: WalkthroughAct[] = [
     },
     motionPrompt:
       "Poetic slow cinematic push-in across a dark timber black-box theater stage toward an actor's open play script and brushed-silver condenser microphone bathed in cool angled stage light, National Theatre London cinema atmosphere, zero text.",
-  },
-  {
-    id: "act4-invitation",
-    index: "04",
-    title: "Welcome to MPN Conservatory",
-    subtitle: "Introducing the house and your complimentary invitation inside",
-    durationLabel: "0:22 · Finale",
-    shotLabels: [
-      "I. The Grand Welcome",
-      "II. Conductor's Desk",
-      "III. Living Performance",
-      "IV. The Stage Awaits",
-    ],
-    videoSrc: "/assets/walkthrough/act4-invitation.mp4?v=2",
-    defaultAudioSrc: "/assets/walkthrough/act4-invitation.m4a?v=3",
-    posterSrc: venueConservatoryLibrary.src,
-    voicePersona: WALKTHROUGH_NARRATOR_VOICE,
-    transcripts: {
-      en: "This is MPN Conservatory—where your written scenes are studied, scored across seventeen musical traditions, and performed aloud in six languages. Sign in free with your Google account, and step inside whenever you are ready.",
-      nl: "Dit is MPN Conservatory—waar uw geschreven scènes worden bestudeerd, georkestreerd in zeventien muzikale tradities en uitgevoerd in zes talen. Log kosteloos in met uw Google-account en treed binnen wanneer u er klaar voor bent.",
-      de: "Dies ist das MPN Conservatory—wo Ihre geschriebenen Szenen studiert, in siebzehn musikalischen Traditionen orchestriert und in sechs Sprachen zum Leben erweckt werden. Melden Sie sich kostenlos mit Ihrem Google-Konto an und treten Sie ein, wann immer Sie bereit sind.",
-      fr: "Voici MPN Conservatory—où vos scènes écrites sont étudiées, orchestrées selon dix-sept traditions musicales et interprétées en six langues. Connectez-vous gratuitement avec votre compte Google et entrez dès que vous êtes prêt.",
-      it: "Questo è MPN Conservatory—dove le vostre scene scritte vengono studiate, orchestrate in diciassette tradizioni musicali e interpretate in sei lingue. Accedete gratuitamente con il vostro account Google ed entrate quando siete pronti.",
-      es: "Esto es MPN Conservatory—donde sus escenas escritas se estudian, se orquestan en diecisiete tradiciones musicales y cobran vida en seis idiomas. Inicie sesión gratis con su cuenta de Google y entre cuando esté listo.",
-    },
-    motionPrompt:
-      "Majestic slow cinema push-in down a grand fluted-oak concert hall toward the illuminated center stage as warm daylight and silver spotlight welcome the viewer inside, poised 35mm finale, zero text.",
   },
 ];
 
@@ -510,7 +481,7 @@ export function WalkthroughCinemaTheater() {
         <div className="flex flex-col justify-between gap-6 border-b border-white/12 pb-6 md:flex-row md:items-end">
           <div>
             <p className="text-xs font-medium tracking-wide text-white/50">
-              The Screening Room · Four-Chapter Documentary Film
+              The Screening Room · Three-Chapter Documentary Film
             </p>
             <h2
               id="walkthrough-cinema-heading"
@@ -592,7 +563,7 @@ export function WalkthroughCinemaTheater() {
                 setAudioProgress(100);
                 videoRef.current?.pause();
                 if (activeIdx < WALKTHROUGH_ACTS.length - 1) {
-                  // Seamless automatic progression through all 4 chapters into the Finale
+                  // Seamless automatic progression through all 3 chapters
                   selectAct(activeIdx + 1, true);
                 } else {
                   setIsPlaying(false);
@@ -618,7 +589,7 @@ export function WalkthroughCinemaTheater() {
                 </button>
               )}
 
-            {/* Finale Closing Invitation Curtain (Appears at the conclusion of Act 04) */}
+            {/* Finale Closing Invitation Curtain (Appears at the conclusion of Act 03) */}
             {showClosingCta && !synthesizingAudio && !synthesizingVideo && (
               <div
                 data-testid="walkthrough-closing-cta"
@@ -845,8 +816,8 @@ export function WalkthroughCinemaTheater() {
           </p>
         )}
 
-        {/* Horizontal Four-Chapter Programme Strip Underneath Screen */}
-        <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Horizontal Three-Chapter Programme Strip Underneath Screen */}
+        <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-3">
           {WALKTHROUGH_ACTS.map((item, idx) => {
             const selected = idx === activeIdx;
             return (
