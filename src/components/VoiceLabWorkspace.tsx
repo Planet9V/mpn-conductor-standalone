@@ -182,7 +182,7 @@ function PsychometricRadarSvg({
           cy={cy}
           r={r * ring}
           fill="none"
-          stroke="#E5DFD3"
+          stroke="var(--ui-border)"
           strokeWidth={1}
         />
       ))}
@@ -200,7 +200,7 @@ function PsychometricRadarSvg({
               y1={cy}
               x2={x2}
               y2={y2}
-              stroke="#E5DFD3"
+              stroke="var(--ui-border)"
               strokeWidth={1}
             />
             <text
@@ -209,7 +209,7 @@ function PsychometricRadarSvg({
               textAnchor="middle"
               dominantBaseline="middle"
               fontSize={9.5}
-              fill="#57534E"
+              fill="var(--ui-ink-secondary)"
               style={{ fontFamily: "var(--font-mono)" }}
             >
               {ax.label}
@@ -220,9 +220,9 @@ function PsychometricRadarSvg({
 
       <polygon
         points={points}
-        fill="#7C2D36"
+        fill="var(--ui-accent-vivid)"
         fillOpacity={0.18}
-        stroke="#7C2D36"
+        stroke="var(--ui-accent-vivid)"
         strokeWidth={1.8}
       />
     </svg>
@@ -298,11 +298,16 @@ export function VoiceLabWorkspace() {
         if (canvas) {
           const c = canvas.getContext("2d");
           if (c) {
+            const rootStyle = getComputedStyle(document.documentElement);
+            const bgColor =
+              rootStyle.getPropertyValue("--ui-surface-subtle").trim() || "#E6E7EC";
+            const strokeColor =
+              rootStyle.getPropertyValue("--ui-accent-vivid").trim() || "#FF6200";
             analyser.getByteTimeDomainData(buffer);
-            c.fillStyle = "#FBF9F5";
+            c.fillStyle = bgColor;
             c.fillRect(0, 0, canvas.width, canvas.height);
-            c.lineWidth = 1.6;
-            c.strokeStyle = "#7C2D36";
+            c.lineWidth = 1.7;
+            c.strokeStyle = strokeColor;
             c.beginPath();
             const sliceWidth = canvas.width / buffer.length;
             let x = 0;

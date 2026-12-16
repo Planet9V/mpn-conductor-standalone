@@ -302,7 +302,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'email', 'displayName', 'tier', 'billingCycle',
           'founderSeatNumber', 'monthlyCreditLimit', 'creditsUsedThisMonth',
-          'bonusCredits', 'billingPeriodKey', 'createdAt', 'updatedAt'
+          'bonusCredits', 'billingPeriodKey', 'accountStatus',
+          'lockedReason', 'lastPasswordResetAt', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && isValidId(data.ownerId)
         && data.email is string && data.email.size() <= 254
@@ -314,6 +315,9 @@ service cloud.firestore {
         && data.creditsUsedThisMonth is int && data.creditsUsedThisMonth >= 0 && data.creditsUsedThisMonth <= 1000000
         && data.bonusCredits is int && data.bonusCredits >= 0 && data.bonusCredits <= 1000000
         && data.billingPeriodKey is string && data.billingPeriodKey.matches('^[0-9]{4}-[0-9]{2}$')
+        && (!('accountStatus' in data) || data.accountStatus in ['active', 'locked', 'invited'])
+        && (!('lockedReason' in data) || (data.lockedReason is string && data.lockedReason.size() <= 300))
+        && (!('lastPasswordResetAt' in data) || (data.lastPasswordResetAt is string && data.lastPasswordResetAt.size() <= 64))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -337,6 +341,234 @@ service cloud.firestore {
         && data.note is string && data.note.size() <= 500
         && data.status in ['pending', 'invited', 'admitted']
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRenderedAudioAsset(data) {
+      return data.keys().hasAll([
+          'ownerId', 'playKey', 'sceneId', 'kind', 'mimeType',
+          'byteLength', 'chunkCount', 'title', 'sceneTitle',
+          'model', 'language', 'voiceOffsetSec', 'isPublicHero',
+          'isSharedQuickStart', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'playKey', 'sceneId', 'kind', 'mimeType',
+          'byteLength', 'chunkCount', 'title', 'sceneTitle',
+          'model', 'language', 'voiceOffsetSec', 'isPublicHero',
+          'isSharedQuickStart', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.playKey is string && data.playKey.size() >= 1 && data.playKey.size() <= 128
+        && data.sceneId is string && data.sceneId.size() >= 1 && data.sceneId.size() <= 128
+        && data.kind in ['music', 'voice']
+        && data.mimeType in ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav']
+        && data.byteLength is int && data.byteLength >= 256 && data.byteLength <= 67108864
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 132
+        && data.title is string && data.title.size() <= 200
+        && data.sceneTitle is string && data.sceneTitle.size() <= 200
+        && data.model is string && data.model.size() <= 80
+        && data.language is string && data.language.size() <= 16
+        && data.voiceOffsetSec is number && data.voiceOffsetSec >= 0 && data.voiceOffsetSec <= 10
+        && data.isPublicHero is bool
+        && data.isSharedQuickStart is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuickStartScore(data) {
+      return data.keys().hasAll([
+          'ownerId', 'playKey', 'sceneId', 'title', 'sceneTitle',
+          'isSharedQuickStart', 'staves', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'playKey', 'sceneId', 'title', 'sceneTitle',
+          'isSharedQuickStart', 'staves', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.playKey is string && data.playKey.size() >= 1 && data.playKey.size() <= 128
+        && data.sceneId is string && data.sceneId.size() >= 1 && data.sceneId.size() <= 128
+        && data.title is string && data.title.size() <= 200
+        && data.sceneTitle is string && data.sceneTitle.size() <= 200
+        && data.isSharedQuickStart == true
+        && data.staves is list && data.staves.size() >= 1 && data.staves.size() <= 16
+        && data.staves[0] is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRenderedAudioChunk(data) {
+      return data.keys().hasAll(['ownerId', 'index', 'payload', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'index', 'payload', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.index is int && data.index >= 0 && data.index <= 131
+        && data.payload is bytes && data.payload.size() >= 1 && data.payload.size() <= 524288
+        && data.updatedAt is timestamp;
+    }
+
+    function isAllowedVaultMime(ct) {
+      return ct is string
+        && ct.size() >= 3
+        && ct.size() <= 100
+        && (
+          ct.matches('^audio/(mpeg|mp3|wav|x-wav|ogg|flac|mp4|aac|webm|midi|x-midi)$')
+          || ct.matches('^video/(mp4|webm|quicktime)$')
+          || ct.matches('^image/(png|jpeg|jpg|webp)$')
+          || ct == 'application/pdf'
+          || ct == 'application/octet-stream'
+          || ct == 'text/plain'
+        );
+    }
+
+    function isValidProfileFile(data) {
+      return data.keys().hasAll([
+          'ownerId', 'fileName', 'category', 'mimeType', 'byteLength',
+          'storageBackend', 'storagePath', 'downloadUrl', 'chunkCount',
+          'playKey', 'sceneId', 'description', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'fileName', 'category', 'mimeType', 'byteLength',
+          'storageBackend', 'storagePath', 'downloadUrl', 'chunkCount',
+          'playKey', 'sceneId', 'description', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.category in [
+          'audio_master', 'voice_stem', 'concert_film',
+          'stage_visual', 'score_document', 'play_script', 'other'
+        ]
+        && isAllowedVaultMime(data.mimeType)
+        && data.byteLength is int && data.byteLength >= 1 && data.byteLength <= 524288000
+        && data.storageBackend in ['firebase_storage', 'firestore_chunks']
+        && data.storagePath is string && data.storagePath.size() <= 400
+        && (
+          data.storageBackend == 'firestore_chunks'
+          || data.storagePath.matches('^users/' + request.auth.uid + '/vault/[a-zA-Z0-9_\\-]+/[a-zA-Z0-9_.\\-]+$')
+        )
+        && data.downloadUrl is string && data.downloadUrl.size() <= 2000
+        && (
+          data.downloadUrl == ''
+          || data.downloadUrl.matches('^https://(firebasestorage\\.googleapis\\.com|storage\\.googleapis\\.com)/.*$')
+        )
+        && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 132
+        && (
+          (data.storageBackend == 'firebase_storage' && data.chunkCount == 0)
+          || (data.storageBackend == 'firestore_chunks' && data.chunkCount >= 1 && data.byteLength <= 67108864)
+        )
+        && data.playKey is string && data.playKey.size() <= 128
+        && data.sceneId is string && data.sceneId.size() <= 128
+        && data.description is string && data.description.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfileFileChunk(data) {
+      return data.keys().hasAll(['ownerId', 'index', 'payload', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'index', 'payload', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.index is int && data.index >= 0 && data.index <= 131
+        && data.payload is bytes && data.payload.size() >= 1 && data.payload.size() <= 524288
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminEmailConfig(data) {
+      return data.keys().hasAll([
+          'provider', 'fromName', 'fromEmail', 'replyToEmail', 'supportEmail',
+          'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser',
+          'autoReplyEnabled', 'autoReplySubject', 'autoReplyBody',
+          'templates', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'provider', 'fromName', 'fromEmail', 'replyToEmail', 'supportEmail',
+          'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser',
+          'autoReplyEnabled', 'autoReplySubject', 'autoReplyBody',
+          'templates', 'updatedBy', 'updatedAt'
+        ])
+        && data.provider in ['smtp', 'resend', 'sendgrid', 'firebase_only']
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 120
+        && data.fromEmail is string && data.fromEmail.size() <= 254
+        && data.replyToEmail is string && data.replyToEmail.size() <= 254
+        && data.supportEmail is string && data.supportEmail.size() <= 254
+        && data.smtpHost is string && data.smtpHost.size() <= 200
+        && data.smtpPort is int && data.smtpPort >= 1 && data.smtpPort <= 65535
+        && data.smtpSecure is bool
+        && data.smtpUser is string && data.smtpUser.size() <= 200
+        && data.autoReplyEnabled is bool
+        && data.autoReplySubject is string && data.autoReplySubject.size() <= 200
+        && data.autoReplyBody is string && data.autoReplyBody.size() <= 4000
+        && data.templates is list && data.templates.size() <= 12
+        && (data.templates.size() == 0 || data.templates[0] is map)
+        && data.updatedBy is string && isValidId(data.updatedBy) && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminEmailLog(data) {
+      return data.keys().hasAll([
+          'recipientEmail', 'subject', 'category', 'provider',
+          'status', 'detail', 'sentBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'recipientEmail', 'subject', 'category', 'provider',
+          'status', 'detail', 'sentBy', 'createdAt'
+        ])
+        && data.recipientEmail is string && data.recipientEmail.size() >= 1 && data.recipientEmail.size() <= 254
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 200
+        && data.category in [
+          'password_reset', 'notification', 'test', 'welcome',
+          'lock_notice', 'unlock_notice', 'auto_reply'
+        ]
+        && data.provider in ['smtp', 'resend', 'sendgrid', 'firebase_auth', 'unconfigured']
+        && data.status in ['sent', 'not_configured', 'failed']
+        && data.detail is string && data.detail.size() <= 500
+        && data.sentBy is string && isValidId(data.sentBy) && data.sentBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminApiKey(data) {
+      return data.keys().hasAll([
+          'name', 'keyPrefix', 'keyHash', 'scopes', 'rateLimitPerMin',
+          'status', 'description', 'lastUsedAt', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'keyPrefix', 'keyHash', 'scopes', 'rateLimitPerMin',
+          'status', 'description', 'lastUsedAt', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.keyPrefix is string && data.keyPrefix.size() >= 4 && data.keyPrefix.size() <= 32
+        && data.keyHash is string && data.keyHash.size() == 64 && data.keyHash.matches('^[a-f0-9]{64}$')
+        && data.scopes is list && data.scopes.size() >= 1 && data.scopes.size() <= 10
+        && data.scopes[0] is string
+        && data.rateLimitPerMin is int && data.rateLimitPerMin >= 1 && data.rateLimitPerMin <= 10000
+        && data.status in ['active', 'revoked']
+        && data.description is string && data.description.size() <= 300
+        && data.lastUsedAt is string && data.lastUsedAt.size() <= 64
+        && data.createdBy is string && isValidId(data.createdBy) && data.createdBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteAnalyticsDay(data) {
+      return data.keys().hasAll([
+          'dateKey', 'totalVisits', 'uniqueVisitors', 'mobileVisits',
+          'tabletVisits', 'desktopVisits', 'routeCounts', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'dateKey', 'totalVisits', 'uniqueVisitors', 'mobileVisits',
+          'tabletVisits', 'desktopVisits', 'routeCounts', 'updatedAt'
+        ])
+        && data.dateKey is string && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.totalVisits is int && data.totalVisits >= 0 && data.totalVisits <= 10000000
+        && data.uniqueVisitors is int && data.uniqueVisitors >= 0 && data.uniqueVisitors <= 10000000
+        && data.mobileVisits is int && data.mobileVisits >= 0 && data.mobileVisits <= 10000000
+        && data.tabletVisits is int && data.tabletVisits >= 0 && data.tabletVisits <= 10000000
+        && data.desktopVisits is int && data.desktopVisits >= 0 && data.desktopVisits <= 10000000
+        && data.routeCounts is map
         && data.updatedAt is timestamp;
     }
 
@@ -552,6 +784,9 @@ service cloud.firestore {
             && incoming().billingCycle == 'none'
             && incoming().creditsUsedThisMonth == 0
             && incoming().bonusCredits == 0
+            && (!('accountStatus' in incoming()) || incoming().accountStatus == 'active')
+            && !('lockedReason' in incoming())
+            && !('lastPasswordResetAt' in incoming())
             && (
               (
                 incoming().tier == 'founder'
@@ -628,6 +863,249 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(entryId);
+    }
+
+    // Owner-scoped Cloud Rendered Audio Profile Library + Admin-published Shared Quick-Start Defaults (/renderedAudio/{assetId})
+    match /renderedAudio/{assetId} {
+      allow get: if isValidId(assetId)
+        && (
+          (resource != null && existing().isPublicHero == true)
+          || (isSignedIn() && resource != null && existing().isSharedQuickStart == true)
+          || (isSignedIn() && resource == null && assetId.matches('^aud_' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$'))
+          || (isSignedIn() && resource != null && existing().ownerId == request.auth.uid)
+        );
+      allow list: if resource.data.isPublicHero == true
+        || (isSignedIn() && resource.data.isSharedQuickStart == true)
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(assetId)
+        && isValidRenderedAudioAsset(incoming())
+        && (incoming().isPublicHero == false || isAdmin())
+        && (incoming().isSharedQuickStart == false || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(assetId)
+        && isValidRenderedAudioAsset(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (incoming().isPublicHero == existing().isPublicHero || isAdmin())
+        && (incoming().isSharedQuickStart == false || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'playKey', 'sceneId', 'kind', 'mimeType', 'byteLength', 'chunkCount',
+          'title', 'sceneTitle', 'model', 'language', 'voiceOffsetSec',
+          'isPublicHero', 'isSharedQuickStart', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(assetId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Binary audio chunks (Master Gate checks parent renderedAudio doc)
+    match /renderedAudio/{assetId}/chunks/{chunkId} {
+      allow get: if isValidId(assetId)
+        && isValidId(chunkId)
+        && (
+          (isSignedIn() && resource != null && existing().ownerId == request.auth.uid)
+          || get(/databases/$(database)/documents/renderedAudio/$(assetId)).data.isPublicHero == true
+          || (isSignedIn() && get(/databases/$(database)/documents/renderedAudio/$(assetId)).data.isSharedQuickStart == true)
+        );
+      allow list: if isValidId(assetId)
+        && (
+          (isSignedIn() && resource.data.ownerId == request.auth.uid)
+          || get(/databases/$(database)/documents/renderedAudio/$(assetId)).data.isPublicHero == true
+          || (isSignedIn() && get(/databases/$(database)/documents/renderedAudio/$(assetId)).data.isSharedQuickStart == true)
+        );
+      allow create: if isVerifiedUser()
+        && isValidId(assetId)
+        && isValidId(chunkId)
+        && isValidRenderedAudioChunk(incoming())
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/renderedAudio/$(assetId)).data.ownerId == request.auth.uid;
+      allow update: if isVerifiedUser()
+        && isValidId(assetId)
+        && isValidId(chunkId)
+        && isValidRenderedAudioChunk(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['index', 'payload', 'updatedAt'])
+        && get(/databases/$(database)/documents/renderedAudio/$(assetId)).data.ownerId == request.auth.uid;
+      allow delete: if isVerifiedUser()
+        && isValidId(assetId)
+        && isValidId(chunkId)
+        && existing().ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/renderedAudio/$(assetId)).data.ownerId == request.auth.uid;
+    }
+
+    // Owner-scoped Large File Vault metadata (/profileFiles/{fileId})
+    match /profileFiles/{fileId} {
+      allow get: if isSignedIn()
+        && isValidId(fileId)
+        && (
+          (resource == null && fileId.matches('^file_' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$'))
+          || (resource != null && existing().ownerId == request.auth.uid)
+        );
+      allow list: if (isSignedIn() && resource.data.ownerId == request.auth.uid) || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(fileId)
+        && isValidProfileFile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(fileId)
+        && isValidProfileFile(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fileName', 'category', 'mimeType', 'byteLength', 'storageBackend',
+          'storagePath', 'downloadUrl', 'chunkCount', 'playKey', 'sceneId',
+          'description', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser()
+        && isValidId(fileId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Binary chunks for large files stored via Firestore fallback (Master Gate checks parent profileFiles doc)
+    match /profileFiles/{fileId}/chunks/{chunkId} {
+      allow get: if isSignedIn()
+        && isValidId(fileId)
+        && isValidId(chunkId)
+        && resource != null
+        && existing().ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/profileFiles/$(fileId)).data.ownerId == request.auth.uid;
+      allow list: if isSignedIn()
+        && isValidId(fileId)
+        && resource.data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/profileFiles/$(fileId)).data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(fileId)
+        && isValidId(chunkId)
+        && isValidProfileFileChunk(incoming())
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/profileFiles/$(fileId)).data.ownerId == request.auth.uid;
+      allow update: if isVerifiedUser()
+        && isValidId(fileId)
+        && isValidId(chunkId)
+        && isValidProfileFileChunk(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['index', 'payload', 'updatedAt'])
+        && get(/databases/$(database)/documents/profileFiles/$(fileId)).data.ownerId == request.auth.uid;
+      allow delete: if isVerifiedUser()
+        && isValidId(fileId)
+        && isValidId(chunkId)
+        && existing().ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/profileFiles/$(fileId)).data.ownerId == request.auth.uid;
+    }
+
+    // Admin-published Default Scripts Quick-Start Composed Scores (shared read for all signed-in users)
+    match /quickStartScores/{scoreId} {
+      allow get: if isSignedIn()
+        && isValidId(scoreId)
+        && (
+          (resource == null && isAdmin())
+          || (resource != null && existing().isSharedQuickStart == true)
+        );
+      allow list: if isSignedIn() && resource.data.isSharedQuickStart == true;
+      allow create: if isAdmin()
+        && isValidId(scoreId)
+        && isValidQuickStartScore(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(scoreId)
+        && isValidQuickStartScore(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'playKey', 'sceneId', 'title', 'sceneTitle', 'isSharedQuickStart', 'staves', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(scoreId);
+    }
+
+    // Admin-Only Email Hosting, Reply Routing & Auto-Response Configuration (/adminEmailConfig/{configId})
+    match /adminEmailConfig/{configId} {
+      allow get: if isAdmin() && isValidId(configId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(configId)
+        && isValidAdminEmailConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(configId)
+        && isValidAdminEmailConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'provider', 'fromName', 'fromEmail', 'replyToEmail', 'supportEmail',
+          'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser',
+          'autoReplyEnabled', 'autoReplySubject', 'autoReplyBody',
+          'templates', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // Admin-Only Immutable Email Dispatch & Password Reset Audit Log (/adminEmailLogs/{logId})
+    match /adminEmailLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(logId)
+        && isValidAdminEmailLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // Admin-Only Scoped Platform API Keys (SHA-256 hash & prefix only, never plaintext) (/adminApiKeys/{keyId})
+    match /adminApiKeys/{keyId} {
+      allow get: if isAdmin() && isValidId(keyId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(keyId)
+        && isValidAdminApiKey(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(keyId)
+        && isValidAdminApiKey(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().keyPrefix == existing().keyPrefix
+        && incoming().keyHash == existing().keyHash
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'scopes', 'rateLimitPerMin', 'status', 'description', 'lastUsedAt', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(keyId);
+    }
+
+    // Admin-Only Daily Site Visit & Traffic Analytics (/siteAnalytics/{dateKey})
+    match /siteAnalytics/{dateKey} {
+      allow get: if isAdmin() && isValidId(dateKey);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(dateKey)
+        && dateKey == incoming().dateKey
+        && isValidSiteAnalyticsDay(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(dateKey)
+        && dateKey == incoming().dateKey
+        && isValidSiteAnalyticsDay(incoming())
+        && incoming().dateKey == existing().dateKey
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalVisits', 'uniqueVisitors', 'mobileVisits', 'tabletVisits',
+          'desktopVisits', 'routeCounts', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(dateKey);
     }
   }
 }

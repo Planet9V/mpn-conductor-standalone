@@ -391,6 +391,254 @@ export async function listAllCachedAudioIndex(): Promise<
   return index;
 }
 
+export interface CachedHeroSceneAudio {
+  playKey: string;
+  sceneKey: string;
+  music: RenderedLyriaTrack | null;
+  voice: VoiceAuditionTrack | null;
+  matchedExactChapel: boolean;
+}
+
+/**
+ * Locates the cached Hamlet Act III, Scene 3 ("The Chapel & The Suspended Blade",
+ * sceneKey "hamlet-3-3") orchestral Lyria MP3 and paired cast voices WAV in the
+ * browser's IndexedDB session cache.
+ */
+export async function findHeroChapelAudioInCache(): Promise<CachedHeroSceneAudio | null> {
+  const all = await getAllFromStore<CacheEntryRecord>(STORE_SESSION);
+  if (!all.length) return null;
+
+  const musicRows = all.filter((r) => r.kind === "music");
+  const voiceRows = all.filter((r) => r.kind === "voice");
+
+  const scoreMusicRow = (row: CacheEntryRecord): number => {
+    const track = row.payload as RenderedLyriaTrack | undefined;
+    if (!track?.audioDataUrl) return -1;
+    let score = 0;
+    const sk = `${row.sceneKey} ${track.sceneId ?? ""}`.toLowerCase();
+    const prompt = `${track.compiledPrompt ?? ""} ${track.lyrics ?? ""}`.toLowerCase();
+
+    if (sk.includes("hamlet-3-3")) score += 2000;
+    else if (prompt.includes("chapel") || prompt.includes("suspended blade")) score += 1000;
+    if (track.model !== "score-exact-wav") score += 200;
+    return score;
+  };
+
+  const rankedMusic = musicRows
+    .map((row) => ({ row, score: scoreMusicRow(row) }))
+    .filter((item) => item.score >= 0)
+    .sort((a, b) =>
+      b.score !== a.score ? b.score - a.score : b.row.updatedAt - a.row.updatedAt
+    );
+
+  // Strictly prefer an exact Act III, Scene 3 (The Chapel & The Suspended Blade) match
+  const exactMusic = rankedMusic.find((item) => item.score >= 1000);
+  const chosenMusic = exactMusic ?? rankedMusic[0] ?? null;
+
+  if (chosenMusic) {
+    const { playKey, sceneKey } = chosenMusic.row;
+    const matchingVoices = voiceRows
+      .filter((v) => v.playKey === playKey && v.sceneKey === sceneKey)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    const fallbackChapelVoices = voiceRows
+      .filter((v) => {
+        const vt = v.payload as VoiceAuditionTrack | undefined;
+        return `${v.sceneKey} ${vt?.sceneId ?? ""}`.toLowerCase().includes("hamlet-3-3");
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    const pairedVoice = matchingVoices[0] ?? fallbackChapelVoices[0] ?? null;
+
+    return {
+      playKey,
+      sceneKey,
+      music: chosenMusic.row.payload as RenderedLyriaTrack,
+      voice: pairedVoice ? (pairedVoice.payload as VoiceAuditionTrack) : null,
+      matchedExactChapel: chosenMusic.score >= 1000,
+    };
+  }
+
+  // Fallback if only voice track for hamlet-3-3 is cached
+  const exactVoice = voiceRows.find((v) => {
+    const vt = v.payload as VoiceAuditionTrack | undefined;
+    return `${v.sceneKey} ${vt?.sceneId ?? ""}`.toLowerCase().includes("hamlet-3-3");
+  });
+  if (exactVoice) {
+    return {
+      playKey: exactVoice.playKey,
+      sceneKey: exactVoice.sceneKey,
+      music: null,
+      voice: exactVoice.payload as VoiceAuditionTrack,
+      matchedExactChapel: true,
+    };
+  }
+
+  return null;
+}
+
+export interface CachedAudioCandidate {
+  id: string;
+  playKey: string;
+  sceneKey: string;
+  music: RenderedLyriaTrack;
+  voice: VoiceAuditionTrack | null;
+  updatedAt: number;
+  byteLength: number;
+  model: string;
+  language: string;
+  isDefaultPresetPlay: boolean;
+}
+
+const DEFAULT_PRESET_SCENE_PREFIXES = [
+  "hamlet-",
+  "macbeth-",
+  "oedipus-",
+  "antigone-",
+];
+
+const DEFAULT_PRESET_PLAY_KEYWORDS = [
+  "hamlet",
+  "macbeth",
+  "oedipus",
+  "antigone",
+];
+
+export function isDefaultPresetKeyOrScene(
+  playKey: string,
+  sceneKey: string
+): boolean {
+  const pk = String(playKey || "").toLowerCase();
+  const sk = String(sceneKey || "").toLowerCase();
+  if (DEFAULT_PRESET_SCENE_PREFIXES.some((p) => sk.startsWith(p))) return true;
+  if (DEFAULT_PRESET_PLAY_KEYWORDS.some((k) => pk.includes(k))) return true;
+  return false;
+}
+
+/**
+ * Lists EVERY cached music track in IndexedDB (sorted newest-first) along with
+ * any paired cast voice track so the administrator can audition and explicitly
+ * choose the exact recording for the Front Page Hero or Quick-Start library.
+ */
+export async function listAllCachedAudioCandidates(): Promise<
+  CachedAudioCandidate[]
+> {
+  const all = await getAllFromStore<CacheEntryRecord>(STORE_SESSION);
+  if (!all.length) return [];
+
+  const musicRows = all
+    .filter((r) => r.kind === "music")
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const voiceRows = all
+    .filter((r) => r.kind === "voice")
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
+  const candidates: CachedAudioCandidate[] = [];
+  for (const row of musicRows) {
+    const track = row.payload as RenderedLyriaTrack | undefined;
+    if (!track?.audioDataUrl) continue;
+
+    const pairedVoice =
+      voiceRows.find(
+        (v) => v.playKey === row.playKey && v.sceneKey === row.sceneKey
+      ) ??
+      voiceRows.find((v) => v.sceneKey === row.sceneKey) ??
+      null;
+
+    const voicePayload = pairedVoice
+      ? (pairedVoice.payload as VoiceAuditionTrack)
+      : null;
+
+    candidates.push({
+      id: row.key,
+      playKey: row.playKey,
+      sceneKey: row.sceneKey,
+      music: track,
+      voice: voicePayload,
+      updatedAt: row.updatedAt,
+      byteLength:
+        track.byteLength || Math.round((track.audioDataUrl.length * 3) / 4),
+      model: track.model || "lyria-3-pro-preview",
+      language: voicePayload?.language || "",
+      isDefaultPresetPlay: isDefaultPresetKeyOrScene(row.playKey, row.sceneKey),
+    });
+  }
+
+  return candidates;
+}
+
+export interface CachedDefaultQuickStartBundle {
+  music: Array<{
+    playKey: string;
+    sceneKey: string;
+    track: RenderedLyriaTrack;
+    updatedAt: number;
+  }>;
+  voices: Array<{
+    playKey: string;
+    sceneKey: string;
+    track: VoiceAuditionTrack;
+    updatedAt: number;
+  }>;
+  scores: Array<{
+    playKey: string;
+    sceneKey: string;
+    staves: AiComposedStavePayload[];
+    updatedAt: number;
+  }>;
+}
+
+/**
+ * Extracts all locally cached music tracks, voice tracks, and composed scores
+ * belonging to the built-in default Conservatory scripts so the admin can
+ * publish them as shared Quick-Start assets for every user profile.
+ */
+export async function listAllCachedDefaultQuickStartItems(): Promise<CachedDefaultQuickStartBundle> {
+  const all = await getAllFromStore<CacheEntryRecord>(STORE_SESSION);
+  const music: CachedDefaultQuickStartBundle["music"] = [];
+  const voices: CachedDefaultQuickStartBundle["voices"] = [];
+  const scores: CachedDefaultQuickStartBundle["scores"] = [];
+
+  for (const row of all) {
+    if (!isDefaultPresetKeyOrScene(row.playKey, row.sceneKey)) continue;
+    if (row.kind === "music") {
+      const track = row.payload as RenderedLyriaTrack | undefined;
+      if (track?.audioDataUrl) {
+        music.push({
+          playKey: row.playKey,
+          sceneKey: row.sceneKey,
+          track,
+          updatedAt: row.updatedAt,
+        });
+      }
+    } else if (row.kind === "voice") {
+      const track = row.payload as VoiceAuditionTrack | undefined;
+      if (track?.audioDataUrl) {
+        voices.push({
+          playKey: row.playKey,
+          sceneKey: row.sceneKey,
+          track,
+          updatedAt: row.updatedAt,
+        });
+      }
+    } else if (row.kind === "score") {
+      const staves = row.payload as AiComposedStavePayload[] | undefined;
+      if (Array.isArray(staves) && staves.length > 0) {
+        scores.push({
+          playKey: row.playKey,
+          sceneKey: row.sceneKey,
+          staves,
+          updatedAt: row.updatedAt,
+        });
+      }
+    }
+  }
+
+  music.sort((a, b) => b.updatedAt - a.updatedAt);
+  voices.sort((a, b) => b.updatedAt - a.updatedAt);
+  scores.sort((a, b) => b.updatedAt - a.updatedAt);
+
+  return { music, voices, scores };
+}
+
 export async function listVisualAssets(): Promise<SavedVisualAsset[]> {
   const rows = await getAllFromStore<SavedVisualAsset>(STORE_VISUALS);
   return rows.sort((a, b) => b.updatedAt - a.updatedAt);

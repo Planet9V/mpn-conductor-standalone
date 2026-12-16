@@ -242,9 +242,9 @@ export function PricingAndAdminConsole() {
     : 100;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-10 py-4 sm:py-8">
+    <div className="w-full space-y-8 pb-8">
       {/* Header & Billing Cycle Switch */}
-      <section className="rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-6 shadow-[var(--ui-shadow-card)] sm:p-10">
+      <section className="arch-card rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-6 shadow-[var(--ui-shadow-card)] sm:p-10">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
             <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ui-accent)]">
@@ -302,7 +302,7 @@ export function PricingAndAdminConsole() {
 
       {/* Signed-in User Live Credit & Rate-Limit Meter */}
       {user && (
-        <section className="rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-6 shadow-[var(--ui-shadow-card)]">
+        <section className="arch-card rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-6 shadow-[var(--ui-shadow-card)]">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ui-accent)]">
@@ -325,7 +325,7 @@ export function PricingAndAdminConsole() {
               type="button"
               onClick={() => void Promise.all([refreshMembership(), loadQuotaAndUsage()])}
               disabled={loadingQuota}
-              className="inline-flex items-center gap-1.5 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+              className="glow-outline-hover inline-flex items-center gap-1.5 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink)]"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loadingQuota ? "animate-spin" : ""}`} />
               <span>Refresh Meter</span>
@@ -428,7 +428,7 @@ export function PricingAndAdminConsole() {
           return (
             <article
               key={plan.tier}
-              className={`flex flex-col justify-between rounded-[var(--ui-radius-card)] border p-6 shadow-[var(--ui-shadow-card)] ${
+              className={`arch-card flex flex-col justify-between rounded-[var(--ui-radius-card)] border p-6 shadow-[var(--ui-shadow-card)] ${
                 plan.highlighted
                   ? "border-[var(--ui-accent)] bg-[var(--ui-surface)] ring-1 ring-[var(--ui-accent)]/30"
                   : "border-[var(--ui-border-strong)] bg-[var(--ui-surface)]"
@@ -532,7 +532,7 @@ export function PricingAndAdminConsole() {
         id="top-ups"
         className="grid grid-cols-1 gap-6 lg:grid-cols-12"
       >
-        <div className="rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-6 shadow-[var(--ui-shadow-card)] lg:col-span-5">
+        <div className="arch-card rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-6 shadow-[var(--ui-shadow-card)] lg:col-span-5">
           <div className="flex items-center gap-2 font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ui-accent)]">
             <Zap className="h-3.5 w-3.5" />
             <span>Rollover Credit Top-Ups</span>
@@ -549,7 +549,7 @@ export function PricingAndAdminConsole() {
             {CREDIT_TOP_UP_PACKS.map((pack) => (
               <div
                 key={pack.id}
-                className="flex items-center justify-between gap-4 rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-4"
+                className="glow-outline-hover flex items-center justify-between gap-4 rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-4"
               >
                 <div>
                   <div className="text-sm font-semibold text-[var(--ui-ink)]">
@@ -570,7 +570,7 @@ export function PricingAndAdminConsole() {
           </div>
         </div>
 
-        <div className="rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-6 shadow-[var(--ui-shadow-card)] lg:col-span-7">
+        <div className="arch-card rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-6 shadow-[var(--ui-shadow-card)] lg:col-span-7">
           <div className="flex items-center gap-2 font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ui-accent)]">
             <Sparkles className="h-3.5 w-3.5" />
             <span>Transparent Gemini API Credit Schedule</span>
@@ -639,15 +639,23 @@ export function PricingAndAdminConsole() {
                 Founding Cohort, Waitlist &amp; SaaS Governance
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() => void Promise.all([loadAdminData(), loadQuotaAndUsage(), refreshMembership()])}
-              disabled={adminBusy}
-              className="inline-flex items-center gap-1.5 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${adminBusy ? "animate-spin" : ""}`} />
-              <span>Sync Registry</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/admin"
+                className="btn-sheen inline-flex items-center gap-1.5 rounded bg-[var(--ui-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
+              >
+                <span>Open Full Admin Control Center →</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => void Promise.all([loadAdminData(), loadQuotaAndUsage(), refreshMembership()])}
+                disabled={adminBusy}
+                className="inline-flex items-center gap-1.5 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${adminBusy ? "animate-spin" : ""}`} />
+                <span>Sync Registry</span>
+              </button>
+            </div>
           </div>
 
           {adminStatusMsg && (

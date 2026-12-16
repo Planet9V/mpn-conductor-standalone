@@ -19,11 +19,11 @@ import { PWAInstallButton } from "@/components/PWAInstallButton";
 
 const NAV_ITEMS = [
   { href: "/studio", label: "Studio", requiresAuth: true },
-  { href: "/studio-mockups", label: "Mockups", requiresAuth: false },
   { href: "/observatory", label: "Observatory", requiresAuth: true },
   { href: "/mpn-conductor", label: "Wizard", requiresAuth: true },
   { href: "/scripts", label: "Scripts", requiresAuth: true },
   { href: "/voice-lab", label: "Voice Lab", requiresAuth: true },
+  { href: "/vault", label: "File Vault", requiresAuth: true },
   { href: "/pricing", label: "Plans", requiresAuth: false },
 ];
 
@@ -65,28 +65,32 @@ export function NavigationHeader() {
   };
 
   return (
-    <header className="conservatory-header sticky top-0 z-40 border-b border-[var(--ui-border)]">
-      {/* Razor-thin brand accent line gliding effortlessly across header as you read */}
+    <header className="conservatory-header sticky top-0 z-40 border-b border-[var(--ui-border)] pt-[env(safe-area-inset-top)]">
+      {/* Razor-thin Dutch Orange reading line gliding across header */}
       <div
         aria-hidden="true"
         data-testid="header-reading-progress"
         className="header-reading-progress"
       />
 
-      <div className="conservatory-header-inner mx-auto flex max-w-[1440px] items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
+      <div
+        className={`conservatory-header-inner mx-auto flex w-full items-center justify-between gap-3 sm:gap-5 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))] ${
+          isPublicShowcase ? "max-w-[1320px]" : "max-w-[1680px]"
+        }`}
+      >
         {/* Zone 1: Single-element typographic wordmark */}
         <Link
           href="/"
-          title="MPN Conservatory: The McKenney–Lacan Engine — Catastrophe & Cadence"
-          className="font-display shrink-0 whitespace-nowrap text-2xl font-semibold tracking-tight text-[var(--ui-ink)] transition-colors hover:text-[var(--ui-accent)]"
+          title="MPN Conservatory — Powered by Eigenia"
+          className="font-display shrink-0 whitespace-nowrap text-xl font-semibold tracking-tight text-[var(--ui-ink)] transition-colors hover:text-[var(--ui-accent)] sm:text-2xl"
         >
           MPN Conservatory
         </Link>
 
-        {/* Zone 2: Clean single-line navigation links with L->R draw & R->L retract 1px rule */}
+        {/* Zone 2: Clean single-line navigation links (scrollable on compact tablets without wrapping) */}
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-4 md:flex lg:gap-5"
+          className="touch-scroll-x hidden min-w-0 items-center gap-3.5 overflow-x-auto py-1 md:flex lg:gap-5"
         >
           {NAV_ITEMS.map((item) => {
             const active =
@@ -108,9 +112,7 @@ export function NavigationHeader() {
                     : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                 }`}
               >
-                <span>
-                  {item.href === "/pricing" && isAdmin ? "Admin & Plans" : item.label}
-                </span>
+                <span>{item.label}</span>
                 {showLock && (
                   <Lock
                     className="h-3 w-3 text-[var(--ui-ink-muted)] opacity-75"
@@ -120,22 +122,37 @@ export function NavigationHeader() {
               </Link>
             );
           })}
+          {isAdmin && (
+            <Link
+              href="/admin"
+              data-active={
+                pathname === "/admin" || pathname.startsWith("/admin/")
+                  ? "true"
+                  : "false"
+              }
+              className={`link-archival shrink-0 gap-1.5 whitespace-nowrap py-1 text-sm font-semibold ${
+                pathname === "/admin" || pathname.startsWith("/admin/")
+                  ? "text-[var(--ui-accent)]"
+                  : "text-[var(--ui-accent)]/85 hover:text-[var(--ui-accent)]"
+              }`}
+            >
+              <span>Admin</span>
+            </Link>
+          )}
         </nav>
 
         {/* Zone 3: Aesthetic Preference Menu (Internal Workspaces Only), Install, Auth & Primary Action */}
-        <div className="flex shrink-0 items-center gap-2">
-          <Link
-            href="/studio-mockups"
-            className="inline-flex shrink-0 items-center whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] md:hidden"
-          >
-            Mockups
-          </Link>
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <PWAInstallButton />
           {user && membership && (
             <Link
-              href="/pricing"
-              title="View your Conservatory plan, AI credit balance, and rate limits"
-              className="hidden items-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] px-2.5 py-1.5 font-mono-tabular text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)] lg:inline-flex"
+              href={isAdmin ? "/admin" : "/pricing"}
+              title={
+                isAdmin
+                  ? "Open Conservatory Admin Control Center"
+                  : "View your Conservatory plan, AI credit balance, and rate limits"
+              }
+              className="glow-outline-hover hidden items-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] px-2.5 py-1.5 font-mono-tabular text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)] xl:inline-flex"
             >
               <span>
                 {isAdmin
@@ -158,10 +175,10 @@ export function NavigationHeader() {
                 aria-expanded={prefsOpen}
                 aria-label={`UI Appearance Preference: ${themeDef.name}`}
                 title={`Workspace Aesthetic: ${themeDef.name}`}
-                className={`btn-sheen inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-1.5 text-xs font-medium ${
+                className={`btn-sheen inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-1.5 text-xs font-medium sm:min-h-0 sm:min-w-0 ${
                   prefsOpen
                     ? "border-[var(--ui-accent)] bg-[var(--ui-surface)] text-[var(--ui-ink)]"
-                    : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink-secondary)] hover:border-[var(--ui-border-strong)] hover:text-[var(--ui-ink)]"
+                    : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                 }`}
               >
                 <Palette className="h-3.5 w-3.5 text-[var(--ui-accent)]" />

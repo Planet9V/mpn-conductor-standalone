@@ -263,7 +263,7 @@ export function LivePerturbationPodium({
               type="button"
               onClick={() => triggerDyadAction("reconcile_gottman")}
               disabled={effectiveDyadSrc === effectiveDyadTgt}
-              className="flex-1 whitespace-nowrap rounded border border-[#2F5D50] bg-[var(--ui-bg)] px-2 py-1.5 text-[11px] font-semibold text-[#2F5D50] hover:bg-[#2F5D50] hover:text-[#FBF9F5] disabled:opacity-40"
+              className="flex-1 whitespace-nowrap rounded border border-[#2F5D50] bg-[var(--ui-bg)] px-2 py-1.5 text-[11px] font-semibold text-[#2F5D50] hover:bg-[#2F5D50] hover:text-white disabled:opacity-40"
             >
               Reconcile
             </button>
@@ -306,7 +306,7 @@ export function LivePerturbationPodium({
           <button
             type="button"
             onClick={triggerDiscourseInversion}
-            className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-ink)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-inverse-bg)] hover:text-[#FBF9F5]"
+            className="glow-outline-hover inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-ink)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-inverse-bg)] hover:text-[var(--ui-inverse-ink)]"
           >
             <GitBranch className="h-3.5 w-3.5" />
             <span>Invert Downstream Discourse</span>

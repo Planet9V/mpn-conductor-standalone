@@ -1159,6 +1159,8 @@ export interface RegistrationStatusRecord {
   updatedAtIso?: string;
 }
 
+export type MemberAccountStatus = "active" | "locked" | "invited";
+
 export interface MembershipRecord {
   ownerId: string;
   email: string;
@@ -1170,6 +1172,9 @@ export interface MembershipRecord {
   creditsUsedThisMonth: number;
   bonusCredits: number;
   billingPeriodKey: string;
+  accountStatus?: MemberAccountStatus;
+  lockedReason?: string;
+  lastPasswordResetAt?: string;
   createdAtIso?: string;
   updatedAtIso?: string;
 }
@@ -1203,6 +1208,11 @@ const VALID_TIERS: PlanTier[] = [
   "waitlist",
 ];
 const VALID_CYCLES: BillingCycle[] = ["none", "monthly", "annual"];
+const VALID_ACCOUNT_STATUSES: MemberAccountStatus[] = [
+  "active",
+  "locked",
+  "invited",
+];
 
 function mapMembershipDoc(uid: string, data: Record<string, unknown>): MembershipRecord {
   const tier: PlanTier = VALID_TIERS.includes(data.tier as PlanTier)
@@ -1213,6 +1223,11 @@ function mapMembershipDoc(uid: string, data: Record<string, unknown>): Membershi
   )
     ? (data.billingCycle as BillingCycle)
     : "none";
+  const accountStatus: MemberAccountStatus = VALID_ACCOUNT_STATUSES.includes(
+    data.accountStatus as MemberAccountStatus
+  )
+    ? (data.accountStatus as MemberAccountStatus)
+    : "active";
   return {
     ownerId: String(data.ownerId ?? uid),
     email: String(data.email ?? ""),
@@ -1224,6 +1239,12 @@ function mapMembershipDoc(uid: string, data: Record<string, unknown>): Membershi
     creditsUsedThisMonth: Math.max(0, Math.round(Number(data.creditsUsedThisMonth ?? 0))),
     bonusCredits: Math.max(0, Math.round(Number(data.bonusCredits ?? 0))),
     billingPeriodKey: String(data.billingPeriodKey ?? getCurrentBillingPeriodKey()),
+    accountStatus,
+    lockedReason: typeof data.lockedReason === "string" ? data.lockedReason : "",
+    lastPasswordResetAt:
+      typeof data.lastPasswordResetAt === "string"
+        ? data.lastPasswordResetAt
+        : "",
     createdAtIso: tsToIso(data.createdAt),
     updatedAtIso: tsToIso(data.updatedAt),
   };

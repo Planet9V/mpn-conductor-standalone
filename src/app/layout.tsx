@@ -10,6 +10,7 @@ import { ArchitecturalMotionShell } from "@/components/ArchitecturalMotionShell"
 import { MainShell } from "@/components/MainShell";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
+import { SiteVisitTracker } from "@/components/SiteVisitTracker";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -39,8 +40,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0A0B0E" },
-    { media: "(prefers-color-scheme: light)", color: "#F5F5F7" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0C0E" },
+    { media: "(prefers-color-scheme: light)", color: "#EFEFF2" },
   ],
 };
 
@@ -91,6 +92,7 @@ export default function RootLayout({
         />
         <AppProviders>
           <ArchitecturalMotionShell />
+          <SiteVisitTracker />
           <OfflineIndicator />
           <NavigationHeader />
           <MainShell>{children}</MainShell>

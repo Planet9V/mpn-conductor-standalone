@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   Check,
   Cloud,
+  FolderArchive,
   FolderPlus,
   Loader2,
   RefreshCw,
@@ -175,6 +177,15 @@ export function CloudSessionsBar() {
               <FolderPlus className="h-3 w-3" />
               <span>Save Snapshot</span>
             </button>
+
+            <Link
+              href="/vault"
+              title="Open Large File Storage & Media Vault"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ui-ink)] transition-colors hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
+            >
+              <FolderArchive className="h-3 w-3" />
+              <span>File Vault</span>
+            </Link>
 
             {activeSession && studio.savedSessions.length > 1 && (
               confirmDeleteId === activeSession.id ? (

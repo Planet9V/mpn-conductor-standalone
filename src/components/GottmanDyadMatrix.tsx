@@ -139,7 +139,7 @@ export function GottmanDyadMatrix() {
                     return (
                       <td
                         key={col.id}
-                        className="border border-[var(--ui-border)] bg-[#F5EFE6]/60 px-2 py-2 text-center font-mono-tabular text-[10px] text-[#A8A29E]"
+                        className="border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] px-2 py-2 text-center font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]"
                       >
                         —
                       </td>
@@ -173,7 +173,7 @@ export function GottmanDyadMatrix() {
                         }
                         className={`flex w-full flex-col items-center justify-center px-2 py-2 transition-colors ${toneClass} ${
                           isSelected
-                            ? "ring-2 ring-inset ring-[#1C1917]"
+                            ? "ring-2 ring-inset ring-[var(--ui-accent-vivid)]"
                             : "hover:opacity-85"
                         }`}
                       >
@@ -225,7 +225,7 @@ export function GottmanDyadMatrix() {
                       preset.tone
                     )
                   }
-                  className="whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                  className="glow-outline-hover whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)]"
                 >
                   {preset.label}
                 </button>
@@ -255,7 +255,7 @@ export function GottmanDyadMatrix() {
                     : "dialectical tension"
                 )
               }
-              className="flex-1 accent-[var(--ui-accent)]"
+              className="archival-slider flex-1"
             />
             <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
               Ising J ≈ {(1 - activeDissonance * 2).toFixed(2)}

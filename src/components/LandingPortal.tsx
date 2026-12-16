@@ -9,6 +9,7 @@ import { useAuth } from "@/context/AppProviders";
 import { WalkthroughCinemaTheater } from "@/components/WalkthroughCinemaTheater";
 import { McKenneyLacanExplainer } from "@/components/McKenneyLacanExplainer";
 import { VelvetDisclosureItem } from "@/components/VelvetDisclosure";
+import { HeroAmbientAudio } from "@/components/HeroAmbientAudio";
 import venueStageSpotlight from "@/assets/images/venue_stage_spotlight_1797284764550.jpg";
 import venueRehearsalEnsemble from "@/assets/images/venue_rehearsal_ensemble_1797284764219.jpg";
 import venueDramaticStage from "@/assets/images/venue_dramatic_stage_1797284766068.jpg";
@@ -197,6 +198,8 @@ export function LandingPortal() {
                 scripts and theatrical visions are deeply analyzed, scored for
                 live ensemble, and performed aloud by dramatic voices.
               </p>
+
+              <HeroAmbientAudio />
             </div>
 
             <div className="flex flex-col items-start gap-4 lg:col-span-5 lg:items-end">
@@ -561,19 +564,22 @@ export function LandingPortal() {
       </section>
 
       {/* =====================================================================
-          BAND 6: QUIET CLOSING INVITATION ON DEEP OBSIDIAN
+          BAND 6: QUIET CLOSING INVITATION ON DEEP CARBON
           ===================================================================== */}
-      <section className="w-full bg-[#0c0d10] py-24 text-[#f8f7f4] sm:py-28">
+      <section className="w-full bg-[#0b0c0e] py-24 text-[#f6f7f9] sm:py-28">
         <div className="mx-auto max-w-[1320px] px-6 sm:px-8 lg:px-10">
           <div className="grid grid-cols-1 items-end gap-10 lg:grid-cols-12">
             <div className="lg:col-span-7">
+              <p className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.16em] text-[#ff6a14]">
+                Powered by Eigenia
+              </p>
               <h2
-                className="font-display text-4xl font-normal leading-[1.05] tracking-tight text-[#f8f7f4] sm:text-5xl lg:text-6xl"
+                className="mt-3 font-display text-4xl font-normal leading-[1.05] tracking-tight text-[#f6f7f9] sm:text-5xl lg:text-6xl"
                 style={{ textWrap: "balance" }}
               >
                 The House Is Open.
               </h2>
-              <p className="mt-5 max-w-xl text-base leading-relaxed text-[#b4b4bc]">
+              <p className="mt-5 max-w-xl text-base leading-relaxed text-[#a7abb6]">
                 Sign in free with your Google account to enter the Conservatory
                 Studio, hear seventeen musical traditions perform your script,
                 and keep every work preserved in your private archive.
@@ -584,7 +590,7 @@ export function LandingPortal() {
               {authReady && user ? (
                 <Link
                   href="/studio"
-                  className="btn-sheen group inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap bg-[#f8f7f4] px-7 py-4 text-sm font-semibold text-[#0c0d10] hover:bg-white"
+                  className="btn-sheen group inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded border border-[#ff6a14]/60 bg-[#ff6200] px-7 py-4 text-sm font-semibold text-white hover:bg-[#ff731c]"
                 >
                   <span>Enter Conservatory Studio</span>
                   <ArrowRight className="arrow-glide h-4 w-4" />
@@ -594,7 +600,7 @@ export function LandingPortal() {
                   type="button"
                   disabled={signingIn}
                   onClick={() => void handleGoogleStart()}
-                  className="btn-sheen group inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap bg-[#f8f7f4] px-7 py-4 text-sm font-semibold text-[#0c0d10] hover:bg-white disabled:opacity-60"
+                  className="btn-sheen group inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded border border-[#ff6a14]/60 bg-[#ff6200] px-7 py-4 text-sm font-semibold text-white hover:bg-[#ff731c] disabled:opacity-60"
                 >
                   <GoogleBadgeIcon className="h-4 w-4 shrink-0" />
                   <span>

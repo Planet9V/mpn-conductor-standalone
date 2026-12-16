@@ -75,6 +75,11 @@ import {
   type RegistrationStatusRecord,
   type SavedStudioSession,
 } from "@/lib/firestore-service";
+import {
+  loadPlayAudioFromProfile,
+  loadSharedQuickStartForPlay,
+  saveRenderedAudioToProfile,
+} from "@/lib/firestore-audio-service";
 import { isAdminEmail } from "@/lib/saas-plans";
 import {
   getAuthRequestHeaders,
@@ -729,8 +734,172 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         }
       }
 
-      // Also recover server-persisted Lyria 3 masters for the signed-in user if any scene is missing locally
+      // Persist & restore generated music and cast voices directly inside the signed-in user's Firestore profile
       if (!user || cancelled) return;
+
+      const resolvedMusicScenes = new Set<string>(
+        Object.keys(snapshot.renderedSuite)
+      );
+      const resolvedVoiceScenes = new Set<string>(
+        Object.keys(snapshot.renderedVoiceSuite)
+      );
+      const resolvedScoreScenes = new Set<string>(
+        Object.keys(snapshot.composedStavesByScene)
+      );
+
+      try {
+        const { musicByScene, voiceByScene, cloudScenePairs } =
+          await loadPlayAudioFromProfile({
+            ownerId: user.uid,
+            playKeys: [playCacheKey, ...fallbackKeys],
+            existingMusicSceneIds: resolvedMusicScenes,
+            existingVoiceSceneIds: resolvedVoiceScenes,
+          });
+        if (cancelled) return;
+
+        const restoredMusicEntries = Object.entries(musicByScene);
+        if (restoredMusicEntries.length > 0) {
+          setRenderedSuite((prev) => ({ ...musicByScene, ...prev }));
+          const activeKey = activeSceneKeyRef.current;
+          if (musicByScene[activeKey]) {
+            setRenderedAudioState((prev) => prev ?? musicByScene[activeKey]);
+          }
+          for (const [sceneKey, track] of restoredMusicEntries) {
+            resolvedMusicScenes.add(sceneKey);
+            void saveMusicRenderToCache(playCacheKey, sceneKey, track);
+          }
+        }
+
+        const restoredVoiceEntries = Object.entries(voiceByScene);
+        if (restoredVoiceEntries.length > 0) {
+          setRenderedVoiceSuite((prev) => ({ ...voiceByScene, ...prev }));
+          const activeKey = activeSceneKeyRef.current;
+          if (voiceByScene[activeKey]) {
+            setVoiceAuditionState((prev) => prev ?? voiceByScene[activeKey]);
+          }
+          for (const [sceneKey, track] of restoredVoiceEntries) {
+            resolvedVoiceScenes.add(sceneKey);
+            void saveVoiceRenderToCache(playCacheKey, sceneKey, track);
+          }
+        }
+
+        // Automatically migrate any locally cached recordings into the user's private cloud Firestore profile
+        const sceneTitleLookup = new Map<string, string>();
+        scenes.forEach((sc, idx) => {
+          const scKey = sc.id || `scene-${idx}`;
+          const formatted = [sc.act, sc.title].filter(Boolean).join(" — ");
+          sceneTitleLookup.set(scKey, formatted || sc.title || scKey);
+        });
+
+        for (const [sceneKey, track] of Object.entries(snapshot.renderedSuite)) {
+          if (cancelled) break;
+          if (!track?.audioDataUrl || cloudScenePairs.has(`music::${sceneKey}`)) {
+            continue;
+          }
+          void saveRenderedAudioToProfile({
+            ownerId: user.uid,
+            playKey: playCacheKey,
+            sceneId: sceneKey,
+            kind: "music",
+            audioDataUrl: track.audioDataUrl,
+            mimeType: track.mimeType,
+            title,
+            sceneTitle: sceneTitleLookup.get(sceneKey) || sceneKey,
+            model: track.model,
+            language: performanceLanguage,
+            voiceOffsetSec: 0.5,
+            isSharedQuickStart: false,
+          }).catch(() => {
+            // Non-blocking background profile backfill
+          });
+        }
+
+        for (const [sceneKey, track] of Object.entries(
+          snapshot.renderedVoiceSuite
+        )) {
+          if (cancelled) break;
+          if (!track?.audioDataUrl || cloudScenePairs.has(`voice::${sceneKey}`)) {
+            continue;
+          }
+          void saveRenderedAudioToProfile({
+            ownerId: user.uid,
+            playKey: playCacheKey,
+            sceneId: sceneKey,
+            kind: "voice",
+            audioDataUrl: track.audioDataUrl,
+            mimeType: "audio/wav",
+            title,
+            sceneTitle: sceneTitleLookup.get(sceneKey) || sceneKey,
+            model: track.mode || "gemini-dramatic-voices",
+            language: track.language || performanceLanguage,
+            voiceOffsetSec: 0.5,
+            isSharedQuickStart: false,
+          }).catch(() => {
+            // Non-blocking background profile backfill
+          });
+        }
+      } catch {
+        // Firestore profile audio sync failed; fall through to shared Quick-Start & server archive fallback
+      }
+
+      // Hydrate admin-published shared Quick-Start default music, cast voices, and composed scores
+      // for the active default play (never overriding any scene the user generated privately)
+      if (!cancelled) {
+        try {
+          const sceneIds = scenes.map((sc, idx) => sc.id || `scene-${idx}`);
+          const qs = await loadSharedQuickStartForPlay({
+            playKeys: [playCacheKey, ...fallbackKeys],
+            sceneIds,
+            existingMusicSceneIds: resolvedMusicScenes,
+            existingVoiceSceneIds: resolvedVoiceScenes,
+            existingScoreSceneIds: resolvedScoreScenes,
+          });
+          if (!cancelled) {
+            const qsMusicEntries = Object.entries(qs.musicByScene);
+            if (qsMusicEntries.length > 0) {
+              setRenderedSuite((prev) => ({ ...qs.musicByScene, ...prev }));
+              const activeKey = activeSceneKeyRef.current;
+              if (qs.musicByScene[activeKey]) {
+                setRenderedAudioState((prev) => prev ?? qs.musicByScene[activeKey]);
+              }
+              for (const [sceneKey] of qsMusicEntries) {
+                resolvedMusicScenes.add(sceneKey);
+              }
+            }
+
+            const qsVoiceEntries = Object.entries(qs.voiceByScene);
+            if (qsVoiceEntries.length > 0) {
+              setRenderedVoiceSuite((prev) => ({ ...qs.voiceByScene, ...prev }));
+              const activeKey = activeSceneKeyRef.current;
+              if (qs.voiceByScene[activeKey]) {
+                setVoiceAuditionState((prev) => prev ?? qs.voiceByScene[activeKey]);
+              }
+              for (const [sceneKey] of qsVoiceEntries) {
+                resolvedVoiceScenes.add(sceneKey);
+              }
+            }
+
+            const qsScoreEntries = Object.entries(qs.scoresByScene);
+            if (qsScoreEntries.length > 0) {
+              setComposedStavesByScene((prev) => ({ ...qs.scoresByScene, ...prev }));
+              const activeKey = activeSceneKeyRef.current;
+              if (qs.scoresByScene[activeKey]) {
+                setAiComposedStavesState(
+                  (prev) => prev ?? qs.scoresByScene[activeKey]
+                );
+              }
+              for (const [sceneKey] of qsScoreEntries) {
+                resolvedScoreScenes.add(sceneKey);
+              }
+            }
+          }
+        } catch {
+          // Shared quick-start hydration is best-effort
+        }
+      }
+
+      // Also recover server-persisted Lyria 3 masters for the signed-in user if any scene is still missing
+      if (cancelled) return;
       try {
         const authHeaders = await getAuthRequestHeaders();
         if (cancelled || !authHeaders.Authorization) return;
@@ -761,7 +930,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
         for (const rec of serverTracks) {
           if (cancelled) break;
-          if (!rec.sceneId || snapshot.renderedSuite[rec.sceneId]) continue;
+          if (!rec.sceneId || resolvedMusicScenes.has(rec.sceneId)) continue;
 
           try {
             const audioRes = await fetch(
@@ -797,19 +966,33 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               setRenderedAudioState((prev) => prev ?? hydratedTrack);
             }
             void saveMusicRenderToCache(playCacheKey, rec.sceneId, hydratedTrack);
+            void saveRenderedAudioToProfile({
+              ownerId: user.uid,
+              playKey: playCacheKey,
+              sceneId: rec.sceneId,
+              kind: "music",
+              audioDataUrl,
+              mimeType: hydratedTrack.mimeType,
+              title,
+              sceneTitle: rec.sceneId,
+              model: hydratedTrack.model,
+              language: performanceLanguage,
+              voiceOffsetSec: 0.5,
+              isSharedQuickStart: false,
+            }).catch(() => {});
           } catch {
             // Skip individual track fetch errors without blocking remaining scenes
           }
         }
       } catch {
-        // Server archive recovery is best-effort alongside local IndexedDB cache
+        // Server archive recovery is best-effort alongside Firestore profile + local IndexedDB cache
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [playCacheKey, titleSlug, cacheHydrationNonce, user]);
+  }, [playCacheKey, titleSlug, cacheHydrationNonce, user, title, scenes, performanceLanguage]);
 
   const cachedSessionCount = useMemo(
     () =>
@@ -1007,6 +1190,17 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       setComposedStavesByScene({});
     }, []);
 
+  const resolveSceneTitle = useCallback(
+    (sceneKey: string) => {
+      const matched = scenes.find(
+        (sc, idx) => (sc.id || `scene-${idx}`) === sceneKey
+      );
+      if (!matched) return activeScene?.title || sceneKey;
+      return [matched.act, matched.title].filter(Boolean).join(" — ") || sceneKey;
+    },
+    [scenes, activeScene]
+  );
+
   const setRenderedAudio = useCallback(
     (track: RenderedLyriaTrack | null) => {
       setRenderedAudioState(track);
@@ -1015,9 +1209,33 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           track.sceneId ?? activeScene?.id ?? `scene-${activeSceneIndex}`;
         setRenderedSuite((prev) => ({ ...prev, [key]: track }));
         void saveMusicRenderToCache(playCacheKey, key, track);
+        if (user?.uid && track.audioDataUrl) {
+          void saveRenderedAudioToProfile({
+            ownerId: user.uid,
+            playKey: playCacheKey,
+            sceneId: key,
+            kind: "music",
+            audioDataUrl: track.audioDataUrl,
+            mimeType: track.mimeType,
+            title,
+            sceneTitle: resolveSceneTitle(key),
+            model: track.model,
+            language: performanceLanguage,
+            voiceOffsetSec: 0.5,
+            isSharedQuickStart: false,
+          }).catch(() => {});
+        }
       }
     },
-    [activeScene, activeSceneIndex, playCacheKey]
+    [
+      activeScene,
+      activeSceneIndex,
+      playCacheKey,
+      user,
+      title,
+      resolveSceneTitle,
+      performanceLanguage,
+    ]
   );
 
   const setSuiteTrackForScene = useCallback(
@@ -1028,8 +1246,32 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         setRenderedAudioState(track);
       }
       void saveMusicRenderToCache(playCacheKey, sceneKey, track);
+      if (user?.uid && track.audioDataUrl) {
+        void saveRenderedAudioToProfile({
+          ownerId: user.uid,
+          playKey: playCacheKey,
+          sceneId: sceneKey,
+          kind: "music",
+          audioDataUrl: track.audioDataUrl,
+          mimeType: track.mimeType,
+          title,
+          sceneTitle: resolveSceneTitle(sceneKey),
+          model: track.model,
+          language: performanceLanguage,
+          voiceOffsetSec: 0.5,
+          isSharedQuickStart: false,
+        }).catch(() => {});
+      }
     },
-    [activeScene, activeSceneIndex, playCacheKey]
+    [
+      activeScene,
+      activeSceneIndex,
+      playCacheKey,
+      user,
+      title,
+      resolveSceneTitle,
+      performanceLanguage,
+    ]
   );
 
   const setVoiceAudition = useCallback(
@@ -1040,9 +1282,33 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           track.sceneId ?? activeScene?.id ?? `scene-${activeSceneIndex}`;
         setRenderedVoiceSuite((prev) => ({ ...prev, [key]: track }));
         void saveVoiceRenderToCache(playCacheKey, key, track);
+        if (user?.uid && track.audioDataUrl) {
+          void saveRenderedAudioToProfile({
+            ownerId: user.uid,
+            playKey: playCacheKey,
+            sceneId: key,
+            kind: "voice",
+            audioDataUrl: track.audioDataUrl,
+            mimeType: "audio/wav",
+            title,
+            sceneTitle: resolveSceneTitle(key),
+            model: track.mode || "gemini-dramatic-voices",
+            language: track.language || performanceLanguage,
+            voiceOffsetSec: 0.5,
+            isSharedQuickStart: false,
+          }).catch(() => {});
+        }
       }
     },
-    [activeScene, activeSceneIndex, playCacheKey]
+    [
+      activeScene,
+      activeSceneIndex,
+      playCacheKey,
+      user,
+      title,
+      resolveSceneTitle,
+      performanceLanguage,
+    ]
   );
 
   const setVoiceTrackForScene = useCallback(
@@ -1053,8 +1319,32 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         setVoiceAuditionState(track);
       }
       void saveVoiceRenderToCache(playCacheKey, sceneKey, track);
+      if (user?.uid && track.audioDataUrl) {
+        void saveRenderedAudioToProfile({
+          ownerId: user.uid,
+          playKey: playCacheKey,
+          sceneId: sceneKey,
+          kind: "voice",
+          audioDataUrl: track.audioDataUrl,
+          mimeType: "audio/wav",
+          title,
+          sceneTitle: resolveSceneTitle(sceneKey),
+          model: track.mode || "gemini-dramatic-voices",
+          language: track.language || performanceLanguage,
+          voiceOffsetSec: 0.5,
+          isSharedQuickStart: false,
+        }).catch(() => {});
+      }
     },
-    [activeScene, activeSceneIndex, playCacheKey]
+    [
+      activeScene,
+      activeSceneIndex,
+      playCacheKey,
+      user,
+      title,
+      resolveSceneTitle,
+      performanceLanguage,
+    ]
   );
 
   const clearRenderedSuite = useCallback(() => {

@@ -377,6 +377,60 @@ export function StudioAuthGate({
     );
   }
 
+  // Enforce admin account lock immediately for non-admin users
+  const isAccountLocked = Boolean(
+    user && !isAdmin && !membershipLoading && membership?.accountStatus === "locked"
+  );
+
+  if (isAccountLocked) {
+    return (
+      <section
+        data-testid="account-locked-gate"
+        className="velvet-modal mx-auto my-8 max-w-2xl"
+      >
+        <div className="rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-6 shadow-[var(--ui-shadow-elevated)] sm:p-10">
+          <div className="inline-flex items-center gap-2 font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.14em] text-red-500">
+            <Lock className="h-3.5 w-3.5" />
+            <span>Account Temporarily Locked</span>
+          </div>
+          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[var(--ui-ink)]">
+            Workspace Access Is Currently Paused
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-[var(--ui-ink-secondary)]">
+            Access for{" "}
+            <span className="font-medium text-[var(--ui-ink)]">
+              {user.email}
+            </span>{" "}
+            has been locked by a Conservatory administrator.
+          </p>
+          {membership?.lockedReason && (
+            <div className="mt-4 rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-4 text-xs leading-relaxed text-[var(--ui-ink)]">
+              <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--ui-ink-muted)]">
+                Administrator Note
+              </span>
+              <p className="mt-1">{membership.lockedReason}</p>
+            </div>
+          )}
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] px-4 py-2 text-xs font-semibold text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+            >
+              Sign Out
+            </button>
+            <Link
+              href="/"
+              className="px-2 py-2 text-xs text-[var(--ui-ink-muted)] hover:text-[var(--ui-ink)]"
+            >
+              Return Home
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   // Waitlist gate for seat #51+ (non-admin)
   if (isWaitlisted) {
     return (

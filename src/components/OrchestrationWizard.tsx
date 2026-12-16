@@ -23,9 +23,18 @@ import {
   Shuffle,
   Sparkles,
   Square,
+  UploadCloud,
 } from "lucide-react";
-import { useStudio } from "@/context/AppProviders";
-import { normalizePlayCacheKey } from "@/lib/studio-session-cache";
+import { auth } from "@/lib/firebase";
+import { useAuth, useStudio } from "@/context/AppProviders";
+import {
+  publishAllCachedDefaultsToQuickStart,
+  publishHeroAudioToFirestoreProfile,
+} from "@/lib/firestore-audio-service";
+import {
+  isDefaultPresetKeyOrScene,
+  normalizePlayCacheKey,
+} from "@/lib/studio-session-cache";
 import {
   DRAMATIC_VOICE_CAST,
   INSTRUMENTS,
@@ -143,7 +152,11 @@ const STEPS = [
 
 export function OrchestrationWizard() {
   const studio = useStudio();
+  const { user, isAdmin } = useAuth();
   const [step, setStep] = useState(1);
+  const [pinningHero, setPinningHero] = useState(false);
+  const [pinnedHeroKey, setPinnedHeroKey] = useState<string | null>(null);
+  const [publishingQuickStart, setPublishingQuickStart] = useState(false);
   const [genreFilter, setGenreFilter] = useState<"All" | GenreCategory>("All");
   const [musicEngineChoice, setMusicEngineChoice] =
     useState<MusicEngineChoice>("lyria-3-pro-preview");
@@ -2434,6 +2447,196 @@ export function OrchestrationWizard() {
                     )}
                     <span>{audioPlaying ? "Pause" : "Audition Music"}</span>
                   </button>
+                  {isAdmin && user && studio.renderedAudio && (() => {
+                    const currentHeroKey = `${studio.activeScene?.id ?? studio.activeSceneIndex}:${studio.renderedAudio.createdAtIso}`;
+                    const isPinned = pinnedHeroKey === currentHeroKey;
+                    return (
+                    <button
+                      type="button"
+                      data-testid="wizard-set-hero-audio-btn"
+                      disabled={pinningHero}
+                      onClick={() => {
+                        const musicTrack = studio.renderedAudio;
+                        if (!musicTrack?.audioDataUrl || !user?.uid) return;
+                        setPinningHero(true);
+                        setRenderError(null);
+                        setRenderNotice(null);
+                        const playKey = normalizePlayCacheKey(
+                          studio.activeScriptId,
+                          studio.title
+                        );
+                        const sceneId =
+                          musicTrack.sceneId ||
+                          studio.activeScene?.id ||
+                          `scene-${studio.activeSceneIndex}`;
+                        const sceneTitle = studio.activeScene
+                          ? formatSceneForDisplay(studio.activeScene)
+                          : "Act III, Scene 3: The Chapel & The Suspended Blade";
+                        const voiceTrack = studio.voiceAudition;
+                        const lang =
+                          voiceTrack?.language || studio.performanceLanguage;
+                        const langName =
+                          PERFORMANCE_LANGUAGES.find((l) => l.id === lang)
+                            ?.label || lang.toUpperCase();
+                        const label = `${studio.title} · ${sceneTitle}`;
+                        const subtitle = `${langName} · Lyria 3 Pro Orchestra${
+                          voiceTrack?.audioDataUrl ? " & Cast Voices" : ""
+                        }`;
+
+                        void (async () => {
+                          try {
+                            await publishHeroAudioToFirestoreProfile({
+                              ownerId: user.uid,
+                              playKey,
+                              sceneId,
+                              title: studio.title,
+                              sceneTitle,
+                              musicDataUrl: musicTrack.audioDataUrl,
+                              musicMimeType: musicTrack.mimeType,
+                              model: musicTrack.model,
+                              language: lang,
+                              voiceDataUrl: voiceTrack?.audioDataUrl ?? null,
+                              voiceOffsetSec,
+                              isSharedQuickStart: isDefaultPresetKeyOrScene(
+                                playKey,
+                                sceneId
+                              ),
+                            });
+
+                            try {
+                              const idToken =
+                                await auth.currentUser?.getIdToken();
+                              if (idToken) {
+                                const orchBlob = await (
+                                  await fetch(musicTrack.audioDataUrl)
+                                ).blob();
+                                const formData = new FormData();
+                                formData.append(
+                                  "orchestra",
+                                  orchBlob,
+                                  orchBlob.type.includes("wav")
+                                    ? "orchestra.wav"
+                                    : "orchestra.mp3"
+                                );
+                                if (voiceTrack?.audioDataUrl) {
+                                  const voiceBlob = await (
+                                    await fetch(voiceTrack.audioDataUrl)
+                                  ).blob();
+                                  formData.append(
+                                    "voices",
+                                    voiceBlob,
+                                    voiceBlob.type.includes("mpeg") ||
+                                      voiceBlob.type.includes("mp3")
+                                      ? "voices.mp3"
+                                      : "voices.wav"
+                                  );
+                                }
+                                formData.append(
+                                  "voiceOffsetSec",
+                                  String(voiceOffsetSec)
+                                );
+                                formData.append("label", label);
+                                formData.append("subtitle", subtitle);
+
+                                await fetch("/api/hero-audio", {
+                                  method: "POST",
+                                  headers: {
+                                    Authorization: `Bearer ${idToken}`,
+                                  },
+                                  body: formData,
+                                });
+                              }
+                            } catch {
+                              // Firestore cloud profile hero is already saved
+                            }
+
+                            setPinnedHeroKey(currentHeroKey);
+                            setRenderNotice(
+                              `Pinned "${sceneTitle}" to the Front Page Hero (plays on every load).`
+                            );
+                          } catch (err) {
+                            setRenderError(
+                              err instanceof Error
+                                ? err.message
+                                : "Could not pin this recording to the Front Page Hero."
+                            );
+                          } finally {
+                            setPinningHero(false);
+                          }
+                        })();
+                      }}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-accent)] transition-colors hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-50"
+                    >
+                      {pinningHero ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : isPinned ? (
+                        <Check className="h-3.5 w-3.5" />
+                      ) : (
+                        <UploadCloud className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {pinningHero
+                          ? "Setting Hero…"
+                          : isPinned
+                          ? "Front Page Hero Set"
+                          : "Set as Front Page Hero"}
+                      </span>
+                    </button>
+                    );
+                  })()}
+                  {isAdmin && user && (
+                    <button
+                      type="button"
+                      data-testid="wizard-publish-quickstart-btn"
+                      disabled={publishingQuickStart}
+                      onClick={() => {
+                        if (!user?.uid) return;
+                        setPublishingQuickStart(true);
+                        setRenderError(null);
+                        setRenderNotice(
+                          "Publishing cached default-script MP3s, voices, and scores to all user profiles…"
+                        );
+                        void (async () => {
+                          try {
+                            const res =
+                              await publishAllCachedDefaultsToQuickStart(
+                                user.uid,
+                                (status) => setRenderNotice(status)
+                              );
+                            const total =
+                              res.musicPublished +
+                              res.voicePublished +
+                              res.scoresPublished;
+                            setRenderNotice(
+                              total > 0
+                                ? `Quick-Start updated for all profiles: ${res.musicPublished} music MP3(s), ${res.voicePublished} cast voice track(s), and ${res.scoresPublished} composed score(s) shared. Users' own renders remain private.`
+                                : "No cached default-play recordings were found in this browser yet."
+                            );
+                          } catch (err) {
+                            setRenderError(
+                              err instanceof Error
+                                ? err.message
+                                : "Failed to publish default quick-start recordings."
+                            );
+                          } finally {
+                            setPublishingQuickStart(false);
+                          }
+                        })();
+                      }}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] transition-colors hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)] disabled:opacity-50"
+                    >
+                      {publishingQuickStart ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {publishingQuickStart
+                          ? "Sharing Defaults…"
+                          : "Share Cached Defaults to All Profiles"}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}

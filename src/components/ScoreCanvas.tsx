@@ -286,14 +286,14 @@ export function ScoreCanvas({
             y={0}
             width={totalWidth}
             height={topHeaderHeight}
-            fill="#FBF9F5"
+            fill="#F7F7F9"
           />
           <line
             x1={0}
             y1={topHeaderHeight}
             x2={totalWidth}
             y2={topHeaderHeight}
-            stroke="#E5DFD3"
+            stroke="#D8D9E0"
             strokeWidth={1}
           />
 
@@ -342,8 +342,8 @@ export function ScoreCanvas({
                     y={0}
                     width={measureWidth}
                     height={totalHeight}
-                    fill="#7C2D36"
-                    fillOpacity={0.055}
+                    fill="#FF6200"
+                    fillOpacity={0.075}
                   />
                 )}
                 <line
@@ -351,7 +351,7 @@ export function ScoreCanvas({
                   y1={0}
                   x2={x}
                   y2={topHeaderHeight}
-                  stroke="#E5DFD3"
+                  stroke="#D8D9E0"
                   strokeWidth={1}
                 />
                 <text
@@ -477,7 +477,7 @@ export function ScoreCanvas({
                 >
                   <div className="flex flex-col justify-center pr-2">
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="truncate font-display text-[15px] font-semibold leading-tight text-[#1C1917]">
+                      <span className="truncate font-display text-[15px] font-semibold leading-tight text-[#111214]">
                         {stave.actorName}
                       </span>
                       <div className="flex shrink-0 items-center gap-1">
@@ -488,7 +488,7 @@ export function ScoreCanvas({
                               onOpenPsychometricDrawer(stave.actorId)
                             }
                             title={`Edit ${stave.actorName} vocal soloist & McKenney-Lacan psychometrics`}
-                            className="rounded border border-[#E5DFD3] bg-[#FBF9F5] p-0.5 text-[#8A692C] transition-colors hover:border-[#7C2D36] hover:text-[#7C2D36]"
+                            className="rounded border border-[#D8D9E0] bg-[#F7F7F9] p-0.5 text-[#52555E] transition-colors hover:border-[#D94E04] hover:text-[#D94E04]"
                           >
                             <SlidersHorizontal className="h-3 w-3" />
                           </button>
@@ -499,8 +499,8 @@ export function ScoreCanvas({
                           title={`Solo ${stave.actorName}`}
                           className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
                             isSolo
-                              ? "border-[#7C2D36] bg-[#7C2D36] text-[#FBF9F5]"
-                              : "border-[#E5DFD3] bg-[#FBF9F5] text-[#57534E] hover:border-[#7C2D36]"
+                              ? "border-[#D94E04] bg-[#D94E04] text-white"
+                              : "border-[#D8D9E0] bg-[#F7F7F9] text-[#52555E] hover:border-[#D94E04]"
                           }`}
                         >
                           S
@@ -515,8 +515,8 @@ export function ScoreCanvas({
                           }
                           className={`rounded border p-0.5 transition-colors ${
                             isMuted
-                              ? "border-[#7C2D36] bg-[#7C2D36]/10 text-[#7C2D36]"
-                              : "border-[#E5DFD3] bg-[#FBF9F5] text-[#57534E] hover:text-[#1C1917]"
+                              ? "border-[#D94E04] bg-[#FF6200]/10 text-[#D94E04]"
+                              : "border-[#D8D9E0] bg-[#F7F7F9] text-[#52555E] hover:text-[#111214]"
                           }`}
                         >
                           {isMuted ? (
@@ -527,7 +527,7 @@ export function ScoreCanvas({
                         </button>
                       </div>
                     </div>
-                    <span className="truncate text-[11px] font-semibold text-[#7C2D36]">
+                    <span className="truncate text-[11px] font-semibold text-[#D94E04]">
                       {stave.instrument.name} ·{" "}
                       {stave.instrument.clef === "treble" ? "Treble" : "Bass"}
                     </span>
@@ -549,8 +549,8 @@ export function ScoreCanvas({
                         <span
                           className={`truncate text-[10px] ${
                             isVocal
-                              ? "font-semibold text-[#8A692C]"
-                              : "text-[#78716C]"
+                              ? "font-semibold text-[#3F434D]"
+                              : "text-[#6B6F7B]"
                           }`}
                         >
                           {isVocal
@@ -566,7 +566,7 @@ export function ScoreCanvas({
                     {showCalculus && stave.psychometricDossier && (() => {
                       const dossier = stave.psychometricDossier;
                       return (
-                        <div className="mt-1 border-t border-[#E5DFD3] pt-1 font-mono-tabular text-[9.5px] leading-snug text-[#44403C]">
+                        <div className="mt-1 border-t border-[#D8D9E0] pt-1 font-mono-tabular text-[9.5px] leading-snug text-[#474A54]">
                           <div
                             tabIndex={0}
                             onMouseEnter={(e) =>
@@ -584,7 +584,7 @@ export function ScoreCanvas({
                               )
                             }
                             onBlur={hideTooltip}
-                            className="-mx-0.5 cursor-help truncate rounded px-0.5 font-semibold text-[#7C2D36] underline decoration-dotted decoration-[#C98D94]/80 underline-offset-2 transition-colors hover:bg-[#7C2D36]/10 focus:bg-[#7C2D36]/10 focus:outline-none"
+                            className="-mx-0.5 cursor-help truncate rounded px-0.5 font-semibold text-[#D94E04] underline decoration-dotted decoration-[#FF8A47]/80 underline-offset-2 transition-colors hover:bg-[#FF6200]/10 focus:bg-[#FF6200]/10 focus:outline-none"
                           >
                             {dossier.discourseSpec.code} ·{" "}
                             {dossier.discourseSpec.matheme}
@@ -860,7 +860,7 @@ export function ScoreCanvas({
                             fontSize={12}
                             fontWeight={700}
                             fontStyle="italic"
-                            fill="#7C2D36"
+                            fill="#D94E04"
                             style={{ fontFamily: "var(--font-display)" }}
                           >
                             {measure.dynamic}
@@ -944,10 +944,10 @@ export function ScoreCanvas({
                             currentBeat <
                               note.startBeat +
                                 Math.max(0.25, note.durationBeats);
-                          const noteStroke = isSounding ? "#7C2D36" : "#1C1917";
+                          const noteStroke = isSounding ? "#D94E04" : "#111214";
                           const noteFill = isHollow
                             ? isSounding
-                              ? "#FDF2F3"
+                              ? "#FFF2E8"
                               : "#FFFFFF"
                             : noteStroke;
 
@@ -980,8 +980,8 @@ export function ScoreCanvas({
                                   cx={nx}
                                   cy={ny}
                                   r={9.5}
-                                  fill="#7C2D36"
-                                  fillOpacity={0.18}
+                                  fill="#FF6200"
+                                  fillOpacity={0.2}
                                 />
                               )}
                               {ledgers.map((l) => (
@@ -1084,7 +1084,7 @@ export function ScoreCanvas({
                                   textAnchor="middle"
                                   fontSize={11}
                                   fontWeight={700}
-                                  fill="#7C2D36"
+                                  fill="#D94E04"
                                 >
                                   ^
                                 </text>
@@ -1101,7 +1101,7 @@ export function ScoreCanvas({
                             fontSize={12}
                             fontStyle="italic"
                             fontWeight={isCurrentBar ? 700 : 500}
-                            fill={isCurrentBar ? "#7C2D36" : "#1C1917"}
+                            fill={isCurrentBar ? "#D94E04" : "#111214"}
                             style={{ fontFamily: "var(--font-display)" }}
                           >
                             {measure.lyricPhrase.length > 28
@@ -1126,26 +1126,26 @@ export function ScoreCanvas({
                             inspectedCell?.actorId === stave.actorId &&
                             inspectedCell?.measureIndex === mIdx;
                           const stripFill = isInspected
-                            ? "#F5E7E9"
+                            ? "#FFF0E6"
                             : isStripHovered
-                            ? "#F7F1E6"
+                            ? "#EFEFF4"
                             : calc.isScansion
-                            ? "#FDF3F4"
-                            : "#FBF9F5";
+                            ? "#FFF6F0"
+                            : "#F7F7F9";
                           const stripStroke = isInspected
-                            ? "#7C2D36"
+                            ? "#D94E04"
                             : isStripHovered
-                            ? "#8A692C"
+                            ? "#FF6200"
                             : calc.isScansion
-                            ? "#C98D94"
-                            : "#E5DFD3";
+                            ? "#FF8A47"
+                            : "#D8D9E0";
                           const primaryColor = calc.isScansion
-                            ? "#7C2D36"
+                            ? "#D94E04"
                             : calc.pointDeCapiton
-                            ? "#8A692C"
+                            ? "#474A54"
                             : calc.borromeanJ > 0.35
                             ? "#1E3A8A"
-                            : "#292524";
+                            : "#111214";
 
                           const maxCharsRow1 = engravingTier === "full" ? 36 : 26;
                           const row1Text =
@@ -1294,19 +1294,19 @@ export function ScoreCanvas({
           <div
             role="tooltip"
             style={{ left: `${left}px`, top: `${top}px`, width: `${tooltipW}px` }}
-            className="pointer-events-none fixed z-[120] rounded-md border border-[#44403C] bg-[#1C1917]/[0.97] p-3 text-[#FBF9F5] shadow-2xl backdrop-blur-sm"
+            className="pointer-events-none fixed z-[120] rounded-md border border-[#2E323C] bg-[#111214]/[0.97] p-3 text-[#F6F7F9] shadow-2xl backdrop-blur-md"
           >
-            <div className="flex items-baseline justify-between gap-2 border-b border-[#44403C]/80 pb-1.5">
+            <div className="flex items-baseline justify-between gap-2 border-b border-[#2E323C]/90 pb-1.5">
               <div className="min-w-0">
-                <div className="font-mono-tabular text-[9px] font-semibold uppercase tracking-[0.14em] text-[#D4B475]">
+                <div className="font-mono-tabular text-[9px] font-semibold uppercase tracking-[0.14em] text-[#FF7A29]">
                   {hoveredTooltip.data.category}
                 </div>
-                <div className="truncate font-display text-[13.5px] font-semibold leading-snug text-[#FBF9F5]">
+                <div className="truncate font-display text-[13.5px] font-semibold leading-snug text-[#F6F7F9]">
                   {hoveredTooltip.data.title}
                 </div>
               </div>
               {hoveredTooltip.data.subtitle && (
-                <div className="shrink-0 rounded border border-[#44403C] bg-[#292524] px-1.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-[#E8A5AD]">
+                <div className="shrink-0 rounded border border-[#2E323C] bg-[#1C1E25] px-1.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-[#FF9B5C]">
                   {hoveredTooltip.data.subtitle}
                 </div>
               )}
@@ -1316,12 +1316,12 @@ export function ScoreCanvas({
               {hoveredTooltip.data.items.map((item, idx) => {
                 const badgeTone =
                   item.accent === "crimson"
-                    ? "border-[#7C2D36] bg-[#7C2D36]/25 text-[#F4B4BC]"
+                    ? "border-[#FF6200]/70 bg-[#FF6200]/20 text-[#FFA366]"
                     : item.accent === "gold"
-                    ? "border-[#8A692C] bg-[#8A692C]/25 text-[#E8CF96]"
+                    ? "border-[#646978] bg-[#262932] text-[#D8DAE2]"
                     : item.accent === "navy"
                     ? "border-[#3B5998] bg-[#1E3A8A]/35 text-[#BFDBFE]"
-                    : "border-[#57534E] bg-[#292524] text-[#E7E5E4]";
+                    : "border-[#3B3F4C] bg-[#1C1E25] text-[#E3E5EC]";
 
                 return (
                   <div
@@ -1334,10 +1334,10 @@ export function ScoreCanvas({
                       {item.symbol}
                     </span>
                     <div className="min-w-0">
-                      <div className="font-semibold text-[#FBF9F5]">
+                      <div className="font-semibold text-[#F6F7F9]">
                         {item.label}
                       </div>
-                      <div className="text-[10.5px] leading-relaxed text-[#D6D3D1]">
+                      <div className="text-[10.5px] leading-relaxed text-[#B4B8C4]">
                         {item.detail}
                       </div>
                     </div>
@@ -1347,7 +1347,7 @@ export function ScoreCanvas({
             </div>
 
             {hoveredTooltip.data.footer && (
-              <div className="mt-2 border-t border-[#44403C]/80 pt-1.5 font-mono-tabular text-[9.5px] text-[#A8A29E]">
+              <div className="mt-2 border-t border-[#2E323C]/90 pt-1.5 font-mono-tabular text-[9.5px] text-[#8A8F9E]">
                 {hoveredTooltip.data.footer}
               </div>
             )}

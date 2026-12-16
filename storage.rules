@@ -1,0 +1,66 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default-deny safety net
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'mckenneyengineers@gmail.com';
+    }
+
+    function isAllowedVaultContentType(ct) {
+      return ct != null && (
+        ct.matches('^audio/(mpeg|mp3|wav|x-wav|ogg|flac|mp4|aac|webm|midi|x-midi)$')
+        || ct.matches('^video/(mp4|webm|quicktime)$')
+        || ct.matches('^image/(png|jpeg|jpg|webp)$')
+        || ct == 'application/pdf'
+        || ct == 'application/octet-stream'
+        || ct == 'text/plain'
+      );
+    }
+
+    // Owner-isolated Large File Vault (up to 500 MiB per file)
+    match /users/{userId}/vault/{fileId}/{fileName} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow write: if isVerifiedUser()
+        && request.auth.uid == userId
+        && fileId.size() <= 128
+        && fileName.size() <= 200
+        && (
+          request.resource == null
+          || (
+            request.resource.size > 0
+            && request.resource.size <= 524288000
+            && isAllowedVaultContentType(request.resource.contentType)
+          )
+        );
+    }
+
+    // Admin-published Front Page Hero Audio (public read, admin write only)
+    match /public/hero/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && fileName.size() <= 200
+        && (
+          request.resource == null
+          || (
+            request.resource.size > 0
+            && request.resource.size <= 104857600
+            && request.resource.contentType != null
+            && request.resource.contentType.matches('^audio/(mpeg|mp3|wav|x-wav)$')
+          )
+        );
+    }
+  }
+}

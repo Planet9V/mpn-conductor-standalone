@@ -1583,7 +1583,8 @@ Every hidden ledger shall answer before this court adjourns.
 
     const obsidian = getUiThemeDefinition("obsidian");
     expect(obsidian.isDarkChrome).toBe(true);
-    expect(obsidian.swatches.scorePaper).toBe("#FCFBF8");
+    expect(obsidian.swatches.scorePaper).toBe("#FAFAF8");
+    expect(obsidian.swatches.accent).toBe("#FF6A14");
     expect(getUiThemeDefinition("cupertino").swatches.scorePaper).toBe("#FFFFFF");
     expect(getUiThemeDefinition("monolith").swatches.scorePaper).toBe("#FFFFFF");
   });

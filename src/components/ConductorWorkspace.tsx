@@ -2827,7 +2827,13 @@ export function ConductorWorkspace() {
         mode={dawMode}
         onSelectMode={handleSelectDawMode}
         pinScoreSplit={pinScoreSplit}
-        onTogglePinScoreSplit={() => setPinScoreSplit((v) => !v)}
+        onTogglePinScoreSplit={() => {
+          setPinScoreSplit((prev) => {
+            const next = !prev;
+            if (next) setScoreCardOpen(true);
+            return next;
+          });
+        }}
         isGenerating={isGenerating}
         generationProgressPct={generationProgressPct}
         generationLabel={renderStage || activeGenerationTitle}

@@ -69,6 +69,7 @@ import {
   type SavedConcertFilm,
   type SavedVisualAsset,
 } from "@/lib/studio-session-cache";
+import { uploadLargeProfileFile } from "@/lib/large-file-storage";
 import {
   MPNPlaybackEngine,
   renderScoreToWavDataUrl,
@@ -1688,6 +1689,30 @@ export function ObservatoryWorkspace() {
       };
 
       await saveVisualAsset(asset);
+      if (userUid && asset.dataUrl) {
+        void (async () => {
+          try {
+            const plateBlob = await (await fetch(asset.dataUrl)).blob();
+            const ext = asset.mimeType.includes("webp")
+              ? "webp"
+              : asset.mimeType.includes("jpeg") || asset.mimeType.includes("jpg")
+              ? "jpg"
+              : "png";
+            await uploadLargeProfileFile({
+              ownerId: userUid,
+              file: plateBlob,
+              fileName: `${asset.name}.${ext}`,
+              mimeType: asset.mimeType || "image/png",
+              category: "stage_visual",
+              playKey: asset.playKey,
+              description: `${asset.playTitle} · ${asset.scopeLabel}`,
+              deterministicKey: `vis_${asset.key}`,
+            });
+          } catch {
+            // Best-effort cloud backup alongside local vault
+          }
+        })();
+      }
       setActivePlate(asset);
       setLayers((prev) => ({ ...prev, showCinemaBackdrop: true }));
       if (visualMode === "cinema") {
@@ -2114,6 +2139,25 @@ export function ObservatoryWorkspace() {
     };
 
     await saveConcertFilm(savedFilm);
+    if (userUid && recordedBlob.size > 0) {
+      void (async () => {
+        try {
+          const ext = savedFilm.mimeType.includes("mp4") ? "mp4" : "webm";
+          await uploadLargeProfileFile({
+            ownerId: userUid,
+            file: recordedBlob,
+            fileName: `${savedFilm.name}.${ext}`,
+            mimeType: savedFilm.mimeType || "video/webm",
+            category: "concert_film",
+            playKey: savedFilm.playKey,
+            description: `${savedFilm.venueLabel || "Observatory"} · ${savedFilm.resolutionLabel}`,
+            deterministicKey: `film_${savedFilm.key}`,
+          });
+        } catch {
+          // Best-effort cloud backup alongside local vault
+        }
+      })();
+    }
     await refreshLibraryAndVault();
     setVaultTab("films");
     setPreviewFilmUrl({
@@ -2250,7 +2294,7 @@ export function ObservatoryWorkspace() {
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
+    <div className="w-full">
       {/* Observatory Header & Scope Bar */}
       <div className="mb-5 flex flex-col gap-4 border-b border-[var(--ui-border)] pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div>

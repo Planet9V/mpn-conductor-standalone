@@ -100,7 +100,7 @@ export function DialecticTopologyPanel({
       : "text-[var(--ui-ink)]";
 
   return (
-    <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5">
+    <section className="arch-card rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ui-border)] pb-3.5">
         <div>
           <div className="flex items-center gap-2">
@@ -261,7 +261,7 @@ export function DialecticTopologyPanel({
                   markerHeight="5"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#7C2D36" />
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ui-accent-vivid)" />
                 </marker>
                 <marker
                   id="arrow-explicit"
@@ -272,7 +272,7 @@ export function DialecticTopologyPanel({
                   markerHeight="5"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#1C1917" />
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ui-ink)" />
                 </marker>
                 <marker
                   id="arrow-implicit"
@@ -283,7 +283,7 @@ export function DialecticTopologyPanel({
                   markerHeight="5"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#8A692C" />
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ui-accent-secondary)" />
                 </marker>
               </defs>
 
@@ -293,7 +293,7 @@ export function DialecticTopologyPanel({
                 cy={128}
                 r={88}
                 fill="none"
-                stroke="#E5DFD3"
+                stroke="var(--ui-border)"
                 strokeDasharray="3 4"
                 strokeWidth={1}
               />
@@ -319,10 +319,10 @@ export function DialecticTopologyPanel({
 
                 const stroke =
                   edge.relationType === "tension_bond"
-                    ? "#7C2D36"
+                    ? "var(--ui-accent-vivid)"
                     : edge.relationType === "implicit_reference"
-                    ? "#8A692C"
-                    : "#1C1917";
+                    ? "var(--ui-accent-secondary)"
+                    : "var(--ui-ink)";
                 const marker =
                   edge.relationType === "tension_bond"
                     ? "url(#arrow-tension)"
@@ -373,21 +373,21 @@ export function DialecticTopologyPanel({
                         prev === node.actor.name ? null : node.actor.name
                       )
                     }
-                    className="cursor-pointer"
+                    className="topology-node-interactive cursor-pointer"
                   >
                     <circle
                       cx={node.x}
                       cy={node.y}
                       r={18}
-                      fill={isSelected ? "#7C2D36" : "#FFFFFF"}
-                      stroke={node.dtComp >= 0.6 ? "#7C2D36" : "#1C1917"}
+                      fill={isSelected ? "var(--ui-accent)" : "var(--ui-surface)"}
+                      stroke={node.dtComp >= 0.6 ? "var(--ui-accent-vivid)" : "var(--ui-ink)"}
                       strokeWidth={isSelected ? 2 : 1.4}
                     />
                     <text
                       x={node.x}
                       y={node.y + 3}
                       textAnchor="middle"
-                      fill={isSelected ? "#FBF9F5" : "#1C1917"}
+                      fill={isSelected ? "var(--ui-accent-ink)" : "var(--ui-ink)"}
                       fontSize="9"
                       fontWeight="600"
                       fontFamily="var(--font-mono), monospace"
@@ -398,7 +398,7 @@ export function DialecticTopologyPanel({
                       x={node.x}
                       y={node.y + 30}
                       textAnchor="middle"
-                      fill="#1C1917"
+                      fill="var(--ui-ink)"
                       fontSize="10"
                       fontWeight="600"
                     >
@@ -445,7 +445,7 @@ export function DialecticTopologyPanel({
                 {visibleInteractions.map((edge) => (
                   <div
                     key={edge.id}
-                    className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 text-xs"
+                    className="glow-outline-hover rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 text-xs"
                   >
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <div className="font-semibold text-[var(--ui-ink)]">
@@ -497,7 +497,7 @@ export function DialecticTopologyPanel({
                 <th className="py-2 pl-2">Dominant Cognitive Biases</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5DFD3]">
+            <tbody className="divide-y divide-[var(--ui-border)]">
               {actors.map((actor) => {
                 const ocean =
                   actor.ocean ?? deriveDefaultOceanFromDisc(actor.disc);

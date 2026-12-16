@@ -57,11 +57,110 @@ describe("Firestore Security Rules & Blueprint Synchronicity", () => {
         "/programs/{programId}",
         "/voiceAnalyses/{analysisId}",
         "/roadmapProgress/{userId}",
+        "/renderedAudio/{assetId}",
+        "/renderedAudio/{assetId}/chunks/{chunkId}",
+        "/quickStartScores/{scoreId}",
+        "/profileFiles/{fileId}",
+        "/profileFiles/{fileId}/chunks/{chunkId}",
+        "/adminEmailConfig/{configId}",
+        "/adminEmailLogs/{logId}",
+        "/adminApiKeys/{keyId}",
+        "/siteAnalytics/{dateKey}",
       ])
     );
     for (const path of collections) {
       expect(rules).toContain(`match ${path}`);
     }
+  });
+
+  it("protects /renderedAudio, binary chunks, and /quickStartScores with owner isolation and admin-only hero/quick-start publishing", () => {
+    const audioBlockMatch = rules.match(
+      /match \/renderedAudio\/\{assetId\}\s*\{[\s\S]*?\n\s{4}\}/
+    );
+    expect(audioBlockMatch).not.toBeNull();
+    const audioBlock = audioBlockMatch![0];
+    expect(audioBlock).toContain("isValidRenderedAudioAsset(incoming())");
+    expect(audioBlock).toContain("incoming().isPublicHero == false || isAdmin()");
+    expect(audioBlock).toContain("incoming().isSharedQuickStart == false || isAdmin()");
+    expect(audioBlock).toContain("existing().ownerId == request.auth.uid");
+    expect(audioBlock).toContain("(isSignedIn() && resource.data.isSharedQuickStart == true)");
+
+    const chunksBlockMatch = rules.match(
+      /match \/renderedAudio\/\{assetId\}\/chunks\/\{chunkId\}\s*\{[\s\S]*?\n\s{4}\}/
+    );
+    expect(chunksBlockMatch).not.toBeNull();
+    const chunksBlock = chunksBlockMatch![0];
+    expect(chunksBlock).toContain("isValidRenderedAudioChunk(incoming())");
+    expect(chunksBlock).toContain("isPublicHero == true");
+    expect(chunksBlock).toContain("isSharedQuickStart == true");
+    expect(rules).toContain("data.payload is bytes && data.payload.size() >= 1 && data.payload.size() <= 524288");
+
+    const quickStartMatch = rules.match(
+      /match \/quickStartScores\/\{scoreId\}\s*\{[\s\S]*?\n\s{4}\}/
+    );
+    expect(quickStartMatch).not.toBeNull();
+    const quickStartBlock = quickStartMatch![0];
+    expect(quickStartBlock).toContain("isValidQuickStartScore(incoming())");
+    expect(quickStartBlock).toContain("isSignedIn() && resource.data.isSharedQuickStart == true");
+    expect(quickStartBlock).toContain("isAdmin()");
+  });
+
+  it("protects /profileFiles large file vault and Firebase storage.rules with owner isolation and MIME allowlists", () => {
+    const filesBlockMatch = rules.match(
+      /match \/profileFiles\/\{fileId\}\s*\{[\s\S]*?\n\s{4}\}/
+    );
+    expect(filesBlockMatch).not.toBeNull();
+    const filesBlock = filesBlockMatch![0];
+    expect(filesBlock).toContain("isValidProfileFile(incoming())");
+    expect(filesBlock).toContain("existing().ownerId == request.auth.uid");
+    expect(filesBlock).toContain("resource.data.ownerId == request.auth.uid");
+
+    const fileChunksMatch = rules.match(
+      /match \/profileFiles\/\{fileId\}\/chunks\/\{chunkId\}\s*\{[\s\S]*?\n\s{4}\}/
+    );
+    expect(fileChunksMatch).not.toBeNull();
+    const fileChunksBlock = fileChunksMatch![0];
+    expect(fileChunksBlock).toContain("isValidProfileFileChunk(incoming())");
+    expect(fileChunksBlock).toContain("get(/databases/$(database)/documents/profileFiles/$(fileId)).data.ownerId == request.auth.uid");
+
+    const storageRules = readFileSync(resolve(process.cwd(), "storage.rules"), "utf8");
+    expect(storageRules).toContain("allow read, write: if false;");
+    expect(storageRules).toContain("match /users/{userId}/vault/{fileId}/{fileName}");
+    expect(storageRules).toContain("request.resource.size <= 524288000");
+    expect(storageRules).toContain("isAllowedVaultContentType(request.resource.contentType)");
+  });
+
+  it("restricts admin email config, immutable email logs, hashed API keys, and site analytics strictly to verified admin", () => {
+    const emailCfgBlock = rules.match(
+      /match \/adminEmailConfig\/\{configId\}\s*\{[\s\S]*?\n\s{4}\}/
+    )?.[0];
+    expect(emailCfgBlock).toBeDefined();
+    expect(emailCfgBlock).toContain("isAdmin()");
+    expect(emailCfgBlock).toContain("isValidAdminEmailConfig(incoming())");
+
+    const emailLogsBlock = rules.match(
+      /match \/adminEmailLogs\/\{logId\}\s*\{[\s\S]*?\n\s{4}\}/
+    )?.[0];
+    expect(emailLogsBlock).toBeDefined();
+    expect(emailLogsBlock).toContain("isAdmin()");
+    expect(emailLogsBlock).toContain("allow update: if false;");
+    expect(emailLogsBlock).toContain("isValidAdminEmailLog(incoming())");
+
+    const apiKeysBlock = rules.match(
+      /match \/adminApiKeys\/\{keyId\}\s*\{[\s\S]*?\n\s{4}\}/
+    )?.[0];
+    expect(apiKeysBlock).toBeDefined();
+    expect(apiKeysBlock).toContain("isAdmin()");
+    expect(apiKeysBlock).toContain("incoming().keyHash == existing().keyHash");
+    expect(apiKeysBlock).toContain("incoming().keyPrefix == existing().keyPrefix");
+    expect(rules).toContain("data.keyHash.matches('^[a-f0-9]{64}$')");
+
+    const analyticsBlock = rules.match(
+      /match \/siteAnalytics\/\{dateKey\}\s*\{[\s\S]*?\n\s{4}\}/
+    )?.[0];
+    expect(analyticsBlock).toBeDefined();
+    expect(analyticsBlock).toContain("isAdmin()");
+    expect(analyticsBlock).toContain("isValidSiteAnalyticsDay(incoming())");
   });
 
   it("enforces volumetric payload caps synchronized with firebase-blueprint.json", () => {
