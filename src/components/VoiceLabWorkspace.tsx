@@ -14,6 +14,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useAuth, useStudio } from "@/context/AppProviders";
+import { postJsonWithRetry } from "@/lib/safe-fetch";
 import {
   recommendInstrumentsForDISC,
   type PsychometricState,
@@ -377,26 +378,22 @@ export function VoiceLabWorkspace() {
         blobToBase64(audioBlob),
       ]);
 
-      const res = await fetch("/api/analyze-voice", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          audioBase64: base64,
-          mimeType: audioBlob.type || "audio/webm",
-          durationSeconds,
-          acousticMetrics: metrics,
-          label,
-        }),
-      });
-
-      const data = (await res.json()) as {
+      const res = await postJsonWithRetry<{
         transcript?: string;
         rationale?: string;
         recommendedStyleId?: string;
         recommendedVocalStyle?: VocalStyle;
         psychometrics?: PsychometricState;
         error?: string;
-      };
+      }>("/api/analyze-voice", {
+        audioBase64: base64,
+        mimeType: audioBlob.type || "audio/webm",
+        durationSeconds,
+        acousticMetrics: metrics,
+        label,
+      });
+
+      const data = res.data;
       if (!res.ok || !data.psychometrics) {
         throw new Error(data.error || "Voice psychometric analysis failed.");
       }

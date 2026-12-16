@@ -1,3 +1,5 @@
+import { auth } from "./firebase";
+
 /**
  * Safely parses a fetch Response as JSON, defending against HTML gateway/proxy
  * pages (including HTTP 200 interstitials and 502/503/504 pages) that would
@@ -46,6 +48,83 @@ function isHtmlGatewayResponse(res: Response): boolean {
   return false;
 }
 
+export interface MpnCreditSpendEventDetail {
+  actionKey: string;
+  creditCost: number;
+  remainingCredits: number;
+  endpoint: string;
+}
+
+const CLIENT_META_KEY = "mpn_client_membership_meta";
+
+export function setClientMembershipHeadersMeta(meta: {
+  tier: string;
+  creditsUsed: number;
+} | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!meta) {
+      window.sessionStorage.removeItem(CLIENT_META_KEY);
+    } else {
+      window.sessionStorage.setItem(CLIENT_META_KEY, JSON.stringify(meta));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function getAuthRequestHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {};
+  if (typeof window === "undefined") return headers;
+
+  try {
+    const currentUser = auth?.currentUser;
+    if (currentUser) {
+      const idToken = await currentUser.getIdToken();
+      if (idToken) {
+        headers["Authorization"] = `Bearer ${idToken}`;
+      }
+    }
+  } catch {
+    // Proceed without token; server guard will return structured 401 if required
+  }
+
+  try {
+    const raw = window.sessionStorage.getItem(CLIENT_META_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { tier?: string; creditsUsed?: number };
+      if (parsed.tier) headers["X-MPN-Plan-Tier"] = String(parsed.tier);
+      if (typeof parsed.creditsUsed === "number" && Number.isFinite(parsed.creditsUsed)) {
+        headers["X-MPN-Credits-Used"] = String(Math.max(0, Math.round(parsed.creditsUsed)));
+      }
+    }
+  } catch {
+    // Ignore malformed session cache
+  }
+
+  return headers;
+}
+
+function broadcastQuotaUpdateIfPresent(res: Response, endpoint: string): void {
+  if (typeof window === "undefined") return;
+  const costHeader = res.headers.get("x-mpn-credit-cost");
+  const actionHeader = res.headers.get("x-mpn-action-key");
+  const remHeader = res.headers.get("x-mpn-credits-remaining");
+  if (!costHeader || !actionHeader || !res.ok) return;
+
+  const creditCost = Number(costHeader);
+  const remainingCredits = Number(remHeader ?? "0");
+  if (!Number.isFinite(creditCost) || creditCost <= 0) return;
+
+  const detail: MpnCreditSpendEventDetail = {
+    actionKey: actionHeader,
+    creditCost,
+    remainingCredits: Number.isFinite(remainingCredits) ? remainingCredits : 0,
+    endpoint,
+  };
+  window.dispatchEvent(new CustomEvent<MpnCreditSpendEventDetail>("mpn-credits-updated", { detail }));
+}
+
 /**
  * Performs a JSON POST request with automatic retry + backoff if an upstream
  * proxy returns a transient HTML page (HTTP 200, 502, 503, or 504) or drops
@@ -61,6 +140,7 @@ export async function postJsonWithRetry<T>(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let res: Response;
+    const authHeaders = await getAuthRequestHeaders();
     try {
       res = await fetch(url, {
         method: "POST",
@@ -68,6 +148,7 @@ export async function postJsonWithRetry<T>(
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
+          ...authHeaders,
         },
         body: serialized,
       });
@@ -89,6 +170,7 @@ export async function postJsonWithRetry<T>(
       continue;
     }
 
+    broadcastQuotaUpdateIfPresent(res, url);
     const data = await parseJsonSafely<T>(res);
     return { ok: res.ok, status: res.status, data };
   }

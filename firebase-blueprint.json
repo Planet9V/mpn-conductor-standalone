@@ -491,6 +491,111 @@
         }
       },
       "required": ["ownerId", "name", "config", "createdAt", "updatedAt"]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Global platform configuration such as the 50-seat Founding Cohort registration counter and waitlist toggle.",
+      "type": "object",
+      "properties": {
+        "founderCap": { "type": "number" },
+        "founderCount": { "type": "number" },
+        "waitlistOpen": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["founderCap", "founderCount", "waitlistOpen", "updatedAt"]
+    },
+    "MembershipRecord": {
+      "title": "MembershipRecord",
+      "description": "Per-user SaaS membership tier, Founding Cohort seat number, monthly AI credit limit, usage meter, and bonus credits.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 140 },
+        "tier": {
+          "type": "string",
+          "enum": ["admin", "founder", "creator", "pro", "ensemble", "waitlist"]
+        },
+        "billingCycle": {
+          "type": "string",
+          "enum": ["none", "monthly", "annual"]
+        },
+        "founderSeatNumber": { "type": "number" },
+        "monthlyCreditLimit": { "type": "number" },
+        "creditsUsedThisMonth": { "type": "number" },
+        "bonusCredits": { "type": "number" },
+        "billingPeriodKey": { "type": "string", "minLength": 7, "maxLength": 7 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "email",
+        "displayName",
+        "tier",
+        "billingCycle",
+        "founderSeatNumber",
+        "monthlyCreditLimit",
+        "creditsUsedThisMonth",
+        "bonusCredits",
+        "billingPeriodKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UsageEvent": {
+      "title": "UsageEvent",
+      "description": "Owner-scoped audit trail of metered Gemini AI API actions and credits consumed.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actionKey": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "credits": { "type": "number" },
+        "endpoint": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "actionKey", "credits", "endpoint", "createdAt"]
+    },
+    "WaitlistEntry": {
+      "title": "WaitlistEntry",
+      "description": "Waitlist registration captured when the 50-seat Founding Cohort is full.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 140 },
+        "note": { "type": "string", "maxLength": 500 },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "invited", "admitted"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "email",
+        "displayName",
+        "note",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -521,6 +626,22 @@
     "/cinemaPresets/{presetId}": {
       "schema": { "$ref": "#/entities/CinemaPreset" },
       "description": "Owner-scoped Observatory 3D Cinema Director presets synced across sessions."
+    },
+    "/systemConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "Global platform configuration including the 50-seat Founding Cohort counter."
+    },
+    "/memberships/{userId}": {
+      "schema": { "$ref": "#/entities/MembershipRecord" },
+      "description": "Per-user SaaS subscription tier, Founder seat number, and monthly AI credit usage meter."
+    },
+    "/usageEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/UsageEvent" },
+      "description": "Owner-scoped audit log of Gemini AI credit spend events."
+    },
+    "/waitlist/{entryId}": {
+      "schema": { "$ref": "#/entities/WaitlistEntry" },
+      "description": "Waitlist entries captured once the 50-seat Founding Cohort reaches capacity."
     }
   }
 }

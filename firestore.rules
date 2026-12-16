@@ -16,6 +16,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'mckenneyengineers@gmail.com';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -280,6 +284,62 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSystemConfig(data) {
+      return data.keys().hasAll(['founderCap', 'founderCount', 'waitlistOpen', 'updatedAt'])
+        && data.keys().hasOnly(['founderCap', 'founderCount', 'waitlistOpen', 'updatedAt'])
+        && data.founderCap is int && data.founderCap >= 0 && data.founderCap <= 10000
+        && data.founderCount is int && data.founderCount >= 0 && data.founderCount <= 10000
+        && data.waitlistOpen is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMembership(data) {
+      return data.keys().hasAll([
+          'ownerId', 'email', 'displayName', 'tier', 'billingCycle',
+          'founderSeatNumber', 'monthlyCreditLimit', 'creditsUsedThisMonth',
+          'bonusCredits', 'billingPeriodKey', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'email', 'displayName', 'tier', 'billingCycle',
+          'founderSeatNumber', 'monthlyCreditLimit', 'creditsUsedThisMonth',
+          'bonusCredits', 'billingPeriodKey', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.email is string && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 140
+        && data.tier in ['admin', 'founder', 'creator', 'pro', 'ensemble', 'waitlist']
+        && data.billingCycle in ['none', 'monthly', 'annual']
+        && data.founderSeatNumber is int && data.founderSeatNumber >= 0 && data.founderSeatNumber <= 10000
+        && data.monthlyCreditLimit is int && data.monthlyCreditLimit >= 0 && data.monthlyCreditLimit <= 1000000
+        && data.creditsUsedThisMonth is int && data.creditsUsedThisMonth >= 0 && data.creditsUsedThisMonth <= 1000000
+        && data.bonusCredits is int && data.bonusCredits >= 0 && data.bonusCredits <= 1000000
+        && data.billingPeriodKey is string && data.billingPeriodKey.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsageEvent(data) {
+      return data.keys().hasAll(['ownerId', 'actionKey', 'credits', 'endpoint', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'actionKey', 'credits', 'endpoint', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.actionKey is string && data.actionKey.size() >= 1 && data.actionKey.size() <= 64
+        && data.credits is int && data.credits >= 0 && data.credits <= 500
+        && data.endpoint is string && data.endpoint.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWaitlistEntry(data) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'note', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'note', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.email is string && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 140
+        && data.note is string && data.note.size() <= 500
+        && data.status in ['pending', 'invited', 'admitted']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Owner-isolated Private User Profiles (PII protected; NO list allowed)
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
@@ -433,6 +493,141 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'config', 'updatedAt']);
       allow delete: if isVerifiedUser() && isValidId(presetId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Global Registration & 50-Founder Seat Counter (/systemConfig/{configId})
+    match /systemConfig/{configId} {
+      // Allow public get of the registration counter so landing/auth gate displays remaining Founder seats
+      allow get: if isValidId(configId) && (configId == 'registration' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(configId)
+        && isValidSystemConfig(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && configId == 'registration'
+            && incoming().founderCap == 50
+            && incoming().founderCount == 1
+            && incoming().waitlistOpen == true
+            && !exists(/databases/$(database)/documents/memberships/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/memberships/$(request.auth.uid))
+          )
+        );
+      allow update: if isValidId(configId)
+        && isValidSystemConfig(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && configId == 'registration'
+            && incoming().founderCap == existing().founderCap
+            && incoming().waitlistOpen == existing().waitlistOpen
+            && incoming().founderCount == existing().founderCount + 1
+            && incoming().founderCount <= existing().founderCap
+            && !exists(/databases/$(database)/documents/memberships/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/memberships/$(request.auth.uid))
+          )
+        );
+      allow delete: if false;
+    }
+
+    // SaaS Memberships & Monthly Credit Meters (/memberships/{userId})
+    match /memberships/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isValidMembership(incoming())
+        && incoming().ownerId == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && userId == request.auth.uid
+            && incoming().email == request.auth.token.email
+            && incoming().billingCycle == 'none'
+            && incoming().creditsUsedThisMonth == 0
+            && incoming().bonusCredits == 0
+            && (
+              (
+                incoming().tier == 'founder'
+                && incoming().monthlyCreditLimit == 150
+                && incoming().founderSeatNumber >= 1
+                && incoming().founderSeatNumber == getAfter(/databases/$(database)/documents/systemConfig/registration).data.founderCount
+                && incoming().founderSeatNumber <= getAfter(/databases/$(database)/documents/systemConfig/registration).data.founderCap
+              )
+              || (
+                incoming().tier == 'waitlist'
+                && incoming().monthlyCreditLimit == 0
+                && incoming().founderSeatNumber == 0
+              )
+            )
+          )
+        );
+      allow update: if isValidId(userId)
+        && isValidMembership(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && userId == request.auth.uid
+            && existing().ownerId == request.auth.uid
+            && incoming().email == existing().email
+            && incoming().tier == existing().tier
+            && incoming().billingCycle == existing().billingCycle
+            && incoming().founderSeatNumber == existing().founderSeatNumber
+            && incoming().monthlyCreditLimit == existing().monthlyCreditLimit
+            && incoming().bonusCredits == existing().bonusCredits
+            && (
+              (incoming().billingPeriodKey == existing().billingPeriodKey && incoming().creditsUsedThisMonth >= existing().creditsUsedThisMonth)
+              || (incoming().billingPeriodKey != existing().billingPeriodKey && incoming().creditsUsedThisMonth >= 0)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'creditsUsedThisMonth', 'billingPeriodKey', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Metered Gemini AI Credit Spend Audit Log (/usageEvents/{eventId})
+    match /usageEvents/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidUsageEvent(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    // Founding Cohort Waitlist (/waitlist/{entryId})
+    match /waitlist/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidWaitlistEntry(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(entryId)
+        && isValidWaitlistEntry(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(entryId);
     }
   }
 }

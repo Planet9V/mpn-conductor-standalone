@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useAuth, useStudio, useUiTheme } from "@/context/AppProviders";
 import { UI_THEMES } from "@/lib/ui-theme";
+import { PWAInstallButton } from "@/components/PWAInstallButton";
 
 const NAV_ITEMS = [
   { href: "/studio", label: "Studio", requiresAuth: true },
@@ -22,12 +23,13 @@ const NAV_ITEMS = [
   { href: "/mpn-conductor", label: "Wizard", requiresAuth: true },
   { href: "/scripts", label: "Scripts", requiresAuth: true },
   { href: "/voice-lab", label: "Voice Lab", requiresAuth: true },
+  { href: "/pricing", label: "Plans", requiresAuth: false },
 ];
 
 export function NavigationHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, authReady, signIn, signOut } = useAuth();
+  const { user, authReady, membership, isAdmin, signIn, signOut } = useAuth();
   const { cloudSyncStatus } = useStudio();
   const { uiTheme, themeDef, setUiTheme } = useUiTheme();
   const [prefsOpen, setPrefsOpen] = useState(false);
@@ -104,7 +106,9 @@ export function NavigationHeader() {
                     : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                 }`}
               >
-                <span>{item.label}</span>
+                <span>
+                  {item.href === "/pricing" && isAdmin ? "Admin & Plans" : item.label}
+                </span>
                 {showLock && (
                   <Lock
                     className="h-3 w-3 text-[var(--ui-ink-muted)] opacity-75"
@@ -116,8 +120,27 @@ export function NavigationHeader() {
           })}
         </nav>
 
-        {/* Zone 3: Aesthetic Preference Menu (Internal Workspaces Only), Auth & Primary Action */}
-        <div className="flex shrink-0 items-center gap-2.5">
+        {/* Zone 3: Aesthetic Preference Menu (Internal Workspaces Only), Install, Auth & Primary Action */}
+        <div className="flex shrink-0 items-center gap-2">
+          <PWAInstallButton />
+          {user && membership && (
+            <Link
+              href="/pricing"
+              title="View your Conservatory plan, AI credit balance, and rate limits"
+              className="hidden items-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] px-2.5 py-1.5 font-mono-tabular text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)] lg:inline-flex"
+            >
+              <span>
+                {isAdmin
+                  ? "Admin · ∞"
+                  : `${Math.max(
+                      0,
+                      membership.monthlyCreditLimit +
+                        membership.bonusCredits -
+                        membership.creditsUsedThisMonth
+                    )} cr`}
+              </span>
+            </Link>
+          )}
           {!isPublicShowcase && (
             <div ref={prefsRef} className="relative">
               <button
@@ -287,31 +310,6 @@ export function NavigationHeader() {
           )}
         </div>
       </div>
-
-      {/* Compact mobile nav bar */}
-      <nav
-        aria-label="Mobile"
-        className="flex items-center gap-1 overflow-x-auto border-t border-[var(--ui-border)] px-4 py-1.5 md:hidden"
-      >
-        {NAV_ITEMS.map((item) => {
-          const active = pathname.startsWith(item.href);
-          const showLock = authReady && !user && item.requiresAuth;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium ${
-                active
-                  ? "bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                  : "text-[var(--ui-ink-secondary)] hover:bg-[var(--ui-surface-subtle)]"
-              }`}
-            >
-              <span>{item.label}</span>
-              {showLock && <Lock className="h-2.5 w-2.5 opacity-70" />}
-            </Link>
-          );
-        })}
-      </nav>
     </header>
   );
 }

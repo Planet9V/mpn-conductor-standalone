@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ThinkingLevel } from "@google/genai";
+import { runWithGeminiQuota } from "@/lib/server/api-quota-guard";
 import {
   FLAGSHIP_GEMINI_MODELS,
   formatGeminiError,
@@ -18,6 +19,10 @@ interface TranslateScriptBody {
 }
 
 export async function POST(req: NextRequest) {
+  return runWithGeminiQuota(req, "translate_script", () => handlePost(req));
+}
+
+async function handlePost(req: NextRequest) {
   try {
     const body = (await req.json()) as TranslateScriptBody;
     const raw = String(body.scriptText ?? "").trim();

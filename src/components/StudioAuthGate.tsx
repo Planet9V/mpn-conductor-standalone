@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Component, useState, type ReactNode } from "react";
+import React, { Component, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -10,8 +10,16 @@ import {
   Cloud,
   Lock,
   ShieldCheck,
+  Sparkles,
+  Users,
 } from "lucide-react";
 import { useAuth } from "@/context/AppProviders";
+import {
+  getMyWaitlistEntry,
+  joinFounderWaitlist,
+  type WaitlistEntryRecord,
+} from "@/lib/firestore-service";
+import { DEFAULT_FOUNDER_CAP } from "@/lib/saas-plans";
 import conservatoryLibraryImg from "@/assets/images/venue_conservatory_library_1797284766454.jpg";
 
 function GoogleMark({ className = "h-4 w-4" }: { className?: string }) {
@@ -97,9 +105,9 @@ class WorkspaceErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 const ACCOUNT_BENEFITS = [
   {
     index: "I",
-    title: "Automatic Private Archive",
+    title: "50-Seat Founding Cohort",
     detail:
-      "Every composition, dramatic cast, ensemble choice, and named edition is preserved automatically under your Google account.",
+      "The first 50 registered composers receive a permanent Founder Free seat with 150 monthly AI credits and unlimited local score & 3D Cinema rendering.",
   },
   {
     index: "II",
@@ -109,15 +117,15 @@ const ACCOUNT_BENEFITS = [
   },
   {
     index: "III",
-    title: "Spoken Drama & Sung Libretto",
+    title: "3D Cinema Stage & HD Vault",
     detail:
-      "Up to sixteen character voices speaking or singing your script in six languages alongside engraved multi-stave scores.",
+      "Direct your finished compositions inside six theatrical venues with real-time audio-reactive 3D Thom Fold sculptures and downloadable HD films.",
   },
   {
     index: "IV",
     title: "Strict Personal Privacy",
     detail:
-      "Complimentary house membership with owner-isolated privacy so your scripts, analyses, and works remain visible only to you.",
+      "Owner-isolated cloud archive so your scripts, voice analyses, presets, and compositions remain strictly private to your account.",
   },
 ];
 
@@ -128,8 +136,39 @@ export function StudioAuthGate({
   workspaceLabel?: string;
   children: ReactNode;
 }) {
-  const { user, authReady, authError, signIn } = useAuth();
+  const {
+    user,
+    authReady,
+    authError,
+    membership,
+    membershipLoading,
+    registrationStatus,
+    isAdmin,
+    signIn,
+    signOut,
+  } = useAuth();
   const [signingIn, setSigningIn] = useState(false);
+  const [waitlistNote, setWaitlistNote] = useState("");
+  const [waitlistEntry, setWaitlistEntry] = useState<WaitlistEntryRecord | null>(
+    null
+  );
+  const [submittingWaitlist, setSubmittingWaitlist] = useState(false);
+  const [waitlistError, setWaitlistError] = useState<string | null>(null);
+
+  const isWaitlisted = Boolean(
+    user && !isAdmin && !membershipLoading && membership?.tier === "waitlist"
+  );
+
+  useEffect(() => {
+    if (!user || !isWaitlisted) return;
+    let cancelled = false;
+    void getMyWaitlistEntry(user.uid).then((entry) => {
+      if (!cancelled) setWaitlistEntry(entry);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, isWaitlisted]);
 
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
@@ -140,7 +179,37 @@ export function StudioAuthGate({
     }
   };
 
-  if (!authReady) {
+  const handleJoinWaitlist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setSubmittingWaitlist(true);
+    setWaitlistError(null);
+    try {
+      await joinFounderWaitlist(
+        { uid: user.uid, email: user.email, displayName: user.displayName },
+        waitlistNote
+      );
+      const saved = await getMyWaitlistEntry(user.uid);
+      setWaitlistEntry(
+        saved ?? {
+          id: `wl_${user.uid}`,
+          ownerId: user.uid,
+          email: user.email || "",
+          displayName: user.displayName || "Composer",
+          note: waitlistNote,
+          status: "pending",
+        }
+      );
+    } catch (err) {
+      setWaitlistError(
+        err instanceof Error ? err.message : "Unable to submit waitlist request."
+      );
+    } finally {
+      setSubmittingWaitlist(false);
+    }
+  };
+
+  if (!authReady || (user && membershipLoading)) {
     return (
       <div
         data-testid="studio-auth-loading"
@@ -156,6 +225,12 @@ export function StudioAuthGate({
       </div>
     );
   }
+
+  const founderCap = registrationStatus?.founderCap ?? DEFAULT_FOUNDER_CAP;
+  const founderCount = registrationStatus?.founderCount ?? 0;
+  const seatsRemaining =
+    registrationStatus?.seatsRemaining ?? Math.max(0, founderCap - founderCount);
+  const cohortFull = seatsRemaining <= 0;
 
   if (!user) {
     return (
@@ -177,16 +252,20 @@ export function StudioAuthGate({
               className="pointer-events-none absolute inset-0 flex items-end justify-between px-6 py-4 sm:px-10"
               style={{
                 background:
-                  "linear-gradient(to top, rgba(12, 13, 16, 0.82) 0%, rgba(12, 13, 16, 0.22) 60%, transparent 100%)",
+                  "linear-gradient(to top, rgba(12, 13, 16, 0.86) 0%, rgba(12, 13, 16, 0.25) 60%, transparent 100%)",
               }}
             >
               <div className="flex items-center gap-2 font-mono-tabular text-[11px] font-medium tracking-[0.12em] text-[#f8f7f4]">
                 <Lock className="h-3.5 w-3.5 text-white/80" />
-                <span>Complimentary Google Admission</span>
+                <span>
+                  {cohortFull
+                    ? `Founding Cohort Full (${founderCount}/${founderCap})`
+                    : `Founding Cohort · ${seatsRemaining} of ${founderCap} Free Seats Open`}
+                </span>
               </div>
               <div className="hidden items-center gap-1.5 font-mono-tabular text-[11px] text-white/75 sm:flex">
                 <Cloud className="h-3.5 w-3.5 text-white/75" />
-                <span>Private Archive Included</span>
+                <span>Private Cloud Archive</span>
               </div>
             </div>
           </div>
@@ -194,18 +273,26 @@ export function StudioAuthGate({
           <div className="p-6 sm:p-10">
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
               <div className="lg:col-span-7">
+                <div className="inline-flex items-center gap-2 border-l-2 border-[var(--ui-accent)] pl-3 font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ui-accent)]">
+                  <Users className="h-3.5 w-3.5" />
+                  <span>
+                    {cohortFull
+                      ? `${founderCount} / ${founderCap} Founder Seats Claimed · Waitlist Open`
+                      : `${seatsRemaining} / ${founderCap} Founder Free Seats Remaining`}
+                  </span>
+                </div>
+
                 <h1
                   id="studio-auth-gate-heading"
-                  className="font-display text-3xl font-semibold leading-tight tracking-tight text-[var(--ui-ink)] sm:text-4xl"
+                  className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight text-[var(--ui-ink)] sm:text-4xl"
                   style={{ textWrap: "balance" }}
                 >
                   Sign in with Google to Enter {workspaceLabel}
                 </h1>
                 <p className="mt-4 text-sm leading-relaxed text-[var(--ui-ink-secondary)] sm:text-[15px]">
-                  Membership in MPN Conservatory is completely complimentary.
-                  Sign in with your Google account to unlock every rehearsal
-                  desk, dramatic voice hall, observatory, and your private
-                  permanent archive across devices.
+                  {cohortFull
+                    ? "All 50 Founding Composer free seats have been claimed. Sign in with Google to reserve your priority waitlist spot, or view Creator & Conservatory Pro memberships."
+                    : `The first ${founderCap} composers receive a complimentary Founder Free membership (150 monthly AI credits + unlimited local engraving & 3D Cinema export). Sign in with Google to claim seat #${Math.min(founderCap, founderCount + 1)}.`}
                 </p>
 
                 <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -222,17 +309,27 @@ export function StudioAuthGate({
                     <span>
                       {signingIn
                         ? "Opening Google Sign-In…"
-                        : "Continue Free with Google"}
+                        : cohortFull
+                        ? "Sign in to Join Waitlist"
+                        : "Claim Founder Free Seat with Google"}
                     </span>
                     <ArrowRight className="arrow-glide h-4 w-4" />
                   </button>
 
                   <Link
-                    href="/#capabilities-tour"
+                    href="/pricing"
                     className="btn-sheen inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] px-4 py-3 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
                   >
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
+                    <span>Plans & Credits</span>
+                  </Link>
+
+                  <Link
+                    href="/#capabilities-tour"
+                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-3 text-xs font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+                  >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    <span>Season Programme Tour</span>
+                    <span>Season Tour</span>
                   </Link>
                 </div>
 
@@ -248,11 +345,11 @@ export function StudioAuthGate({
                 <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--ui-ink-muted)]">
                   <span className="inline-flex items-center gap-1.5">
                     <ShieldCheck className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
-                    No credit card required
+                    No credit card for Founder cohort
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
-                    Instant desk restoration
+                    Local engraving & 3D stage always 0 credits
                   </span>
                 </div>
               </div>
@@ -275,6 +372,101 @@ export function StudioAuthGate({
               </div>
             </div>
           </div>
+        </div>
+      </section>
+    );
+  }
+
+  // Waitlist gate for seat #51+ (non-admin)
+  if (isWaitlisted) {
+    return (
+      <section
+        data-testid="founder-waitlist-gate"
+        className="velvet-modal mx-auto my-8 max-w-3xl"
+      >
+        <div className="rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-6 shadow-[var(--ui-shadow-elevated)] sm:p-10">
+          <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ui-accent)]">
+            Founding Cohort At Capacity ({founderCount} / {founderCap})
+          </p>
+          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[var(--ui-ink)]">
+            Reserve Your Place on the Conservatory Waitlist
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-[var(--ui-ink-secondary)]">
+            Signed in as{" "}
+            <span className="font-medium text-[var(--ui-ink)]">
+              {user.email}
+            </span>
+            . All {founderCap} Founding Free seats are currently allocated. Join
+            the priority waitlist below and we will admit you as seats open — or
+            explore Creator and Conservatory Pro plans for immediate full access.
+          </p>
+
+          {waitlistEntry ? (
+            <div className="mt-6 rounded border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-soft)] p-5">
+              <div className="flex items-center gap-2 font-mono-tabular text-xs font-semibold uppercase tracking-[0.1em] text-[var(--ui-accent)]">
+                <CheckCircle2 className="h-4 w-4" />
+                <span>Waitlist Request Recorded ({waitlistEntry.status})</span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
+                Your account ({waitlistEntry.email}) is queued for Conservatory
+                admission. Once admitted by the Conservatory administrator,
+                simply refresh this page to enter {workspaceLabel}.
+              </p>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void handleJoinWaitlist(e)} className="mt-6 space-y-4">
+              <div>
+                <label
+                  htmlFor="waitlist-note"
+                  className="block font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--ui-ink-muted)]"
+                >
+                  Tell us what you are composing or directing (optional)
+                </label>
+                <textarea
+                  id="waitlist-note"
+                  rows={3}
+                  maxLength={500}
+                  value={waitlistNote}
+                  onChange={(e) => setWaitlistNote(e.target.value)}
+                  placeholder="e.g., Chamber opera adaptation, university theater workshop, film scoring..."
+                  className="mt-2 w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] px-3.5 py-2.5 text-sm text-[var(--ui-ink)] outline-none focus:border-[var(--ui-accent)]"
+                />
+              </div>
+              {waitlistError && (
+                <p role="alert" className="text-xs text-red-500">
+                  {waitlistError}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={submittingWaitlist}
+                  className="btn-sheen inline-flex items-center gap-2 rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-5 py-2.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-60"
+                >
+                  <span>
+                    {submittingWaitlist
+                      ? "Submitting Waitlist Request…"
+                      : "Join Priority Waitlist"}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <Link
+                  href="/pricing"
+                  className="inline-flex items-center gap-1.5 rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] px-4 py-2.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
+                  <span>View SaaS Plans</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="px-2 py-2 text-xs text-[var(--ui-ink-muted)] hover:text-[var(--ui-ink)]"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </section>
     );

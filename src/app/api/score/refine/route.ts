@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ThinkingLevel, Type } from "@google/genai";
+import { runWithGeminiQuota } from "@/lib/server/api-quota-guard";
 import {
   FLAGSHIP_GEMINI_MODELS,
   formatGeminiError,
@@ -89,6 +90,10 @@ const REFINE_RESPONSE_SCHEMA = {
 };
 
 export async function POST(req: NextRequest) {
+  return runWithGeminiQuota(req, "score_refine", () => handlePost(req));
+}
+
+async function handlePost(req: NextRequest) {
   try {
     const body = (await req.json()) as RefineRequestBody;
     if (

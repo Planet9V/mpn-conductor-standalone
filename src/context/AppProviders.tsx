@@ -63,13 +63,23 @@ import {
 } from "@/lib/practicum-musicality";
 import {
   deleteStudioSession,
+  ensureMembershipForUser,
+  getRegistrationStatus,
   listUserStudioSessions,
   makeDefaultWorkspaceSessionId,
+  recordAiCreditSpend,
   saveStudioSession,
   upsertUserProfile,
+  type MembershipRecord,
   type MultiTakeSnapshot,
+  type RegistrationStatusRecord,
   type SavedStudioSession,
 } from "@/lib/firestore-service";
+import { isAdminEmail } from "@/lib/saas-plans";
+import {
+  setClientMembershipHeadersMeta,
+  type MpnCreditSpendEventDetail,
+} from "@/lib/safe-fetch";
 import {
   DEFAULT_UI_THEME,
   UI_THEME_STORAGE_KEY,
@@ -91,6 +101,11 @@ interface AuthContextValue {
   user: User | null;
   authReady: boolean;
   authError: string | null;
+  membership: MembershipRecord | null;
+  membershipLoading: boolean;
+  registrationStatus: RegistrationStatusRecord | null;
+  isAdmin: boolean;
+  refreshMembership: () => Promise<void>;
   signIn: () => Promise<User | null>;
   signOut: () => Promise<void>;
 }
@@ -391,14 +406,95 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [membership, setMembership] = useState<MembershipRecord | null>(null);
+  const [membershipLoading, setMembershipLoading] = useState(false);
+  const [registrationStatus, setRegistrationStatus] =
+    useState<RegistrationStatusRecord | null>(null);
+
+  const isAdmin = useMemo(
+    () => Boolean(user?.emailVerified && isAdminEmail(user?.email)),
+    [user]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void getRegistrationStatus().then((status) => {
+      if (!cancelled) setRegistrationStatus(status);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const syncUserMembership = useCallback(async (u: User) => {
+    setMembershipLoading(true);
+    try {
+      const { membership: record, registration } = await ensureMembershipForUser({
+        uid: u.uid,
+        email: u.email,
+        displayName: u.displayName,
+      });
+      setMembership(record);
+      setRegistrationStatus(registration);
+      setClientMembershipHeadersMeta({
+        tier: record.tier,
+        creditsUsed: record.creditsUsedThisMonth,
+      });
+    } catch (err) {
+      console.warn("[Conservatory] Failed syncing membership record:", err);
+      setClientMembershipHeadersMeta(null);
+    } finally {
+      setMembershipLoading(false);
+    }
+  }, []);
+
+  const refreshMembership = useCallback(async () => {
+    const status = await getRegistrationStatus();
+    setRegistrationStatus(status);
+    if (user) {
+      await syncUserMembership(user);
+    }
+  }, [user, syncUserMembership]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setAuthReady(true);
+      if (u) {
+        void syncUserMembership(u);
+      } else {
+        setMembership(null);
+        setMembershipLoading(false);
+        setClientMembershipHeadersMeta(null);
+      }
     });
     return () => unsub();
-  }, []);
+  }, [syncUserMembership]);
+
+  useEffect(() => {
+    if (!user) return;
+    const handler = (event: Event) => {
+      const custom = event as CustomEvent<MpnCreditSpendEventDetail>;
+      const detail = custom.detail;
+      if (!detail || !detail.creditCost) return;
+      void recordAiCreditSpend(
+        user.uid,
+        detail.actionKey,
+        detail.creditCost,
+        detail.endpoint
+      ).then((updated) => {
+        if (updated) {
+          setMembership(updated);
+          setClientMembershipHeadersMeta({
+            tier: updated.tier,
+            creditsUsed: updated.creditsUsedThisMonth,
+          });
+        }
+      });
+    };
+    window.addEventListener("mpn-credits-updated", handler);
+    return () => window.removeEventListener("mpn-credits-updated", handler);
+  }, [user]);
 
   const signIn = useCallback(async (): Promise<User | null> => {
     setAuthError(null);
@@ -417,6 +513,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     setAuthError(null);
     try {
       await logOut();
+      setMembership(null);
+      setClientMembershipHeadersMeta(null);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Sign-out failed.";
       setAuthError(msg);
@@ -1710,9 +1808,31 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     [user, activeCloudSessionId]
   );
 
-  const authValue = useMemo(
-    () => ({ user, authReady, authError, signIn, signOut }),
-    [user, authReady, authError, signIn, signOut]
+  const authValue = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      authReady,
+      authError,
+      membership,
+      membershipLoading,
+      registrationStatus,
+      isAdmin,
+      refreshMembership,
+      signIn,
+      signOut,
+    }),
+    [
+      user,
+      authReady,
+      authError,
+      membership,
+      membershipLoading,
+      registrationStatus,
+      isAdmin,
+      refreshMembership,
+      signIn,
+      signOut,
+    ]
   );
 
   const studioValue = useMemo(

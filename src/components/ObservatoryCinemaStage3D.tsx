@@ -237,7 +237,7 @@ export const ObservatoryCinemaStage3D = forwardRef<
     videoRef: aiCinemaVideoRef,
   };
 
-  // Manual pointer orbit offsets
+  // Manual pointer orbit & two-finger pinch-to-zoom offsets
   const pointerOrbitRef = useRef({
     dragging: false,
     lastX: 0,
@@ -246,6 +246,10 @@ export const ObservatoryCinemaStage3D = forwardRef<
     pitchOffset: 0,
     targetYaw: 0,
     targetPitch: 0,
+    zoomScale: 1,
+    targetZoomScale: 1,
+    lastPinchDist: 0,
+    activePointers: new Map<number, { x: number; y: number }>(),
   });
 
   // Imperative render hook populated inside Three.js lifecycle
@@ -489,7 +493,11 @@ export const ObservatoryCinemaStage3D = forwardRef<
       const rectBox = container.getBoundingClientRect();
       const w = Math.max(320, Math.round(rectBox.width));
       const h = Math.max(180, Math.round(rectBox.height));
-      const dpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+      const isTouchMobile =
+        typeof window !== "undefined" &&
+        (window.matchMedia?.("(pointer: coarse)").matches || window.innerWidth < 768);
+      const maxDpr = isTouchMobile ? 1.5 : 2;
+      const dpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, maxDpr);
 
       renderer.setPixelRatio(dpr);
       renderer.setSize(w, h, false);
@@ -712,14 +720,23 @@ export const ObservatoryCinemaStage3D = forwardRef<
         );
       }
 
-      // Apply manual drag orbit around sculpture center
-      if (Math.abs(ptr.yawOffset) > 0.001 || Math.abs(ptr.pitchOffset) > 0.001) {
+      // Smooth pinch-to-zoom & manual drag orbit around sculpture center
+      ptr.zoomScale += (ptr.targetZoomScale - ptr.zoomScale) * Math.min(1, dtSec * 8);
+      if (
+        Math.abs(ptr.yawOffset) > 0.001 ||
+        Math.abs(ptr.pitchOffset) > 0.001 ||
+        Math.abs(ptr.zoomScale - 1) > 0.001
+      ) {
         const rel = camPosTarget.clone().sub(camLookTarget);
-        const r = rel.length();
+        const r = rel.length() * ptr.zoomScale;
         const theta = Math.atan2(rel.x, rel.z) + ptr.yawOffset;
         const phi = Math.max(
           0.35,
-          Math.min(Math.PI * 0.52, Math.acos(Math.max(-1, Math.min(1, rel.y / r))) + ptr.pitchOffset)
+          Math.min(
+            Math.PI * 0.52,
+            Math.acos(Math.max(-1, Math.min(1, rel.y / Math.max(0.001, rel.length())))) +
+              ptr.pitchOffset
+          )
         );
         camPosTarget.set(
           camLookTarget.x + r * Math.sin(phi) * Math.sin(theta),
@@ -881,16 +898,44 @@ export const ObservatoryCinemaStage3D = forwardRef<
     sculptureRef.current?.setMaterialPreset(config.materialPreset);
   }, [config.materialPreset]);
 
-  // Pointer orbit drag handlers
+  // Pointer orbit drag + two-finger pinch-to-zoom handlers (iPhone & Android optimized)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    pointerOrbitRef.current.dragging = true;
-    pointerOrbitRef.current.lastX = e.clientX;
-    pointerOrbitRef.current.lastY = e.clientY;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    const ptr = pointerOrbitRef.current;
+    ptr.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptr.activePointers.size === 2) {
+      const pts = Array.from(ptr.activePointers.values());
+      ptr.lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      ptr.dragging = false;
+    } else {
+      ptr.dragging = true;
+      ptr.lastX = e.clientX;
+      ptr.lastY = e.clientY;
+    }
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture is unsupported
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const ptr = pointerOrbitRef.current;
+    if (ptr.activePointers.has(e.pointerId)) {
+      ptr.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (ptr.activePointers.size === 2) {
+      const pts = Array.from(ptr.activePointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (ptr.lastPinchDist > 0 && dist > 0) {
+        const ratio = ptr.lastPinchDist / dist;
+        ptr.targetZoomScale = Math.max(
+          0.6,
+          Math.min(1.55, ptr.targetZoomScale * ratio)
+        );
+      }
+      ptr.lastPinchDist = dist;
+      return;
+    }
     if (!ptr.dragging) return;
     const dx = e.clientX - ptr.lastX;
     const dy = e.clientY - ptr.lastY;
@@ -901,7 +946,14 @@ export const ObservatoryCinemaStage3D = forwardRef<
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    pointerOrbitRef.current.dragging = false;
+    const ptr = pointerOrbitRef.current;
+    ptr.activePointers.delete(e.pointerId);
+    if (ptr.activePointers.size < 2) {
+      ptr.lastPinchDist = 0;
+    }
+    if (ptr.activePointers.size === 0) {
+      ptr.dragging = false;
+    }
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -912,6 +964,7 @@ export const ObservatoryCinemaStage3D = forwardRef<
   const handleDoubleClick = () => {
     pointerOrbitRef.current.targetYaw = 0;
     pointerOrbitRef.current.targetPitch = 0;
+    pointerOrbitRef.current.targetZoomScale = 1;
   };
 
   return (
@@ -922,8 +975,8 @@ export const ObservatoryCinemaStage3D = forwardRef<
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       onDoubleClick={handleDoubleClick}
-      className="relative w-full h-full overflow-hidden select-none cursor-grab active:cursor-grabbing bg-[#06070a]"
-      title="Drag to orbit camera · Double-click to recenter"
+      className="relative w-full h-full overflow-hidden select-none touch-none cursor-grab active:cursor-grabbing bg-[#06070a]"
+      title="Drag to orbit · Pinch to zoom · Double-tap to recenter"
     >
       <canvas
         ref={webglCanvasRef}

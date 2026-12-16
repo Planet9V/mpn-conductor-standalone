@@ -111,7 +111,7 @@ function DirectorSlider({
         step={step}
         value={value}
         onChange={(e) => onChange(parseFloat(e.target.value))}
-        className="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-amber-400"
+        className="w-full h-2.5 sm:h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-amber-400 touch-pan-x"
       />
     </label>
   );
@@ -183,7 +183,7 @@ export function CinemaDirectorDock({
           </button>
 
           {!collapsed && (
-            <div className="flex items-center gap-1 ml-1">
+            <div className="touch-scroll-x flex items-center gap-1 ml-1 overflow-x-auto pb-0.5 max-w-full">
               {TABS.map((tab) => {
                 const Icon = tab.icon;
                 const active = activeTab === tab.id;
@@ -192,7 +192,7 @@ export function CinemaDirectorDock({
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`flex min-h-[38px] sm:min-h-0 items-center gap-1.5 px-3 sm:px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? "bg-amber-500/20 text-amber-200 border border-amber-400/40"
                         : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 border border-transparent"

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { runWithGeminiQuota } from "@/lib/server/api-quota-guard";
 import {
   FLAGSHIP_GEMINI_MODELS,
   formatGeminiError,
@@ -109,6 +110,10 @@ function buildObservatoryKeyframePrompt(body: KeyframeRequestBody): string {
 }
 
 export async function POST(req: NextRequest) {
+  return runWithGeminiQuota(req, "visual_keyframe", () => handlePost(req));
+}
+
+async function handlePost(req: NextRequest) {
   try {
     const body = (await req.json()) as KeyframeRequestBody;
     if (!body || typeof body !== "object" || !body.title?.trim()) {

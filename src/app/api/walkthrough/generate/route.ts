@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { runWithGeminiQuota } from "@/lib/server/api-quota-guard";
 import {
   FLAGSHIP_GEMINI_MODELS,
   formatGeminiError,
@@ -66,6 +67,10 @@ const CHAPTER_SCRIPTS: Record<string, Record<string, string>> = {
 };
 
 export async function POST(req: NextRequest) {
+  return runWithGeminiQuota(req, "walkthrough_generate", () => handlePost(req));
+}
+
+async function handlePost(req: NextRequest) {
   try {
     const body = (await req.json()) as WalkthroughNarrationRequest;
     const chapterId =

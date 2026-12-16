@@ -24,6 +24,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useAuth, useStudio } from "@/context/AppProviders";
+import { postJsonWithRetry } from "@/lib/safe-fetch";
 import {
   INSTRUMENTS,
   ORCHESTRATION_STYLES,
@@ -552,15 +553,14 @@ export function ScriptLibraryWorkspace() {
     setValidationError(null);
     setIsValidating(true);
     try {
-      const res = await fetch("/api/analyze-script", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const res = await postJsonWithRetry<ValidatedPlayDraft & { error?: string }>(
+        "/api/analyze-script",
+        {
           rawText: rawScript,
           fileName: fileName ?? undefined,
-        }),
-      });
-      const data = (await res.json()) as ValidatedPlayDraft & { error?: string };
+        }
+      );
+      const data = res.data;
       if (!res.ok || data.error) {
         throw new Error(data.error || "Script validation failed.");
       }

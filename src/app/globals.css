@@ -569,3 +569,19 @@ input[type="range"].archival-slider::-moz-range-thumb {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Mobile PWA & Touch Ergonomics (Android & iPhone Safari) */
+html,
+body {
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-scroll-x {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.touch-scroll-x::-webkit-scrollbar {
+  display: none;
+}

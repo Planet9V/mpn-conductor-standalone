@@ -7,6 +7,7 @@ import {
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -14,6 +15,14 @@ import {
   type Timestamp,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
+import {
+  DEFAULT_FOUNDER_CAP,
+  getCurrentBillingPeriodKey,
+  getPlanDefinition,
+  isAdminEmail,
+  type BillingCycle,
+  type PlanTier,
+} from "./saas-plans";
 import type {
   ActorConfig,
   EngravingTier,
@@ -1132,4 +1141,645 @@ export async function deleteCinemaPreset(presetId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+// ============================================================================
+// 50-Founder Registration Cap, SaaS Memberships, Usage Ledger & Waitlist
+// ============================================================================
+
+export interface RegistrationStatusRecord {
+  founderCap: number;
+  founderCount: number;
+  waitlistOpen: boolean;
+  seatsRemaining: number;
+  updatedAtIso?: string;
+}
+
+export interface MembershipRecord {
+  ownerId: string;
+  email: string;
+  displayName: string;
+  tier: PlanTier;
+  billingCycle: BillingCycle;
+  founderSeatNumber: number;
+  monthlyCreditLimit: number;
+  creditsUsedThisMonth: number;
+  bonusCredits: number;
+  billingPeriodKey: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface WaitlistEntryRecord {
+  id: string;
+  ownerId: string;
+  email: string;
+  displayName: string;
+  note: string;
+  status: "pending" | "invited" | "admitted";
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface UsageEventRecord {
+  id: string;
+  ownerId: string;
+  actionKey: string;
+  credits: number;
+  endpoint: string;
+  createdAtIso?: string;
+}
+
+const VALID_TIERS: PlanTier[] = [
+  "admin",
+  "founder",
+  "creator",
+  "pro",
+  "ensemble",
+  "waitlist",
+];
+const VALID_CYCLES: BillingCycle[] = ["none", "monthly", "annual"];
+
+function mapMembershipDoc(uid: string, data: Record<string, unknown>): MembershipRecord {
+  const tier: PlanTier = VALID_TIERS.includes(data.tier as PlanTier)
+    ? (data.tier as PlanTier)
+    : "founder";
+  const billingCycle: BillingCycle = VALID_CYCLES.includes(
+    data.billingCycle as BillingCycle
+  )
+    ? (data.billingCycle as BillingCycle)
+    : "none";
+  return {
+    ownerId: String(data.ownerId ?? uid),
+    email: String(data.email ?? ""),
+    displayName: String(data.displayName ?? "Conservatory Composer"),
+    tier,
+    billingCycle,
+    founderSeatNumber: Math.max(0, Math.round(Number(data.founderSeatNumber ?? 0))),
+    monthlyCreditLimit: Math.max(0, Math.round(Number(data.monthlyCreditLimit ?? 0))),
+    creditsUsedThisMonth: Math.max(0, Math.round(Number(data.creditsUsedThisMonth ?? 0))),
+    bonusCredits: Math.max(0, Math.round(Number(data.bonusCredits ?? 0))),
+    billingPeriodKey: String(data.billingPeriodKey ?? getCurrentBillingPeriodKey()),
+    createdAtIso: tsToIso(data.createdAt),
+    updatedAtIso: tsToIso(data.updatedAt),
+  };
+}
+
+export async function getRegistrationStatus(): Promise<RegistrationStatusRecord> {
+  const path = "systemConfig/registration";
+  try {
+    const snap = await getDoc(doc(db, "systemConfig", "registration"));
+    if (!snap.exists()) {
+      return {
+        founderCap: DEFAULT_FOUNDER_CAP,
+        founderCount: 0,
+        waitlistOpen: true,
+        seatsRemaining: DEFAULT_FOUNDER_CAP,
+      };
+    }
+    const data = snap.data();
+    const founderCap = Math.max(
+      0,
+      Math.round(Number(data.founderCap ?? DEFAULT_FOUNDER_CAP))
+    );
+    const founderCount = Math.max(0, Math.round(Number(data.founderCount ?? 0)));
+    return {
+      founderCap,
+      founderCount,
+      waitlistOpen: data.waitlistOpen !== false,
+      seatsRemaining: Math.max(0, founderCap - founderCount),
+      updatedAtIso: tsToIso(data.updatedAt),
+    };
+  } catch (error) {
+    console.warn("[Conservatory] Could not read registration status:", error);
+    return {
+      founderCap: DEFAULT_FOUNDER_CAP,
+      founderCount: 0,
+      waitlistOpen: true,
+      seatsRemaining: DEFAULT_FOUNDER_CAP,
+    };
+  }
+}
+
+/**
+ * Atomically retrieves or creates a user's SaaS membership record.
+ * - `mckenneyengineers@gmail.com` automatically receives `admin` tier without
+ *   consuming one of the 50 Founding Cohort seats.
+ * - First 50 verified users atomically claim a numbered Founder seat (1..50).
+ * - Seat #51+ receives `waitlist` tier cleanly until admitted or upgraded.
+ */
+export async function ensureMembershipForUser(user: {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+}): Promise<{ membership: MembershipRecord; registration: RegistrationStatusRecord }> {
+  const uid = user.uid;
+  const email = (user.email || "").trim().toLowerCase();
+  const displayName = (user.displayName || "Conservatory Composer")
+    .trim()
+    .slice(0, 140);
+  const currentPeriod = getCurrentBillingPeriodKey();
+  const adminAccount = isAdminEmail(email);
+
+  const membershipRef = doc(db, "memberships", uid);
+  const configRef = doc(db, "systemConfig", "registration");
+
+  try {
+    const result = await runTransaction(db, async (tx) => {
+      const [memberSnap, configSnap] = await Promise.all([
+        tx.get(membershipRef),
+        tx.get(configRef),
+      ]);
+
+      const existingCap = configSnap.exists()
+        ? Math.max(0, Math.round(Number(configSnap.data().founderCap ?? DEFAULT_FOUNDER_CAP)))
+        : DEFAULT_FOUNDER_CAP;
+      const existingCount = configSnap.exists()
+        ? Math.max(0, Math.round(Number(configSnap.data().founderCount ?? 0)))
+        : 0;
+      const waitlistOpen = configSnap.exists()
+        ? configSnap.data().waitlistOpen !== false
+        : true;
+
+      if (memberSnap.exists()) {
+        const existing = mapMembershipDoc(uid, memberSnap.data());
+        // Auto-promote admin if doc somehow existed under another tier
+        if (adminAccount && existing.tier !== "admin") {
+          const adminPlan = getPlanDefinition("admin");
+          tx.update(membershipRef, {
+            tier: "admin",
+            monthlyCreditLimit: adminPlan.monthlyCredits,
+            billingPeriodKey: currentPeriod,
+            displayName,
+            updatedAt: serverTimestamp(),
+          });
+          existing.tier = "admin";
+          existing.monthlyCreditLimit = adminPlan.monthlyCredits;
+        } else if (existing.billingPeriodKey !== currentPeriod) {
+          tx.update(membershipRef, {
+            creditsUsedThisMonth: 0,
+            billingPeriodKey: currentPeriod,
+            displayName,
+            updatedAt: serverTimestamp(),
+          });
+          existing.creditsUsedThisMonth = 0;
+          existing.billingPeriodKey = currentPeriod;
+        }
+        return {
+          membership: existing,
+          registration: {
+            founderCap: existingCap,
+            founderCount: existingCount,
+            waitlistOpen,
+            seatsRemaining: Math.max(0, existingCap - existingCount),
+          },
+        };
+      }
+
+      if (adminAccount) {
+        const adminPlan = getPlanDefinition("admin");
+        if (!configSnap.exists()) {
+          tx.set(configRef, {
+            founderCap: DEFAULT_FOUNDER_CAP,
+            founderCount: 0,
+            waitlistOpen: true,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        tx.set(membershipRef, {
+          ownerId: uid,
+          email,
+          displayName,
+          tier: "admin",
+          billingCycle: "none",
+          founderSeatNumber: 0,
+          monthlyCreditLimit: adminPlan.monthlyCredits,
+          creditsUsedThisMonth: 0,
+          bonusCredits: 0,
+          billingPeriodKey: currentPeriod,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return {
+          membership: {
+            ownerId: uid,
+            email,
+            displayName,
+            tier: "admin" as PlanTier,
+            billingCycle: "none" as BillingCycle,
+            founderSeatNumber: 0,
+            monthlyCreditLimit: adminPlan.monthlyCredits,
+            creditsUsedThisMonth: 0,
+            bonusCredits: 0,
+            billingPeriodKey: currentPeriod,
+          },
+          registration: {
+            founderCap: existingCap,
+            founderCount: existingCount,
+            waitlistOpen,
+            seatsRemaining: Math.max(0, existingCap - existingCount),
+          },
+        };
+      }
+
+      // Non-admin new user: atomically claim a Founder seat if available
+      if (existingCount < existingCap) {
+        const nextSeat = existingCount + 1;
+        const founderPlan = getPlanDefinition("founder");
+
+        if (!configSnap.exists()) {
+          tx.set(configRef, {
+            founderCap: DEFAULT_FOUNDER_CAP,
+            founderCount: nextSeat,
+            waitlistOpen: true,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.update(configRef, {
+            founderCap: existingCap,
+            founderCount: nextSeat,
+            waitlistOpen,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        tx.set(membershipRef, {
+          ownerId: uid,
+          email,
+          displayName,
+          tier: "founder",
+          billingCycle: "none",
+          founderSeatNumber: nextSeat,
+          monthlyCreditLimit: founderPlan.monthlyCredits,
+          creditsUsedThisMonth: 0,
+          bonusCredits: 0,
+          billingPeriodKey: currentPeriod,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        return {
+          membership: {
+            ownerId: uid,
+            email,
+            displayName,
+            tier: "founder" as PlanTier,
+            billingCycle: "none" as BillingCycle,
+            founderSeatNumber: nextSeat,
+            monthlyCreditLimit: founderPlan.monthlyCredits,
+            creditsUsedThisMonth: 0,
+            bonusCredits: 0,
+            billingPeriodKey: currentPeriod,
+          },
+          registration: {
+            founderCap: existingCap,
+            founderCount: nextSeat,
+            waitlistOpen,
+            seatsRemaining: Math.max(0, existingCap - nextSeat),
+          },
+        };
+      }
+
+      // Founding cohort is full -> assign waitlist tier cleanly
+      tx.set(membershipRef, {
+        ownerId: uid,
+        email,
+        displayName,
+        tier: "waitlist",
+        billingCycle: "none",
+        founderSeatNumber: 0,
+        monthlyCreditLimit: 0,
+        creditsUsedThisMonth: 0,
+        bonusCredits: 0,
+        billingPeriodKey: currentPeriod,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      return {
+        membership: {
+          ownerId: uid,
+          email,
+          displayName,
+          tier: "waitlist" as PlanTier,
+          billingCycle: "none" as BillingCycle,
+          founderSeatNumber: 0,
+          monthlyCreditLimit: 0,
+          creditsUsedThisMonth: 0,
+          bonusCredits: 0,
+          billingPeriodKey: currentPeriod,
+        },
+        registration: {
+          founderCap: existingCap,
+          founderCount: existingCount,
+          waitlistOpen,
+          seatsRemaining: 0,
+        },
+      };
+    });
+
+    return result;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `memberships/${uid}`);
+  }
+}
+
+export async function recordAiCreditSpend(
+  uid: string,
+  actionKey: string,
+  credits: number,
+  endpoint: string
+): Promise<MembershipRecord | null> {
+  const cleanCredits = Math.max(0, Math.round(credits));
+  if (cleanCredits <= 0) return null;
+  const currentPeriod = getCurrentBillingPeriodKey();
+  const membershipRef = doc(db, "memberships", uid);
+  const eventRef = doc(db, "usageEvents", makeDocId("use"));
+
+  try {
+    const updated = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(membershipRef);
+      if (!snap.exists()) return null;
+      const existing = mapMembershipDoc(uid, snap.data());
+      const nextUsed =
+        existing.billingPeriodKey === currentPeriod
+          ? existing.creditsUsedThisMonth + cleanCredits
+          : cleanCredits;
+
+      tx.update(membershipRef, {
+        creditsUsedThisMonth: nextUsed,
+        billingPeriodKey: currentPeriod,
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.set(eventRef, {
+        ownerId: uid,
+        actionKey: actionKey.slice(0, 64),
+        credits: cleanCredits,
+        endpoint: endpoint.slice(0, 120),
+        createdAt: serverTimestamp(),
+      });
+
+      return {
+        ...existing,
+        creditsUsedThisMonth: nextUsed,
+        billingPeriodKey: currentPeriod,
+      };
+    });
+    return updated;
+  } catch (error) {
+    console.warn("[Conservatory] Could not persist AI usage ledger:", error);
+    return null;
+  }
+}
+
+export async function listUserUsageEvents(uid: string): Promise<UsageEventRecord[]> {
+  const path = "usageEvents";
+  try {
+    const q = query(
+      collection(db, path),
+      where("ownerId", "==", uid),
+      orderBy("createdAt", "desc"),
+      limit(25)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ownerId: String(data.ownerId ?? uid),
+        actionKey: String(data.actionKey ?? "ai_action"),
+        credits: Math.max(0, Math.round(Number(data.credits ?? 0))),
+        endpoint: String(data.endpoint ?? ""),
+        createdAtIso: tsToIso(data.createdAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function joinFounderWaitlist(
+  user: { uid: string; email: string | null; displayName: string | null },
+  note: string
+): Promise<string> {
+  const docId = `wl_${user.uid.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 96)}`;
+  const path = `waitlist/${docId}`;
+  const ref = doc(db, "waitlist", docId);
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      return docId;
+    }
+    await setDoc(ref, {
+      ownerId: user.uid,
+      email: (user.email || "").trim().toLowerCase().slice(0, 254),
+      displayName: (user.displayName || "Composer Applicant").trim().slice(0, 140),
+      note: (note || "").trim().slice(0, 500),
+      status: "pending",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return docId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function getMyWaitlistEntry(uid: string): Promise<WaitlistEntryRecord | null> {
+  const docId = `wl_${uid.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 96)}`;
+  try {
+    const snap = await getDoc(doc(db, "waitlist", docId));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      id: snap.id,
+      ownerId: String(data.ownerId ?? uid),
+      email: String(data.email ?? ""),
+      displayName: String(data.displayName ?? ""),
+      note: String(data.note ?? ""),
+      status: (data.status as WaitlistEntryRecord["status"]) ?? "pending",
+      createdAtIso: tsToIso(data.createdAt),
+      updatedAtIso: tsToIso(data.updatedAt),
+    };
+  } catch {
+    return null;
+  }
+}
+
+// ============================================================================
+// Admin Governance Functions (Enforced by `isAdmin()` in firestore.rules)
+// ============================================================================
+
+export async function adminListAllMemberships(): Promise<MembershipRecord[]> {
+  const path = "memberships";
+  try {
+    const q = query(collection(db, path), orderBy("createdAt", "desc"), limit(150));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapMembershipDoc(d.id, d.data()));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function adminListWaitlist(): Promise<WaitlistEntryRecord[]> {
+  const path = "waitlist";
+  try {
+    const q = query(collection(db, path), orderBy("createdAt", "desc"), limit(150));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ownerId: String(data.ownerId ?? ""),
+        email: String(data.email ?? ""),
+        displayName: String(data.displayName ?? "Applicant"),
+        note: String(data.note ?? ""),
+        status: (data.status as WaitlistEntryRecord["status"]) ?? "pending",
+        createdAtIso: tsToIso(data.createdAt),
+        updatedAtIso: tsToIso(data.updatedAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function adminUpdateRegistrationConfig(input: {
+  founderCap: number;
+  waitlistOpen: boolean;
+}): Promise<RegistrationStatusRecord> {
+  const path = "systemConfig/registration";
+  const ref = doc(db, "systemConfig", "registration");
+  const cleanCap = Math.max(0, Math.min(10_000, Math.round(input.founderCap)));
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      const currentCount = snap.exists()
+        ? Math.max(0, Math.round(Number(snap.data().founderCount ?? 0)))
+        : 0;
+      const nextDoc = {
+        founderCap: cleanCap,
+        founderCount: currentCount,
+        waitlistOpen: Boolean(input.waitlistOpen),
+        updatedAt: serverTimestamp(),
+      };
+      if (snap.exists()) {
+        tx.update(ref, nextDoc);
+      } else {
+        tx.set(ref, nextDoc);
+      }
+      return {
+        founderCap: cleanCap,
+        founderCount: currentCount,
+        waitlistOpen: Boolean(input.waitlistOpen),
+        seatsRemaining: Math.max(0, cleanCap - currentCount),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function adminUpdateMemberPlan(
+  targetUid: string,
+  updates: {
+    tier: PlanTier;
+    billingCycle?: BillingCycle;
+    bonusCreditsDelta?: number;
+  }
+): Promise<void> {
+  const path = `memberships/${targetUid}`;
+  const ref = doc(db, "memberships", targetUid);
+  const planDef = getPlanDefinition(updates.tier);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        throw new Error("Membership record not found.");
+      }
+      const existing = mapMembershipDoc(targetUid, snap.data());
+      const nextBonus = Math.max(
+        0,
+        Math.min(
+          1_000_000,
+          existing.bonusCredits + Math.round(updates.bonusCreditsDelta ?? 0)
+        )
+      );
+      tx.update(ref, {
+        tier: updates.tier,
+        billingCycle: updates.billingCycle ?? existing.billingCycle,
+        monthlyCreditLimit: planDef.monthlyCredits,
+        bonusCredits: nextBonus,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminAdmitWaitlistEntry(
+  entry: WaitlistEntryRecord,
+  grantTier: PlanTier = "founder"
+): Promise<void> {
+  const waitlistRef = doc(db, "waitlist", entry.id);
+  const memberRef = doc(db, "memberships", entry.ownerId);
+  const configRef = doc(db, "systemConfig", "registration");
+  const planDef = getPlanDefinition(grantTier);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const [memberSnap, configSnap] = await Promise.all([
+        tx.get(memberRef),
+        tx.get(configRef),
+      ]);
+
+      let assignedSeat = 0;
+      if (grantTier === "founder") {
+        const currentCap = configSnap.exists()
+          ? Math.max(0, Math.round(Number(configSnap.data().founderCap ?? DEFAULT_FOUNDER_CAP)))
+          : DEFAULT_FOUNDER_CAP;
+        const currentCount = configSnap.exists()
+          ? Math.max(0, Math.round(Number(configSnap.data().founderCount ?? 0)))
+          : 0;
+        assignedSeat = currentCount + 1;
+        const nextCap = Math.max(currentCap, assignedSeat);
+        if (configSnap.exists()) {
+          tx.update(configRef, {
+            founderCap: nextCap,
+            founderCount: assignedSeat,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.set(configRef, {
+            founderCap: nextCap,
+            founderCount: assignedSeat,
+            waitlistOpen: true,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      if (memberSnap.exists()) {
+        tx.update(memberRef, {
+          tier: grantTier,
+          founderSeatNumber:
+            grantTier === "founder"
+              ? assignedSeat
+              : Math.round(Number(memberSnap.data().founderSeatNumber ?? 0)),
+          monthlyCreditLimit: planDef.monthlyCredits,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      tx.update(waitlistRef, {
+        status: "admitted",
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `waitlist/${entry.id}`);
+  }
+}
+
 

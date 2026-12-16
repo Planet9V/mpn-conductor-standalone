@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { runWithGeminiQuota } from "@/lib/server/api-quota-guard";
 import { ThinkingLevel, Type } from "@google/genai";
 import {
   FLAGSHIP_GEMINI_MODELS,
@@ -645,6 +646,10 @@ async function runWithConcurrency<T, R>(
 }
 
 export async function POST(req: NextRequest) {
+  return runWithGeminiQuota(req, "voice_perform", () => handlePost(req));
+}
+
+async function handlePost(req: NextRequest) {
   try {
     const body = (await req.json()) as VoicePerformBody;
     const perf = extractPerformanceLibretto({

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Type } from "@google/genai";
+import { runWithGeminiQuota } from "@/lib/server/api-quota-guard";
 import {
   FLAGSHIP_GEMINI_MODELS,
   formatGeminiError,
@@ -85,6 +86,10 @@ function normalizePsychometrics(
 }
 
 export async function POST(req: NextRequest) {
+  return runWithGeminiQuota(req, "analyze_script", () => handlePost(req));
+}
+
+async function handlePost(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       rawText?: string;

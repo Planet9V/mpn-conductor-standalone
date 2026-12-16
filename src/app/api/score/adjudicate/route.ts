@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { runWithGeminiQuota } from "@/lib/server/api-quota-guard";
 import {
   FLAGSHIP_GEMINI_MODELS,
   formatGeminiError,
@@ -76,6 +77,10 @@ const INTERVENTION_CRITERIA: Record<string, string> = {
 };
 
 export async function POST(req: NextRequest) {
+  return runWithGeminiQuota(req, "score_adjudicate", () => handlePost(req));
+}
+
+async function handlePost(req: NextRequest) {
   try {
     const body = (await req.json()) as AdjudicateRequestBody;
     if (!body?.scoreDigest || typeof body.scoreDigest !== "object") {

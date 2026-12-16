@@ -126,18 +126,36 @@ interface ProgressState {
   detail?: string;
 }
 
+function isIosOrSafariBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  const isIos =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isSafari = /^((?!chrome|android).)*safari/i.test(ua);
+  return isIos || isSafari;
+}
+
 function pickSupportedRecorderMime(): string {
   if (typeof MediaRecorder === "undefined") return "video/webm";
-  const candidates = [
+  const iosPreferred = [
+    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+    "video/mp4",
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+  ];
+  const standardPreferred = [
     "video/webm;codecs=vp9,opus",
     "video/webm;codecs=vp8,opus",
     "video/webm",
     "video/mp4",
   ];
+  const candidates = isIosOrSafariBrowser() ? iosPreferred : standardPreferred;
   for (const c of candidates) {
     if (MediaRecorder.isTypeSupported(c)) return c;
   }
-  return "video/webm";
+  return isIosOrSafariBrowser() ? "video/mp4" : "video/webm";
 }
 
 function formatClock(sec: number): string {
@@ -194,8 +212,16 @@ export function ObservatoryWorkspace() {
   );
   const [cloudPresets, setCloudPresets] = useState<SavedCinemaPreset[]>([]);
   const [presetBusy, setPresetBusy] = useState<boolean>(false);
-  const [exportResolution, setExportResolution] =
-    useState<ExportResolutionId>("1080p");
+  const [exportResolution, setExportResolution] = useState<ExportResolutionId>(
+    () => {
+      if (typeof window === "undefined") return "1080p";
+      const isMobile =
+        window.innerWidth < 768 ||
+        isIosOrSafariBrowser() ||
+        window.matchMedia?.("(pointer: coarse)").matches;
+      return isMobile ? "720p" : "1080p";
+    }
+  );
   const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [liveVoiceLevel, setLiveVoiceLevel] = useState<number>(0);
@@ -207,6 +233,8 @@ export function ObservatoryWorkspace() {
     emotionalIntensity: 0.92,
   });
   const [isTheaterFullscreen, setIsTheaterFullscreen] =
+    useState<boolean>(false);
+  const [isCssTheaterFallback, setIsCssTheaterFallback] =
     useState<boolean>(false);
   const [scope, setScope] = useState<ObservatoryScopeKind>("scene");
   const [selectedActorId, setSelectedActorId] = useState<string>("");
@@ -648,32 +676,57 @@ export function ObservatoryWorkspace() {
     };
   }, [previewFilmUrl]);
 
-  // Sync Theater Fullscreen state cleanly with browser Fullscreen API
+  // Sync Theater Fullscreen state cleanly with browser Fullscreen API + Escape fallback
   useEffect(() => {
     const handleFsChange = () => {
-      setIsTheaterFullscreen(
-        Boolean(
-          document.fullscreenElement &&
-            document.fullscreenElement === stageWrapperRef.current
-        )
+      const nativeFs = Boolean(
+        document.fullscreenElement &&
+          document.fullscreenElement === stageWrapperRef.current
       );
+      if (nativeFs) {
+        setIsCssTheaterFallback(false);
+        setIsTheaterFullscreen(true);
+      } else if (!isCssTheaterFallback) {
+        setIsTheaterFullscreen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isCssTheaterFallback) {
+        setIsCssTheaterFallback(false);
+        setIsTheaterFullscreen(false);
+      }
     };
     document.addEventListener("fullscreenchange", handleFsChange);
-    return () =>
+    window.addEventListener("keydown", handleEsc);
+    return () => {
       document.removeEventListener("fullscreenchange", handleFsChange);
-  }, []);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [isCssTheaterFallback]);
 
   const toggleTheaterFullscreen = useCallback(async () => {
+    if (isCssTheaterFallback) {
+      setIsCssTheaterFallback(false);
+      setIsTheaterFullscreen(false);
+      return;
+    }
     try {
       if (document.fullscreenElement) {
         await document.exitFullscreen();
-      } else if (stageWrapperRef.current?.requestFullscreen) {
+        setIsTheaterFullscreen(false);
+        return;
+      }
+      if (stageWrapperRef.current?.requestFullscreen) {
         await stageWrapperRef.current.requestFullscreen();
+        return;
       }
     } catch {
-      // Gracefully ignore fullscreen rejection in restricted embeds
+      // Fallback below for iPhone Safari / restricted embeds
     }
-  }, []);
+    // iPhone Safari & iframe-safe CSS Full-Bleed Theater Mode
+    setIsCssTheaterFallback(true);
+    setIsTheaterFullscreen(true);
+  }, [isCssTheaterFallback]);
 
   // Decode selected audio Data URL into a Web Audio AudioBuffer for zero-latency AnalyserNode playback
   const decodeAndBindAudio = useCallback(
@@ -2967,10 +3020,12 @@ export function ObservatoryWorkspace() {
             {/* 16:9 Real-Time 3D Cinema Stage OR 2D Diagnostic Canvas (Supports Fullscreen Theater Projection) */}
             <div
               ref={stageWrapperRef}
-              className={`group relative w-full bg-black ${
-                isTheaterFullscreen
-                  ? "flex h-screen w-screen items-center justify-center"
-                  : "aspect-video"
+              className={`group relative bg-black ${
+                isCssTheaterFallback
+                  ? "fixed inset-0 z-50 flex h-[100dvh] w-screen items-center justify-center"
+                  : isTheaterFullscreen
+                    ? "flex h-screen w-screen items-center justify-center"
+                    : "w-full aspect-video"
               }`}
             >
               {visualMode === "cinema" ? (

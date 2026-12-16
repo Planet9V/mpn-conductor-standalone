@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Type } from "@google/genai";
+import { runWithGeminiQuota } from "@/lib/server/api-quota-guard";
 import {
   FLAGSHIP_GEMINI_MODELS,
   formatGeminiError,
@@ -21,6 +22,10 @@ const clamp01 = (v: unknown, fallback = 0.5): number => {
 };
 
 export async function POST(req: NextRequest) {
+  return runWithGeminiQuota(req, "analyze_voice", () => handlePost(req));
+}
+
+async function handlePost(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       audioBase64?: string;

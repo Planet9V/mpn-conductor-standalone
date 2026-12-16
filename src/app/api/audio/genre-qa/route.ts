@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Type } from "@google/genai";
+import { runWithGeminiQuota } from "@/lib/server/api-quota-guard";
 import {
   FLAGSHIP_GEMINI_MODELS,
   formatGeminiError,
@@ -140,6 +141,10 @@ function clampScore(v: unknown, fallback = 7.0): number {
 }
 
 export async function POST(req: NextRequest) {
+  return runWithGeminiQuota(req, "audio_genre_qa", () => handlePost(req));
+}
+
+async function handlePost(req: NextRequest) {
   try {
     const body = (await req.json()) as GenreQaRequestBody;
     const style = ORCHESTRATION_STYLES.find((s) => s.id === body?.styleId);

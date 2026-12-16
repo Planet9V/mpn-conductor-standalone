@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   Cormorant_Garamond,
   IBM_Plex_Mono,
@@ -8,6 +8,8 @@ import { AppProviders } from "@/context/AppProviders";
 import { NavigationHeader } from "@/components/NavigationHeader";
 import { ArchitecturalMotionShell } from "@/components/ArchitecturalMotionShell";
 import { MainShell } from "@/components/MainShell";
+import { OfflineIndicator } from "@/components/OfflineIndicator";
+import { MobileBottomNav } from "@/components/MobileBottomNav";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -32,11 +34,34 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0A0B0E" },
+    { media: "(prefers-color-scheme: light)", color: "#F5F5F7" },
+  ],
+};
+
 export const metadata: Metadata = {
   title:
     "MPN Conservatory: The McKenney–Lacan Engine — Catastrophe & Cadence",
   description:
     "Musical Psychometric Notation, Thom Fold Dynamics, Lacanian Discourse Calculus, Multi-Voice Orchestral Synthesis, and Diagnostic Performance Synthesis.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Conservatory",
+  },
+  icons: {
+    icon: [
+      { url: "/pwa-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/pwa-512x512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   openGraph: {
     title:
       "MPN Conservatory: The McKenney–Lacan Engine — Catastrophe & Cadence",
@@ -58,7 +83,7 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${cormorant.variable} ${plusJakarta.variable} ${ibmPlexMono.variable}`}
     >
-      <body className="min-h-screen bg-[var(--ui-bg)] text-[var(--ui-ink)] antialiased">
+      <body className="min-h-[100dvh] bg-[var(--ui-bg)] text-[var(--ui-ink)] antialiased">
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem("mpn_conservatory_ui_theme_v1");if(t==="cupertino"||t==="obsidian"||t==="monolith"){document.documentElement.dataset.uiTheme=t;if(t==="obsidian"){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}}catch(e){}})();`,
@@ -66,8 +91,10 @@ export default function RootLayout({
         />
         <AppProviders>
           <ArchitecturalMotionShell />
+          <OfflineIndicator />
           <NavigationHeader />
           <MainShell>{children}</MainShell>
+          <MobileBottomNav />
         </AppProviders>
       </body>
     </html>

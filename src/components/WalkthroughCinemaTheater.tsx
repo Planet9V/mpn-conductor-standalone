@@ -16,6 +16,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { useAuth } from "@/context/AppProviders";
+import { postJsonWithRetry } from "@/lib/safe-fetch";
 import venueStageSpotlight from "@/assets/images/venue_stage_spotlight_1797284764550.jpg";
 import venueRehearsalEnsemble from "@/assets/images/venue_rehearsal_ensemble_1797284764219.jpg";
 import venueDramaticStage from "@/assets/images/venue_dramatic_stage_1797284766068.jpg";
@@ -256,22 +257,18 @@ export function WalkthroughCinemaTheater() {
       setSynthesizingAudio(true);
     }
     try {
-      const res = await fetch("/api/walkthrough/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chapterId: targetAct.id,
-          language: targetLang,
-          voice: targetAct.voicePersona,
-          generateVideo: includeVideo,
-          motionPrompt: targetAct.motionPrompt,
-        }),
-      });
-      const data = (await res.json()) as {
+      const res = await postJsonWithRetry<{
         audioDataUrl?: string;
         videoDataUrl?: string | null;
         error?: string;
-      };
+      }>("/api/walkthrough/generate", {
+        chapterId: targetAct.id,
+        language: targetLang,
+        voice: targetAct.voicePersona,
+        generateVideo: includeVideo,
+        motionPrompt: targetAct.motionPrompt,
+      });
+      const data = res.data;
       if (!res.ok || !data.audioDataUrl) {
         setStatusError(
           data.error || "Unable to prepare the live audio guide at this moment."

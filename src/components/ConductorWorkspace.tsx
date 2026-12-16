@@ -96,7 +96,7 @@ import {
   renderScoreToWavDataUrl,
   type PlaybackPosition,
 } from "@/lib/playback-engine";
-import { runAsyncAudioJob, runAsyncJsonJob } from "@/lib/safe-fetch";
+import { postJsonWithRetry, runAsyncAudioJob, runAsyncJsonJob } from "@/lib/safe-fetch";
 import {
   buildSceneMovementSpec,
   concatenateMusicTracksToMasterBlob,
@@ -575,19 +575,15 @@ export function ConductorWorkspace() {
     setRenderNotice(null);
     setIsTranslatingScript(true);
     try {
-      const response = await fetch("/api/script/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          scriptText: trimmed,
-          targetLanguage: langSpec.id,
-        }),
-      });
-      const payload = (await response.json().catch(() => ({}))) as {
+      const response = await postJsonWithRetry<{
         translatedText?: string;
         languageLabel?: string;
         error?: string;
-      };
+      }>("/api/script/translate", {
+        scriptText: trimmed,
+        targetLanguage: langSpec.id,
+      });
+      const payload = response.data;
       if (!response.ok || !payload.translatedText) {
         throw new Error(
           payload.error || `Could not translate script into ${langSpec.label}.`

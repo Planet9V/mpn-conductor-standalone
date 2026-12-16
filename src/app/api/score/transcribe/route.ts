@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { runWithGeminiQuota } from "@/lib/server/api-quota-guard";
 import { ThinkingLevel, Type } from "@google/genai";
 import {
   FLAGSHIP_GEMINI_MODELS,
@@ -181,6 +182,10 @@ async function executeTranscribePipeline(
  * melody, countermelody, chords, and bass line into Conductor Multi-Stave notation.
  */
 export async function POST(req: NextRequest) {
+  return runWithGeminiQuota(req, "score_transcribe", () => handlePost(req));
+}
+
+async function handlePost(req: NextRequest) {
   try {
     const body = (await req.json()) as TranscribeScoreRequestBody;
     if (!body?.actors?.length || (!body.audioDataUrl && !body.sourceJobId)) {

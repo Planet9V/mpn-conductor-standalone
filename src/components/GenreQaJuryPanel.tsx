@@ -11,6 +11,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useStudio } from "@/context/AppProviders";
+import { postJsonWithRetry } from "@/lib/safe-fetch";
 import {
   INSTRUMENTS,
   ORCHESTRATION_STYLES,
@@ -159,25 +160,21 @@ export function GenreQaJuryPanel({
         audioMimeType = track.mimeType || "audio/mpeg";
       }
 
-      const res = await fetch("/api/audio/genre-qa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          styleId: score.styleId,
-          engine,
-          audioBase64,
-          audioMimeType,
-          instrumentsUsed: score.staves.map((s) => s.instrument.name),
-          chordSymbols: score.progression.slice(0, 12).map((c) => c.symbol),
-          tempo: score.tempo,
-          timeSignature: score.timeSignature,
-          lyriaPrompt: compiledLyriaPrompt,
-        }),
+      const res = await postJsonWithRetry<
+        GenreQaEvaluationResult & { error?: string }
+      >("/api/audio/genre-qa", {
+        styleId: score.styleId,
+        engine,
+        audioBase64,
+        audioMimeType,
+        instrumentsUsed: score.staves.map((s) => s.instrument.name),
+        chordSymbols: score.progression.slice(0, 12).map((c) => c.symbol),
+        tempo: score.tempo,
+        timeSignature: score.timeSignature,
+        lyriaPrompt: compiledLyriaPrompt,
       });
 
-      const payload = (await res.json()) as GenreQaEvaluationResult & {
-        error?: string;
-      };
+      const payload = res.data;
       if (!res.ok) {
         throw new Error(
           payload?.error || `Genre QA Jury returned HTTP ${res.status}.`
