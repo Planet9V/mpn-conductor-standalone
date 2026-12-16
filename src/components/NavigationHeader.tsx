@@ -19,6 +19,7 @@ import { PWAInstallButton } from "@/components/PWAInstallButton";
 
 const NAV_ITEMS = [
   { href: "/studio", label: "Studio", requiresAuth: true },
+  { href: "/studio-mockups", label: "Mockups", requiresAuth: false },
   { href: "/observatory", label: "Observatory", requiresAuth: true },
   { href: "/mpn-conductor", label: "Wizard", requiresAuth: true },
   { href: "/scripts", label: "Scripts", requiresAuth: true },
@@ -88,7 +89,8 @@ export function NavigationHeader() {
           className="hidden items-center gap-4 md:flex lg:gap-5"
         >
           {NAV_ITEMS.map((item) => {
-            const active = pathname.startsWith(item.href);
+            const active =
+              pathname === item.href || pathname.startsWith(`${item.href}/`);
             const showLock = authReady && !user && item.requiresAuth;
             return (
               <Link
@@ -122,6 +124,12 @@ export function NavigationHeader() {
 
         {/* Zone 3: Aesthetic Preference Menu (Internal Workspaces Only), Install, Auth & Primary Action */}
         <div className="flex shrink-0 items-center gap-2">
+          <Link
+            href="/studio-mockups"
+            className="inline-flex shrink-0 items-center whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] md:hidden"
+          >
+            Mockups
+          </Link>
           <PWAInstallButton />
           {user && membership && (
             <Link

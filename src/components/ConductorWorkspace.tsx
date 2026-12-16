@@ -140,13 +140,20 @@ import {
   applyTimbrePickerSelectionToActors,
 } from "./TimbreInstrumentPicker";
 import { applyPracticumRefinements } from "@/lib/practicum-musicality";
+import {
+  StudioDawModeBar,
+  StudioPersistentTransportBar,
+  type StudioDawMode,
+} from "./StudioDawChrome";
 
 type ConservatoryDeckTab =
   | "practicum"
   | "genre_qa"
   | "timeline"
   | "podium"
-  | "gottman";
+  | "gottman"
+  | "dialectic"
+  | "audit";
 
 type StudioGenerationScope = "active_scene" | "single_act" | "entire_play";
 type StudioGenerationMode = "music" | "voices" | "both";
@@ -204,6 +211,10 @@ export function ConductorWorkspace() {
   const [renderNotice, setRenderNotice] = useState<string | null>(null);
   const [isMixingMaster, setIsMixingMaster] = useState(false);
   const cancelRef = useRef(false);
+
+  // DAW Mode-Bar workspace state (focused task modes + optional desktop score split)
+  const [dawMode, setDawMode] = useState<StudioDawMode>("compose");
+  const [pinScoreSplit, setPinScoreSplit] = useState(true);
 
   // Collapsible studio cards & disclosures (Steve Jobs calm canvas discipline)
   const [setupCardOpen, setSetupCardOpen] = useState(true);
@@ -2469,7 +2480,46 @@ export function ConductorWorkspace() {
   };
 
   const isGenerating = activeGenerationMode !== null;
-  const isScoreFocused = !setupCardOpen && !productionCardOpen && scoreCardOpen;
+
+  const handleSelectDawMode = useCallback(
+    (nextMode: StudioDawMode) => {
+      setDawMode(nextMode);
+      if (nextMode === "compose") {
+        setSetupCardOpen(true);
+        setScoreCardOpen(true);
+      } else if (nextMode === "produce") {
+        setProductionCardOpen(true);
+      } else if (nextMode === "analyze") {
+        setDeckCardOpen(true);
+        if (
+          conservatoryTab !== "podium" &&
+          conservatoryTab !== "gottman" &&
+          conservatoryTab !== "dialectic"
+        ) {
+          setConservatoryTab("podium");
+        }
+      } else if (nextMode === "review") {
+        setDeckCardOpen(true);
+        if (
+          conservatoryTab !== "practicum" &&
+          conservatoryTab !== "genre_qa" &&
+          conservatoryTab !== "timeline" &&
+          conservatoryTab !== "audit"
+        ) {
+          setConservatoryTab("practicum");
+        }
+      } else if (nextMode === "all") {
+        setSetupCardOpen(true);
+        setProductionCardOpen(true);
+        setScoreCardOpen(true);
+      }
+    },
+    [conservatoryTab]
+  );
+
+  const isScoreFocused =
+    (dawMode === "compose" && !setupCardOpen && scoreCardOpen) ||
+    (dawMode === "all" && !setupCardOpen && !productionCardOpen && scoreCardOpen);
   const toggleFocusScore = () => {
     if (isScoreFocused) {
       setSetupCardOpen(true);
@@ -2478,6 +2528,9 @@ export function ConductorWorkspace() {
       setSetupCardOpen(false);
       setProductionCardOpen(false);
       setScoreCardOpen(true);
+      if (dawMode !== "compose" && dawMode !== "all") {
+        setDawMode("compose");
+      }
     }
   };
   const activeGenerationTitle =
@@ -2502,8 +2555,75 @@ export function ConductorWorkspace() {
     .filter(Boolean)
     .join(" · ");
 
+  // DAW Mode visibility & responsive 12-column spans
+  const showSetupCard = dawMode === "compose" || dawMode === "all";
+  const showProductionCard = dawMode === "produce" || dawMode === "all";
+  const showScoreCard =
+    dawMode === "compose" ||
+    dawMode === "all" ||
+    ((dawMode === "produce" || dawMode === "analyze" || dawMode === "review") &&
+      pinScoreSplit);
+  const showDeckCard =
+    dawMode === "analyze" || dawMode === "review" || dawMode === "all";
+
+  const setupColSpanClass =
+    dawMode === "compose"
+      ? setupCardOpen && scoreCardOpen
+        ? "lg:col-span-5"
+        : "lg:col-span-12"
+      : setupCardOpen && productionCardOpen
+      ? "lg:col-span-5"
+      : !setupCardOpen && !productionCardOpen
+      ? "lg:col-span-6"
+      : "lg:col-span-12";
+
+  const productionColSpanClass =
+    dawMode === "produce"
+      ? pinScoreSplit
+        ? "lg:col-span-7"
+        : "lg:col-span-12"
+      : setupCardOpen && productionCardOpen
+      ? "lg:col-span-7"
+      : !setupCardOpen && !productionCardOpen
+      ? "lg:col-span-6"
+      : "lg:col-span-12";
+
+  const scoreColSpanClass =
+    dawMode === "compose"
+      ? setupCardOpen && scoreCardOpen
+        ? "lg:col-span-7"
+        : "lg:col-span-12"
+      : dawMode === "all"
+      ? "lg:col-span-12"
+      : dawMode === "produce"
+      ? "hidden lg:block lg:col-span-5"
+      : "hidden lg:block lg:col-span-5 lg:order-2";
+
+  const deckColSpanClass =
+    dawMode === "all"
+      ? "lg:col-span-12"
+      : pinScoreSplit
+      ? "lg:col-span-7 lg:order-1"
+      : "lg:col-span-12";
+
+  const transportDurationSec = isPlayingLyriaTrack
+    ? audioDuration > 0
+      ? audioDuration
+      : scoreDurationSec
+    : scoreDurationSec;
+  const transportDurationClock =
+    transportDurationSec > 0 ? formatClock(transportDurationSec) : null;
+  const transportAudioSourceLabel = isPlayingLyriaTrack
+    ? "Lyria 3"
+    : hasLyriaTrack
+    ? "Score + Lyria"
+    : "Exact Score";
+
+  const showAnalyzeTabs = dawMode === "analyze" || dawMode === "all";
+  const showReviewTabs = dawMode === "review" || dawMode === "all";
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-24 md:pb-20">
       {/* Hidden Lyria 3 Audio element (used when Lyria 3 engine is active) */}
       {studio.renderedAudio &&
         studio.renderedAudio.model !== "score-exact-wav" && (
@@ -2702,20 +2822,29 @@ export function ConductorWorkspace() {
       {/* AUTOMATIC CLOUD SESSION CONTINUITY & SNAPSHOTS */}
       <CloudSessionsBar />
 
-      {/* TOP CREATOR ROW: STEP 1 (GENRE, CAST & SCRIPT) + STEP 2 (GENERATE, MIX & PLAY) */}
+      {/* DAW MODE-BAR: FOCUSED TASK WORKSPACES + DESKTOP SCORE SPLIT TOGGLE */}
+      <StudioDawModeBar
+        mode={dawMode}
+        onSelectMode={handleSelectDawMode}
+        pinScoreSplit={pinScoreSplit}
+        onTogglePinScoreSplit={() => setPinScoreSplit((v) => !v)}
+        isGenerating={isGenerating}
+        generationProgressPct={generationProgressPct}
+        generationLabel={renderStage || activeGenerationTitle}
+        onJumpToProduction={() => handleSelectDawMode("produce")}
+        perturbationCount={studio.perturbations.length}
+        auditCount={auditRecords.length}
+        sceneCount={studio.scenes.length}
+        hasLyriaAudio={hasLyriaTrack}
+      />
+
+      {/* UNIFIED RESPONSIVE 12-COLUMN DAW WORKSPACE GRID */}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        {/* STEP 1 (LEFT COLUMN): PLAY, GENRE, CAST & SCRIPT — COLLAPSIBLE */}
+        {/* STEP 1: PLAY, GENRE, CAST & SCRIPT — COLLAPSIBLE */}
+        {showSetupCard && (
         <section
           data-testid="card-setup"
-          className={`rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 ${
-            setupCardOpen && productionCardOpen
-              ? "lg:col-span-5"
-              : setupCardOpen && !productionCardOpen
-              ? "lg:col-span-12"
-              : !setupCardOpen && !productionCardOpen
-              ? "lg:col-span-6"
-              : "lg:col-span-12"
-          }`}
+          className={`rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 ${setupColSpanClass}`}
         >
           <div
             className={`flex items-center justify-between gap-3 ${
@@ -3299,19 +3428,35 @@ export function ConductorWorkspace() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setShowDialectic((v) => !v)}
+                      onClick={() => {
+                        if (dawMode === "all") {
+                          setShowDialectic((v) => !v);
+                        } else {
+                          setDawMode("analyze");
+                          setConservatoryTab("dialectic");
+                          setDeckCardOpen(true);
+                        }
+                      }}
                       className="link-archival text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                     >
-                      {showDialectic
+                      {dawMode === "all" && showDialectic
                         ? "Hide P57 Dialectic Panel"
-                        : "Show P57 Dialectic Panel"}
+                        : "Open P57 Dialectic Panel"}
                     </button>
                     <button
                       type="button"
-                      onClick={() => setShowAuditLog((v) => !v)}
+                      onClick={() => {
+                        if (dawMode === "all") {
+                          setShowAuditLog((v) => !v);
+                        } else {
+                          setDawMode("review");
+                          setConservatoryTab("audit");
+                          setDeckCardOpen(true);
+                        }
+                      }}
                       className="link-archival text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
                     >
-                      {showAuditLog
+                      {dawMode === "all" && showAuditLog
                         ? "Hide Generation Log"
                         : `Generation Log & Analysis (${auditRecords.length})`}
                     </button>
@@ -3328,17 +3473,13 @@ export function ConductorWorkspace() {
             </div>
           </VelvetAccordion>
         </section>
+        )}
 
-        {/* STEP 2 (RIGHT COLUMN — EXPANDS FULL WIDTH WHEN STEP 1 COLLAPSES): GENERATE, MIX & PLAY AUDIO */}
+        {/* STEP 2: GENERATE, MIX & PLAY AUDIO */}
+        {showProductionCard && (
         <section
           data-testid="card-production"
-          className={`rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 ${
-            setupCardOpen && productionCardOpen
-              ? "lg:col-span-7"
-              : !setupCardOpen && !productionCardOpen
-              ? "lg:col-span-6"
-              : "lg:col-span-12"
-          }`}
+          className={`rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 ${productionColSpanClass}`}
         >
           <div
             className={`flex flex-wrap items-center justify-between gap-3 ${
@@ -4226,13 +4367,14 @@ export function ConductorWorkspace() {
             </div>
           </VelvetAccordion>
         </section>
-      </div>
+        )}
 
-      {/* FULL-WIDTH ROW 2: STEP 3 LIVE CONDUCTOR MULTI-STAVE SCORE (EXPANDS ALL THE WAY TO THE LEFT!) */}
-      <section
-        data-testid="card-conductor-score"
-        className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4"
-      >
+        {/* STEP 3: LIVE CONDUCTOR MULTI-STAVE SCORE (SIDE-BY-SIDE IN COMPOSE OR PINNED SPLIT ON DESKTOP) */}
+        {showScoreCard && (
+        <section
+          data-testid="card-conductor-score"
+          className={`w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 ${scoreColSpanClass}`}
+        >
         <div
           className={`flex flex-wrap items-center justify-between gap-3 ${
             scoreCardOpen ? "border-b border-[var(--ui-border)] pb-3" : ""
@@ -4536,13 +4678,15 @@ export function ConductorWorkspace() {
             </div>
           </div>
         </VelvetAccordion>
-      </section>
+        </section>
+        )}
 
-      {/* FULL-WIDTH ROW 3: COLLAPSIBLE CONSERVATORY DECK (COLLAPSED BY DEFAULT FOR CALM CANVAS) */}
-      <section
-        data-testid="card-conservatory-deck"
-        className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4"
-      >
+        {/* STEP 4: CONSERVATORY ANALYZE & REVIEW DECK */}
+        {showDeckCard && (
+        <section
+          data-testid="card-conservatory-deck"
+          className={`w-full rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 ${deckColSpanClass}`}
+        >
         <div
           className={`flex flex-wrap items-center justify-between gap-2 ${
             deckCardOpen ? "mb-4 border-b border-[var(--ui-border)] pb-3" : ""
@@ -4555,7 +4699,11 @@ export function ConductorWorkspace() {
             className="group min-w-0 flex-1 text-left"
           >
             <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
-              McKenney–Lacan Dialectical Performance &amp; Archive Deck
+              {dawMode === "analyze"
+                ? "Analyze Mode · Live Psychometric & Dialectical Suite"
+                : dawMode === "review"
+                ? "Review & Export Mode · Quality Juries, Timeline & Audit"
+                : "McKenney–Lacan Dialectical Performance & Archive Deck"}
             </span>
             <h3 className="font-display text-lg font-semibold text-[var(--ui-ink)] group-hover:text-[var(--ui-accent)]">
               {conservatoryTab === "practicum"
@@ -4566,82 +4714,122 @@ export function ConductorWorkspace() {
                 ? "Master Act/Scene Timeline & Standalone Performance Stitcher"
                 : conservatoryTab === "podium"
                 ? "Live Perturbation Podium & Multi-Take Conservatory Versions"
+                : conservatoryTab === "dialectic"
+                ? "P57 Dialectic & Interaction Topology"
+                : conservatoryTab === "audit"
+                ? "Generation Audit Log & Telemetry History"
                 : "Interactive Gottman Relational Dyad Matrix"}
             </h3>
           </button>
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setConservatoryTab("practicum");
-                setDeckCardOpen(true);
-              }}
-              className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                deckCardOpen && conservatoryTab === "practicum"
-                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                  : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-              }`}
-            >
-              Practicum &amp; AI Jury
-            </button>
-            <button
-              type="button"
-              data-testid="tab-genre-qa"
-              onClick={() => {
-                setConservatoryTab("genre_qa");
-                setDeckCardOpen(true);
-              }}
-              className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                deckCardOpen && conservatoryTab === "genre_qa"
-                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                  : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-              }`}
-            >
-              Genre QA Jury (17)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setConservatoryTab("timeline");
-                setDeckCardOpen(true);
-              }}
-              className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                deckCardOpen && conservatoryTab === "timeline"
-                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                  : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-              }`}
-            >
-              Master Timeline ({studio.scenes.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setConservatoryTab("podium");
-                setDeckCardOpen(true);
-              }}
-              className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                deckCardOpen && conservatoryTab === "podium"
-                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                  : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-              }`}
-            >
-              Live Perturbation &amp; Takes ({studio.perturbations.length}/
-              {studio.takes.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setConservatoryTab("gottman");
-                setDeckCardOpen(true);
-              }}
-              className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                deckCardOpen && conservatoryTab === "gottman"
-                  ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                  : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-              }`}
-            >
-              Gottman Dyad Matrix
-            </button>
+            {showReviewTabs && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConservatoryTab("practicum");
+                    setDeckCardOpen(true);
+                  }}
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    deckCardOpen && conservatoryTab === "practicum"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                  }`}
+                >
+                  Practicum &amp; AI Jury
+                </button>
+                <button
+                  type="button"
+                  data-testid="tab-genre-qa"
+                  onClick={() => {
+                    setConservatoryTab("genre_qa");
+                    setDeckCardOpen(true);
+                  }}
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    deckCardOpen && conservatoryTab === "genre_qa"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                  }`}
+                >
+                  Genre QA Jury (17)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConservatoryTab("timeline");
+                    setDeckCardOpen(true);
+                  }}
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    deckCardOpen && conservatoryTab === "timeline"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                  }`}
+                >
+                  Master Timeline ({studio.scenes.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConservatoryTab("audit");
+                    setDeckCardOpen(true);
+                  }}
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    deckCardOpen && conservatoryTab === "audit"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                  }`}
+                >
+                  Audit Log ({auditRecords.length})
+                </button>
+              </>
+            )}
+            {showAnalyzeTabs && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConservatoryTab("podium");
+                    setDeckCardOpen(true);
+                  }}
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    deckCardOpen && conservatoryTab === "podium"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                  }`}
+                >
+                  Live Perturbation &amp; Takes ({studio.perturbations.length}/
+                  {studio.takes.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConservatoryTab("gottman");
+                    setDeckCardOpen(true);
+                  }}
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    deckCardOpen && conservatoryTab === "gottman"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                  }`}
+                >
+                  Gottman Dyad Matrix
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConservatoryTab("dialectic");
+                    setDeckCardOpen(true);
+                  }}
+                  className={`whitespace-nowrap shrink-0 rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    deckCardOpen && conservatoryTab === "dialectic"
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                  }`}
+                >
+                  P57 Dialectic Topology
+                </button>
+              </>
+            )}
             <button
               type="button"
               aria-expanded={deckCardOpen}
@@ -4686,12 +4874,31 @@ export function ConductorWorkspace() {
               />
             )}
             {conservatoryTab === "gottman" && <GottmanDyadMatrix />}
+            {conservatoryTab === "dialectic" && (
+              <DialecticTopologyPanel
+                score={displayedScore}
+                actors={canonicalActors}
+              />
+            )}
+            {conservatoryTab === "audit" && (
+              <GenerationAuditPanel
+                records={auditRecords}
+                onClear={() => {
+                  clearGenerationAuditRecords();
+                  setAuditRecords([]);
+                }}
+                onClose={() => handleSelectDawMode("compose")}
+              />
+            )}
           </div>
         </VelvetAccordion>
-      </section>
+        </section>
+        )}
+      </div>
 
-      {/* Optional P57 Dialectic Topology (only shown when explicitly enabled in Advanced Settings) */}
-      {showDialectic && (
+      {/* Optional standalone P57 Dialectic Topology (All Panels mode) */}
+      {showDialectic &&
+        !(showDeckCard && deckCardOpen && conservatoryTab === "dialectic") && (
         <section className="velvet-modal rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
           <div className="mb-3 flex items-center justify-between border-b border-[var(--ui-border)] pb-2">
             <h3 className="font-display text-base font-semibold text-[var(--ui-ink)]">
@@ -4712,7 +4919,8 @@ export function ConductorWorkspace() {
         </section>
       )}
 
-      {showAuditLog && (
+      {showAuditLog &&
+        !(showDeckCard && deckCardOpen && conservatoryTab === "audit") && (
         <div className="velvet-modal">
           <GenerationAuditPanel
             records={auditRecords}
@@ -4789,6 +4997,36 @@ export function ConductorWorkspace() {
         onClose={() =>
           setPsychometricDrawer((prev) => ({ ...prev, open: false }))
         }
+      />
+
+      {/* Sticky Persistent Studio Transport Bar (stays live across all DAW modes) */}
+      <StudioPersistentTransportBar
+        isPlaying={isAnyPlaying}
+        onTogglePlay={toggleTransport}
+        onStop={stopTransport}
+        elapsedClock={formatClock(activeElapsedSec)}
+        durationClock={transportDurationClock}
+        scenes={studio.scenes}
+        activeSceneIndex={studio.activeSceneIndex}
+        onSelectScene={(idx) => {
+          stopTransport();
+          studio.selectScene(idx);
+        }}
+        keyLabel={`${score.keyRoot} ${score.mode}`}
+        timeSignature={score.timeSignature}
+        tempo={score.tempo}
+        calculusAuthorityPct={Math.round(studio.calculusAuthority * 100)}
+        audioSourceLabel={transportAudioSourceLabel}
+        isGenerating={isGenerating}
+        generationProgressPct={generationProgressPct}
+        onQuickRenderSuite={() => {
+          handleSelectDawMode("produce");
+          void handleGenerate("both");
+        }}
+        onCancelRender={() => {
+          cancelRef.current = true;
+        }}
+        onOpenScorePopout={() => setScorePopoutOpen(true)}
       />
     </div>
   );
