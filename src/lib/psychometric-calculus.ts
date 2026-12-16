@@ -234,6 +234,28 @@ export interface ActorVocalProfile {
 
 export type VocalProfile = ActorVocalProfile;
 
+export type InstrumentTimbrePresetId =
+  | "natural_concert"
+  | "warm_velvet"
+  | "bright_crystalline"
+  | "dark_brooding"
+  | "baroque_period"
+  | "vintage_ribbon"
+  | "analog_saturated"
+  | "ethereal_shimmer";
+
+export interface ActorTimbreConfig {
+  preset: InstrumentTimbrePresetId;
+  /** 0..1 spectral brightness tilt (0.5 = neutral patch default) */
+  brightness: number;
+  /** 0..1 body/filter resonance emphasis (0.5 = neutral) */
+  resonance: number;
+  /** 0.4..2.2 envelope attack multiplier (1.0 = neutral) */
+  attackScale: number;
+  /** -25..+25 cents micro-detune coloration (0 = neutral) */
+  detuneCents: number;
+}
+
 export interface ActorConfig {
   id: string;
   name: string;
@@ -244,6 +266,7 @@ export interface ActorConfig {
   biases?: CognitiveBiasProfile;
   discourse?: LacanianDiscourse;
   instrumentId: string;
+  timbre?: ActorTimbreConfig;
   voiceName?: DramaticVoiceName;
   voicePersona?: string;
   vocalProfile?: ActorVocalProfile;
@@ -442,6 +465,7 @@ export interface ActorStave {
   actorName: string;
   role: string;
   instrument: InstrumentDef;
+  timbre?: ActorTimbreConfig;
   voiceName?: DramaticVoiceName;
   vocalProfile?: ActorVocalProfile;
   psychometricDossier?: ActorPsychometricDossier;
@@ -2310,55 +2334,347 @@ export function computeLyapunovExponent(psych: PsychometricState): number {
   return Number(clamp(raw, -0.85, 1.45).toFixed(3));
 }
 
-export function analyzeTextPsychometrics(text: string): PsychometricState {
-  const lower = String(text ?? "").toLowerCase();
-  const countMatches = (words: string[]) =>
-    words.reduce((acc, w) => acc + (lower.includes(w) ? 1 : 0), 0);
+export interface McKenneyLacanStyleModifier {
+  rhythmDensity?: number;
+  harmonyTension?: number;
+  textureDensity?: number;
+}
 
-  const traumaHits = countMatches([
-    "death", "die", "blood", "dagger", "murder", "revenge", "ghost", "grave",
-    "sorrow", "grief", "weeping", "plague", "curse", "ruin", "torment", "flames",
-    "kill", "doom", "hell", "fear", "terror", "wound", "broken", "betray",
-  ]);
-  const entropyHits = countMatches([
-    "mad", "storm", "thunder", "chaos", "question", "doubt", "jangled", "wild",
-    "shriek", "distracted", "vision", "dream", "shadow", "midnight", "panic",
-    "frenzy", "tempest", "riddle", "sleep no more",
-  ]);
-  const symbolicHits = countMatches([
-    "law", "king", "crown", "decree", "oath", "honour", "court", "father",
-    "truth", "order", "justice", "word", "reason", "state", "council", "lord",
-  ]);
-  const imaginaryHits = countMatches([
-    "love", "dream", "mirror", "beauty", "sweet", "bell", "moon", "star",
-    "light", "remembrance", "heaven", "memory", "gentle", "grace", "kiss",
-  ]);
+export interface McKenneyLacanCalculusReport {
+  psychometrics: PsychometricState;
+  shannonEntropy: number;
+  lexicalDiversity: number;
+  punctuationTurbulence: number;
+  borromeanStabilityIndex: number;
+  dominantRegister: LacanianRegister;
+  lyapunovExponent: number;
+  cuspAlpha: number;
+  cuspBeta: number;
+  cuspDiscriminant: number;
+  inBifurcationZone: boolean;
+  isingCouplingJ: number;
+  couplingRegime: DialecticTelemetry["couplingRegime"];
+  discourse: LacanianDiscourse;
+  ocean: OCEANProfile;
+  darkTriad: DarkTriadProfile;
+  biases: CognitiveBiasProfile;
+  seldonCrisisScore: number;
+  seldonAlert: DialecticTelemetry["seldonAlert"];
+}
 
-  const trauma = clamp01(0.32 + traumaHits * 0.11);
-  const entropy = clamp01(0.28 + entropyHits * 0.11);
-  const stability = clamp01(1 - (trauma * 0.55 + entropy * 0.45) + symbolicHits * 0.04);
+const TRAUMA_LEXICON: ReadonlyArray<[string, number]> = [
+  ["death", 1.0], ["die", 0.95], ["blood", 1.0], ["dagger", 1.0], ["murder", 1.15],
+  ["revenge", 0.9], ["ghost", 0.85], ["grave", 0.9], ["sorrow", 0.8], ["grief", 0.85],
+  ["weeping", 0.75], ["plague", 0.95], ["curse", 0.95], ["ruin", 0.9], ["torment", 1.0],
+  ["flames", 0.75], ["kill", 1.05], ["doom", 0.95], ["hell", 0.9], ["fear", 0.85],
+  ["terror", 1.0], ["wound", 0.9], ["broken", 0.75], ["betray", 0.95], ["poison", 0.95],
+  ["guilt", 0.85], ["despair", 0.95], ["agon", 0.9], ["corpse", 1.0], ["slaughter", 1.1],
+  ["shatter", 0.85], ["weep", 0.75], ["horror", 1.0], ["dread", 0.9], ["bleed", 0.95],
+];
 
-  const rRaw = 0.25 + trauma * 0.75;
-  const sRaw = 0.25 + symbolicHits * 0.12 + stability * 0.3;
-  const iRaw = 0.2 + imaginaryHits * 0.12 + (1 - trauma) * 0.25;
-  const sumRsi = rRaw + sRaw + iRaw || 1;
+const ENTROPY_LEXICON: ReadonlyArray<[string, number]> = [
+  ["mad", 0.95], ["storm", 0.85], ["thunder", 0.85], ["chaos", 1.0], ["question", 0.7],
+  ["doubt", 0.8], ["jangled", 0.95], ["wild", 0.8], ["shriek", 0.95], ["distracted", 0.85],
+  ["vision", 0.75], ["dream", 0.65], ["shadow", 0.75], ["midnight", 0.7], ["panic", 1.0],
+  ["frenzy", 1.0], ["tempest", 0.9], ["riddle", 0.8], ["sleep no more", 1.1],
+  ["fracture", 0.9], ["bewilder", 0.85], ["tremble", 0.8], ["hallucin", 1.0], ["unravel", 0.9],
+];
 
-  return {
+const SYMBOLIC_LEXICON: ReadonlyArray<[string, number]> = [
+  ["law", 1.0], ["king", 0.9], ["crown", 0.9], ["decree", 1.0], ["oath", 0.95],
+  ["honour", 0.9], ["honor", 0.9], ["court", 0.85], ["father", 0.8], ["truth", 0.85],
+  ["order", 0.95], ["justice", 0.95], ["word", 0.7], ["reason", 0.9], ["state", 0.85],
+  ["council", 0.85], ["lord", 0.75], ["duty", 0.9], ["command", 0.9], ["verdict", 0.95],
+  ["treaty", 0.9], ["sacred", 0.8], ["throne", 0.9], ["authority", 0.95], ["sovereign", 0.95],
+];
+
+const IMAGINARY_LEXICON: ReadonlyArray<[string, number]> = [
+  ["love", 0.95], ["dream", 0.85], ["mirror", 1.0], ["beauty", 0.9], ["sweet", 0.8],
+  ["bell", 0.65], ["moon", 0.8], ["star", 0.8], ["light", 0.8], ["remembrance", 0.9],
+  ["heaven", 0.85], ["memory", 0.85], ["gentle", 0.8], ["grace", 0.85], ["kiss", 0.85],
+  ["image", 0.95], ["desire", 0.95], ["fantasy", 1.0], ["reflection", 0.95], ["longing", 0.9],
+  ["illusion", 1.0], ["glow", 0.75], ["tender", 0.8], ["garden", 0.75], ["echo", 0.8],
+];
+
+function computeWeightedLexiconEnergy(
+  lowerText: string,
+  tokens: string[],
+  lexicon: ReadonlyArray<[string, number]>
+): number {
+  let energy = 0;
+  for (const [term, weight] of lexicon) {
+    if (term.includes(" ")) {
+      if (lowerText.includes(term)) energy += weight;
+    } else {
+      let termHits = 0;
+      for (const tok of tokens) {
+        if (tok === term || (term.length >= 4 && tok.startsWith(term))) {
+          termHits += 1;
+        }
+      }
+      if (termHits > 0) {
+        // Diminishing logarithmic saturation per repeated term: w * (1 + ln(hits))
+        energy += weight * (1 + Math.log1p(termHits - 1) * 0.45);
+      }
+    }
+  }
+  return energy;
+}
+
+/**
+ * Genuine deterministic McKenney-Lacan Psychometric Calculus evaluator.
+ * Replaces heuristic or random placeholders with closed-form equations:
+ *  - Shannon token entropy H = -sum(p_i * log2(p_i)) / log2(N)
+ *  - Punctuation/syntactic cadence turbulence
+ *  - Sigmoid-saturated affective Trauma index T and Entropy H_eff
+ *  - Borromean RSI simplex normalization (R + S + I = 1) & Borromean Stability Index B
+ *  - Dynamical Stability Sigma & Lyapunov exponent lambda
+ *  - Thom Cusp Catastrophe parameters (alpha, beta, discriminant Delta = 4*alpha^3 + 27*beta^2)
+ *  - Ising spin-coupling constant J_ij and Seldon crisis score
+ */
+export function evaluateMcKenneyLacanCalculus(
+  text: string,
+  styleMod?: McKenneyLacanStyleModifier
+): McKenneyLacanCalculusReport {
+  const source = String(text ?? "");
+  const lower = source.toLowerCase();
+  const tokens = lower.match(/[a-z']{2,}/g) ?? [];
+  const tokenCount = tokens.length;
+
+  // 1. Shannon token entropy H_norm in [0, 1]
+  const freq = new Map<string, number>();
+  for (const tok of tokens) {
+    freq.set(tok, (freq.get(tok) ?? 0) + 1);
+  }
+  let rawShannon = 0;
+  if (tokenCount > 1) {
+    for (const count of freq.values()) {
+      const p = count / tokenCount;
+      rawShannon -= p * Math.log2(p);
+    }
+  }
+  const maxShannon = tokenCount > 1 ? Math.log2(tokenCount) : 1;
+  const shannonEntropy = Number(
+    clamp01(maxShannon > 0 ? rawShannon / maxShannon : 0.35).toFixed(3)
+  );
+  const lexicalDiversity = Number(
+    clamp01(tokenCount > 0 ? freq.size / tokenCount : 0.5).toFixed(3)
+  );
+
+  // 2. Syntactic / punctuation cadence turbulence (exclamations, questions, em-dashes, ellipses)
+  const exclamations = (source.match(/!/g) ?? []).length;
+  const questions = (source.match(/\?/g) ?? []).length;
+  const ruptures = (source.match(/—|--|\.\.\.|;/g) ?? []).length;
+  const sentenceCount = Math.max(1, (source.match(/[.!?]+/g) ?? []).length);
+  const punctuationTurbulence = Number(
+    clamp01(
+      (exclamations * 0.42 + questions * 0.34 + ruptures * 0.24) /
+        Math.max(1.5, sentenceCount * 1.15)
+    ).toFixed(3)
+  );
+
+  // 3. Weighted register lexicon energies normalized by log-scaled text length
+  const lengthScale = Math.max(1.0, Math.log2(tokenCount + 4) / 3.2);
+  const traumaEnergy = computeWeightedLexiconEnergy(lower, tokens, TRAUMA_LEXICON);
+  const entropyEnergy = computeWeightedLexiconEnergy(lower, tokens, ENTROPY_LEXICON);
+  const symbolicEnergy = computeWeightedLexiconEnergy(lower, tokens, SYMBOLIC_LEXICON);
+  const imaginaryEnergy = computeWeightedLexiconEnergy(lower, tokens, IMAGINARY_LEXICON);
+
+  const normTraumaSignal = traumaEnergy / lengthScale;
+  const normEntropySignal = entropyEnergy / lengthScale;
+  const normSymbolicSignal = symbolicEnergy / lengthScale;
+  const normImaginarySignal = imaginaryEnergy / lengthScale;
+
+  // Optional musical style vector perturbation (clamped to subtle calculus modulation)
+  const styleTensionBoost =
+    typeof styleMod?.harmonyTension === "number" && Number.isFinite(styleMod.harmonyTension)
+      ? (clamp01(styleMod.harmonyTension) - 0.5) * 0.14
+      : 0;
+  const styleDensityBoost =
+    typeof styleMod?.textureDensity === "number" && Number.isFinite(styleMod.textureDensity)
+      ? (clamp01(styleMod.textureDensity) - 0.5) * 0.16
+      : 0;
+  const styleRhythmBoost =
+    typeof styleMod?.rhythmDensity === "number" && Number.isFinite(styleMod.rhythmDensity)
+      ? (clamp01(styleMod.rhythmDensity) - 0.5) * 0.1
+      : 0;
+
+  // 4. Trauma T and Entropy H via smooth logistic response curves
+  const trauma = clamp01(
+    0.18 +
+      0.78 * (1 - Math.exp(-0.48 * normTraumaSignal)) +
+      punctuationTurbulence * 0.14 +
+      styleTensionBoost -
+      0.08 * (1 - Math.exp(-0.35 * normImaginarySignal))
+  );
+
+  const entropy = clamp01(
+    0.16 +
+      0.46 * (1 - Math.exp(-0.5 * normEntropySignal)) +
+      0.24 * shannonEntropy +
+      0.22 * punctuationTurbulence +
+      styleDensityBoost +
+      styleRhythmBoost
+  );
+
+  // 5. Borromean RSI Simplex (R + S + I = 1)
+  const rRaw = 0.22 + trauma * 0.68 + punctuationTurbulence * 0.16;
+  const sRaw =
+    0.22 +
+    0.58 * (1 - Math.exp(-0.46 * normSymbolicSignal)) +
+    (1 - entropy) * 0.26;
+  const iRaw =
+    0.2 +
+    0.58 * (1 - Math.exp(-0.46 * normImaginarySignal)) +
+    (1 - trauma) * 0.22;
+  const rsiSum = rRaw + sRaw + iRaw || 1;
+  const real = Number((rRaw / rsiSum).toFixed(3));
+  const symbolic = Number((sRaw / rsiSum).toFixed(3));
+  const imaginary = Number(Math.max(0, 1 - real - symbolic).toFixed(3));
+
+  const rsiDiff = Math.max(
+    Math.abs(real - symbolic),
+    Math.abs(symbolic - imaginary),
+    Math.abs(imaginary - real)
+  );
+  const borromeanStabilityIndex = Number(clamp01(1 - rsiDiff).toFixed(3));
+
+  // 6. System Stability Sigma
+  const stability = clamp01(
+    1 - (trauma * 0.55 + entropy * 0.45) + symbolic * 0.18 + borromeanStabilityIndex * 0.08 - 0.06
+  );
+
+  // 7. DISC vector derived from affective force, relational imaginary, stability, and symbolic order
+  const disc: DISCProfile = {
+    D: Number(
+      clamp01(
+        0.26 + trauma * 0.44 + punctuationTurbulence * 0.18 + (exclamations > 0 ? 0.08 : 0)
+      ).toFixed(2)
+    ),
+    I: Number(
+      clamp01(
+        0.24 + imaginary * 0.56 + lexicalDiversity * 0.16 + (questions > 0 ? 0.06 : 0)
+      ).toFixed(2)
+    ),
+    S: Number(
+      clamp01(0.18 + stability * 0.62 + borromeanStabilityIndex * 0.14).toFixed(2)
+    ),
+    C: Number(
+      clamp01(0.24 + symbolic * 0.58 + (1 - punctuationTurbulence) * 0.12).toFixed(2)
+    ),
+  };
+
+  const psychometrics: PsychometricState = {
     trauma: Number(trauma.toFixed(2)),
     entropy: Number(entropy.toFixed(2)),
     stability: Number(stability.toFixed(2)),
     rsi: {
-      real: Number((rRaw / sumRsi).toFixed(2)),
-      symbolic: Number((sRaw / sumRsi).toFixed(2)),
-      imaginary: Number((iRaw / sumRsi).toFixed(2)),
+      real: Number(real.toFixed(2)),
+      symbolic: Number(symbolic.toFixed(2)),
+      imaginary: Number(Math.max(0, 1 - Number(real.toFixed(2)) - Number(symbolic.toFixed(2))).toFixed(2)),
     },
-    disc: {
-      D: Number(clamp01(0.38 + trauma * 0.35 + (lower.includes("!") ? 0.12 : 0)).toFixed(2)),
-      I: Number(clamp01(0.35 + imaginaryHits * 0.08).toFixed(2)),
-      S: Number(clamp01(0.25 + stability * 0.55).toFixed(2)),
-      C: Number(clamp01(0.35 + symbolicHits * 0.09).toFixed(2)),
-    },
+    disc,
   };
+
+  // 8. Lyapunov Exponent lambda
+  const lyapunovExponent = computeLyapunovExponent(psychometrics);
+
+  // 9. Thom Cusp Catastrophe: V(x) = x^4/4 + (alpha/2)x^2 + beta*x, Delta = 4*alpha^3 + 27*beta^2
+  const cuspAlpha = Number(
+    clamp(-(0.85 * psychometrics.trauma + 0.55 * psychometrics.entropy - 0.5), -1.5, 1.5).toFixed(3)
+  );
+  const cuspBeta = Number(
+    clamp(
+      (psychometrics.rsi.real - psychometrics.rsi.symbolic) * 0.9 +
+        (0.5 - psychometrics.stability) * 0.45,
+      -1.5,
+      1.5
+    ).toFixed(3)
+  );
+  const cuspDiscriminant = Number(
+    (4 * Math.pow(cuspAlpha, 3) + 27 * Math.pow(cuspBeta, 2)).toFixed(4)
+  );
+  const inBifurcationZone = cuspAlpha < 0 && cuspDiscriminant <= 0;
+
+  // 10. Ising Spin-Coupling Constant J_ij
+  const isingCouplingJ = Number(
+    clamp(
+      (borromeanStabilityIndex - 0.5) * 1.4 -
+        psychometrics.trauma * 0.65 +
+        psychometrics.stability * 0.45,
+      -1,
+      1
+    ).toFixed(3)
+  );
+  const couplingRegime: DialecticTelemetry["couplingRegime"] =
+    isingCouplingJ > 0.3
+      ? "ferromagnetic_blend"
+      : isingCouplingJ < -0.25
+      ? "borromean_repulsion"
+      : "transitional";
+
+  const dominantRegister: LacanianRegister =
+    psychometrics.rsi.real >= psychometrics.rsi.symbolic &&
+    psychometrics.rsi.real >= psychometrics.rsi.imaginary
+      ? "Real"
+      : psychometrics.rsi.symbolic >= psychometrics.rsi.imaginary
+      ? "Symbolic"
+      : "Imaginary";
+
+  const ocean = deriveDefaultOceanFromDisc(disc);
+  const darkTriad = deriveDefaultDarkTriad(disc);
+  const biases = deriveDefaultBiases(disc);
+  const discourse: LacanianDiscourse =
+    disc.D >= 0.68
+      ? "Master"
+      : disc.C >= 0.68
+      ? "University"
+      : disc.S >= 0.68
+      ? "Analyst"
+      : "Hysteric";
+
+  const darkComposite = computeDarkTriadComposite(darkTriad);
+  const groupDissonance = clamp01(psychometrics.trauma * 0.65 + psychometrics.entropy * 0.35);
+  const seldonCrisisScore = Number(
+    clamp01(
+      psychometrics.trauma * 0.38 +
+        psychometrics.entropy * 0.26 +
+        groupDissonance * 0.2 +
+        darkComposite * 0.16
+    ).toFixed(3)
+  );
+  const seldonAlert: DialecticTelemetry["seldonAlert"] =
+    seldonCrisisScore >= 0.75
+      ? "CRISIS"
+      : seldonCrisisScore >= 0.52
+      ? "ALERT"
+      : "NOMINAL";
+
+  return {
+    psychometrics,
+    shannonEntropy,
+    lexicalDiversity,
+    punctuationTurbulence,
+    borromeanStabilityIndex,
+    dominantRegister,
+    lyapunovExponent,
+    cuspAlpha,
+    cuspBeta,
+    cuspDiscriminant,
+    inBifurcationZone,
+    isingCouplingJ,
+    couplingRegime,
+    discourse,
+    ocean,
+    darkTriad,
+    biases,
+    seldonCrisisScore,
+    seldonAlert,
+  };
+}
+
+export function analyzeTextPsychometrics(text: string): PsychometricState {
+  return evaluateMcKenneyLacanCalculus(text).psychometrics;
 }
 
 const BIAS_META: Record<
@@ -3270,8 +3586,16 @@ export function generateOrchestratedScore(
   const dynamicMarking = buildDynamicMarking(psych.trauma, psych.disc.D);
 
   const staves: ActorStave[] = actors.map((actor, actorIdx) => {
+    const rawInst = (actor.instrumentId || "").trim();
+    const normInst = rawInst.toLowerCase().replace(/[\s-]+/g, "_");
+    const normToken = rawInst.toLowerCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ").trim();
     const instrument =
-      INSTRUMENTS.find((i) => i.id === actor.instrumentId) ??
+      INSTRUMENTS.find((i) => i.id === rawInst || i.id === normInst) ??
+      INSTRUMENTS.find(
+        (i) =>
+          i.name.toLowerCase() === normToken ||
+          i.shortName.toLowerCase().replace(/[._-]+/g, " ").trim() === normToken
+      ) ??
       INSTRUMENTS[actorIdx % INSTRUMENTS.length];
     const dossier = dossiers[actorIdx];
     const vocalProfile = resolveActorVocalProfile(
@@ -4017,6 +4341,7 @@ export function generateOrchestratedScore(
       actorName: actor.name,
       role: actor.role,
       instrument,
+      timbre: actor.timbre ? { ...actor.timbre } : undefined,
       voiceName: actor.voiceName,
       vocalProfile,
       psychometricDossier: dossier,
@@ -4307,8 +4632,29 @@ export function compileLyriaOrchestrationPrompt(
     ORCHESTRATION_STYLES[0];
   const actorNames = score.staves.map((s) => s.actorName);
 
+  const timbreCueFor = (t?: ActorTimbreConfig): string => {
+    if (!t || t.preset === "natural_concert") {
+      if (t && Math.abs(t.brightness - 0.5) >= 0.15) {
+        return t.brightness > 0.5 ? " (bright upper overtones)" : " (warm dark lowpass)";
+      }
+      return "";
+    }
+    const labels: Record<InstrumentTimbrePresetId, string> = {
+      natural_concert: "",
+      warm_velvet: "warm velvety dark-wood tone",
+      bright_crystalline: "bright crystalline overtone clarity",
+      dark_brooding: "dark brooding shadowed timbre",
+      baroque_period: "historically informed Baroque gut-string clarity",
+      vintage_ribbon: "vintage ribbon-mic smoky club warmth",
+      analog_saturated: "warm analog resonant saturation",
+      ethereal_shimmer: "ethereal slow-blooming shimmer",
+    };
+    const label = labels[t.preset] ?? "";
+    return label ? ` (${label})` : "";
+  };
+
   const instrumentsList = Array.from(
-    new Set(score.staves.map((s) => s.instrument.name))
+    new Set(score.staves.map((s) => `${s.instrument.name}${timbreCueFor(s.timbre)}`))
   ).join(", ");
 
   const chordSummary = score.progression

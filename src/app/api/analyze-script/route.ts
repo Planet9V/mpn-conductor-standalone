@@ -12,6 +12,7 @@ import {
   ORCHESTRATION_STYLES,
   TIME_SIGNATURES,
   VOCAL_STYLES,
+  analyzeTextPsychometrics,
   reconcileActorsWithScenes,
   type CognitiveBiasProfile,
   type DarkTriadProfile,
@@ -63,24 +64,42 @@ const clamp01 = (v: unknown, fallback = 0.5): number => {
 };
 
 function normalizePsychometrics(
-  raw: Record<string, unknown> | undefined
+  raw: Record<string, unknown> | undefined,
+  baselineText?: string
 ): PsychometricState {
+  const baseline = analyzeTextPsychometrics(baselineText ?? "");
   const rsi = (raw?.rsi as Record<string, unknown>) ?? {};
   const disc = (raw?.disc as Record<string, unknown>) ?? {};
+  const rawReal = clamp01(rsi.real, baseline.rsi.real);
+  const rawSymbolic = clamp01(rsi.symbolic, baseline.rsi.symbolic);
+  const rawImaginary = clamp01(rsi.imaginary, baseline.rsi.imaginary);
+  const rsiSum = rawReal + rawSymbolic + rawImaginary;
+  const normalizedRsi =
+    rsiSum > 0.001
+      ? {
+          real: Number((rawReal / rsiSum).toFixed(2)),
+          symbolic: Number((rawSymbolic / rsiSum).toFixed(2)),
+          imaginary: Number(
+            Math.max(
+              0,
+              1 -
+                Number((rawReal / rsiSum).toFixed(2)) -
+                Number((rawSymbolic / rsiSum).toFixed(2))
+            ).toFixed(2)
+          ),
+        }
+      : baseline.rsi;
+
   return {
-    trauma: clamp01(raw?.trauma, 0.55),
-    entropy: clamp01(raw?.entropy, 0.48),
-    stability: clamp01(raw?.stability, 0.45),
-    rsi: {
-      real: clamp01(rsi.real, 0.55),
-      symbolic: clamp01(rsi.symbolic, 0.55),
-      imaginary: clamp01(rsi.imaginary, 0.45),
-    },
+    trauma: clamp01(raw?.trauma, baseline.trauma),
+    entropy: clamp01(raw?.entropy, baseline.entropy),
+    stability: clamp01(raw?.stability, baseline.stability),
+    rsi: normalizedRsi,
     disc: {
-      D: clamp01(disc.D, 0.5),
-      I: clamp01(disc.I, 0.5),
-      S: clamp01(disc.S, 0.5),
-      C: clamp01(disc.C, 0.5),
+      D: clamp01(disc.D, baseline.disc.D),
+      I: clamp01(disc.I, baseline.disc.I),
+      S: clamp01(disc.S, baseline.disc.S),
+      C: clamp01(disc.C, baseline.disc.C),
     },
   };
 }
@@ -394,7 +413,8 @@ async function handlePost(req: NextRequest) {
 
     const parsed = JSON.parse(text) as Record<string, unknown>;
     const overallPsych = normalizePsychometrics(
-      parsed.psychometrics as Record<string, unknown>
+      parsed.psychometrics as Record<string, unknown>,
+      rawText
     );
 
     const styleId = validStyleIds.includes(String(parsed.styleId))
@@ -564,16 +584,18 @@ async function handlePost(req: NextRequest) {
           const rawLinePsych = dl.linePsychometrics as
             | Record<string, unknown>
             | undefined;
+          const lineCalc = analyzeTextPsychometrics(sanitized.text);
           const linePsychometrics = rawLinePsych
             ? {
-                trauma: clamp01(rawLinePsych.trauma, overallPsych.trauma),
-                entropy: clamp01(rawLinePsych.entropy, overallPsych.entropy),
-                stability: clamp01(
-                  rawLinePsych.stability,
-                  overallPsych.stability
-                ),
+                trauma: clamp01(rawLinePsych.trauma, lineCalc.trauma),
+                entropy: clamp01(rawLinePsych.entropy, lineCalc.entropy),
+                stability: clamp01(rawLinePsych.stability, lineCalc.stability),
               }
-            : undefined;
+            : {
+                trauma: lineCalc.trauma,
+                entropy: lineCalc.entropy,
+                stability: lineCalc.stability,
+              };
 
           if (sanitized.text) {
             cleanTurns.push({
@@ -630,9 +652,19 @@ async function handlePost(req: NextRequest) {
             };
           });
 
+        const sceneTextCorpus = [
+          String(s.title ?? ""),
+          String(s.intro ?? ""),
+          String(s.setting ?? ""),
+          ...sceneDirs,
+          ...cleanTurns.map((t) => t.text),
+        ]
+          .filter(Boolean)
+          .join("\n");
         const scenePsych = normalizePsychometrics(
           (s.psychometrics as Record<string, unknown>) ??
-            (parsed.psychometrics as Record<string, unknown>)
+            (parsed.psychometrics as Record<string, unknown>),
+          sceneTextCorpus || rawText
         );
 
         return {

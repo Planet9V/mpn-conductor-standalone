@@ -13,6 +13,7 @@ import {
   getRenderJob,
   updateRenderJobStage,
 } from "@/lib/server/render-jobs";
+import { createNdjsonStreamResponse } from "@/lib/server/ndjson-stream";
 
 export const maxDuration = 120;
 
@@ -38,6 +39,7 @@ interface TranscribeScoreRequestBody {
     clef: string;
   }>;
   async?: boolean;
+  stream?: boolean;
 }
 
 function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | null {
@@ -99,81 +101,94 @@ async function executeTranscribePipeline(
     `3. Keep startBeat in [0, ${body.beatsPerMeasure - 0.25}] and startBeat + durationBeats <= ${body.beatsPerMeasure}, and velocity in [38, 118].`,
   ].join("\n\n");
 
-  const response = await ai.models.generateContent({
-    model: FLAGSHIP_GEMINI_MODELS.complexReasoning,
-    contents: [
-      {
-        inlineData: {
-          mimeType: parsedAudio.mimeType,
-          data: parsedAudio.data,
-        },
-      },
-      { text: prompt },
-    ],
-    config: {
-      responseMimeType: "application/json",
-      thinkingConfig: {
-        thinkingLevel: ThinkingLevel.LOW,
-      },
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          staves: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                actorId: { type: Type.STRING },
-                measures: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      measureIndex: { type: Type.INTEGER },
-                      lyricPhrase: { type: Type.STRING },
-                      notes: {
-                        type: Type.ARRAY,
-                        items: {
-                          type: Type.OBJECT,
-                          properties: {
-                            midi: { type: Type.INTEGER },
-                            startBeat: { type: Type.NUMBER },
-                            durationBeats: { type: Type.NUMBER },
-                            velocity: { type: Type.INTEGER },
-                          },
-                          required: [
-                            "midi",
-                            "startBeat",
-                            "durationBeats",
-                            "velocity",
-                          ],
-                        },
-                      },
-                    },
-                    required: ["measureIndex", "notes"],
-                  },
-                },
-              },
-              required: ["actorId", "measures"],
+  let lastErr: unknown = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await ai.models.generateContent({
+        model: FLAGSHIP_GEMINI_MODELS.complexReasoning,
+        contents: [
+          {
+            inlineData: {
+              mimeType: parsedAudio.mimeType,
+              data: parsedAudio.data,
             },
           },
+          { text: prompt },
+        ],
+        config: {
+          responseMimeType: "application/json",
+          thinkingConfig: {
+            thinkingLevel: ThinkingLevel.LOW,
+          },
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              staves: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    actorId: { type: Type.STRING },
+                    measures: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          measureIndex: { type: Type.INTEGER },
+                          lyricPhrase: { type: Type.STRING },
+                          notes: {
+                            type: Type.ARRAY,
+                            items: {
+                              type: Type.OBJECT,
+                              properties: {
+                                midi: { type: Type.INTEGER },
+                                startBeat: { type: Type.NUMBER },
+                                durationBeats: { type: Type.NUMBER },
+                                velocity: { type: Type.INTEGER },
+                              },
+                              required: [
+                                "midi",
+                                "startBeat",
+                                "durationBeats",
+                                "velocity",
+                              ],
+                            },
+                          },
+                        },
+                        required: ["measureIndex", "notes"],
+                      },
+                    },
+                  },
+                  required: ["actorId", "measures"],
+                },
+              },
+            },
+            required: ["staves"],
+          },
         },
-        required: ["staves"],
-      },
-    },
-  });
+      });
 
-  const rawText = response.text;
-  if (!rawText) {
-    throw new Error("Audio-to-score transcription returned an empty payload.");
+      const rawText = response.text;
+      if (!rawText) {
+        throw new Error("Audio-to-score transcription returned an empty payload.");
+      }
+
+      const parsed = JSON.parse(rawText) as { staves?: unknown[] };
+      if (!Array.isArray(parsed.staves) || parsed.staves.length === 0) {
+        throw new Error("Audio-to-score transcription did not return valid staves.");
+      }
+
+      return { staves: parsed.staves };
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
   }
-
-  const parsed = JSON.parse(rawText) as { staves?: unknown[] };
-  if (!Array.isArray(parsed.staves) || parsed.staves.length === 0) {
-    throw new Error("Audio-to-score transcription did not return valid staves.");
-  }
-
-  return { staves: parsed.staves };
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error("Audio-to-score transcription failed.");
 }
 
 /**
@@ -185,7 +200,7 @@ export async function POST(req: NextRequest) {
   return runWithGeminiQuota(req, "score_transcribe", () => handlePost(req));
 }
 
-async function handlePost(req: NextRequest) {
+async function handlePost(req: NextRequest): Promise<Response> {
   try {
     const body = (await req.json()) as TranscribeScoreRequestBody;
     if (!body?.actors?.length || (!body.audioDataUrl && !body.sourceJobId)) {
@@ -201,6 +216,18 @@ async function handlePost(req: NextRequest) {
         { error: "Unable to resolve audio buffer for transcription." },
         { status: 400 }
       );
+    }
+
+    if (body.stream) {
+      return createNdjsonStreamResponse(async ({ emitStage, emitResult }) => {
+        emitStage("Analyzing audio master for multi-stave transcription…", 10);
+        const out = await executeTranscribePipeline(
+          body,
+          parsedAudio,
+          (stage, pct) => emitStage(stage, pct)
+        );
+        emitResult({ meta: out });
+      });
     }
 
     if (body.async) {

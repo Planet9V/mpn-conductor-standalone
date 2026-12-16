@@ -12,6 +12,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import type {
+  ActorTimbreConfig,
   EngravingTier,
   GeneratedScore,
   InstrumentFamily,
@@ -42,7 +43,8 @@ interface ScorePopoutModalProps {
     midi: number,
     family: InstrumentFamily,
     instrumentId: string,
-    audioMod?: PsychometricAudioMod
+    audioMod?: PsychometricAudioMod,
+    timbre?: ActorTimbreConfig
   ) => void;
   engravingTier?: EngravingTier;
   onChangeEngravingTier?: (tier: EngravingTier) => void;

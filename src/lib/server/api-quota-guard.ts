@@ -501,12 +501,12 @@ export async function enforceGeminiQuota(
 }
 
 /**
- * Helper to merge quota response headers onto any NextResponse cleanly.
+ * Helper to merge quota response headers onto any Response/NextResponse cleanly.
  */
-export function attachQuotaHeaders(
-  response: NextResponse,
+export function attachQuotaHeaders<T extends Response>(
+  response: T,
   quota: QuotaCheckResult
-): NextResponse {
+): T {
   if (quota.headers) {
     for (const [k, v] of Object.entries(quota.headers)) {
       response.headers.set(k, v);
@@ -522,8 +522,8 @@ export function attachQuotaHeaders(
 export async function runWithGeminiQuota(
   request: Request,
   action: AiActionKey,
-  handler: (quota: QuotaCheckResult) => Promise<NextResponse>
-): Promise<NextResponse> {
+  handler: (quota: QuotaCheckResult) => Promise<Response>
+): Promise<Response> {
   const quota = await enforceGeminiQuota(request, action);
   if (!quota.allowed && quota.response) {
     return quota.response;

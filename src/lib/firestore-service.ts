@@ -40,6 +40,7 @@ import {
   sanitizeDirectorConfig,
   type CinemaDirectorConfig,
 } from "./cinema-director-types";
+import { sanitizeActorTimbreConfig } from "./instrument-mapper";
 
 // ============================================================================
 // Mandatory Structured Firestore Error Handler (Firebase Integration Spec)
@@ -352,6 +353,10 @@ export function serializeActorsForFirestore(actors: ActorConfig[]): ActorConfig[
         projectionGain: clamp(a.vocalProfile.projectionGain, 0.4, 1.5, 1.0),
         psychometricCoupling: clamp(a.vocalProfile.psychometricCoupling, 0, 1, 0.65),
       };
+    }
+
+    if (a.timbre) {
+      base.timbre = sanitizeActorTimbreConfig(a.timbre);
     }
 
     return stripUndefinedDeep(base);

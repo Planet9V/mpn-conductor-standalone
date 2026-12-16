@@ -73,14 +73,16 @@ export function setClientMembershipHeadersMeta(meta: {
   }
 }
 
-export async function getAuthRequestHeaders(): Promise<Record<string, string>> {
+export async function getAuthRequestHeaders(
+  forceRefresh = false
+): Promise<Record<string, string>> {
   const headers: Record<string, string> = {};
   if (typeof window === "undefined") return headers;
 
   try {
     const currentUser = auth?.currentUser;
     if (currentUser) {
-      const idToken = await currentUser.getIdToken();
+      const idToken = await currentUser.getIdToken(forceRefresh);
       if (idToken) {
         headers["Authorization"] = `Bearer ${idToken}`;
       }
@@ -127,8 +129,8 @@ function broadcastQuotaUpdateIfPresent(res: Response, endpoint: string): void {
 
 /**
  * Performs a JSON POST request with automatic retry + backoff if an upstream
- * proxy returns a transient HTML page (HTTP 200, 502, 503, or 504) or drops
- * the connection (Safari `TypeError: Load failed` / Chrome `Failed to fetch`).
+ * proxy returns a transient HTML page (HTTP 200, 502, 503, or 504), drops
+ * the connection, or rejects an expired Firebase token (auto-refreshes once).
  */
 export async function postJsonWithRetry<T>(
   url: string,
@@ -137,10 +139,13 @@ export async function postJsonWithRetry<T>(
   const maxAttempts = 3;
   const serialized = JSON.stringify(payload);
   let lastNetworkError: string | null = null;
+  let forceRefreshNext = false;
+  let retriedAuth = false;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let res: Response;
-    const authHeaders = await getAuthRequestHeaders();
+    const authHeaders = await getAuthRequestHeaders(forceRefreshNext);
+    forceRefreshNext = false;
     try {
       res = await fetch(url, {
         method: "POST",
@@ -161,8 +166,14 @@ export async function postJsonWithRetry<T>(
       }
       const sizeKb = Math.round(serialized.length / 1024);
       throw new Error(
-        `Network connection dropped on ${url} after ${maxAttempts} attempts (${msg}; payload ${sizeKb} KB). Please retry — long multi-voice scores now run asynchronously to prevent proxy timeouts.`
+        `Network connection dropped on ${url} after ${maxAttempts} attempts (${msg}; payload ${sizeKb} KB). Please retry.`
       );
+    }
+
+    if (res.status === 401 && !retriedAuth && auth?.currentUser) {
+      retriedAuth = true;
+      forceRefreshNext = true;
+      continue;
     }
 
     if (isHtmlGatewayResponse(res) && attempt < maxAttempts) {
@@ -182,6 +193,207 @@ export async function postJsonWithRetry<T>(
   );
 }
 
+interface NdjsonStreamResult {
+  ok: boolean;
+  status: number;
+  jobId?: string;
+  mimeType?: string;
+  audioBase64?: string;
+  meta?: Record<string, unknown>;
+  error?: string;
+  /** Present if server responded with standard JSON instead of NDJSON stream */
+  jsonFallback?: Record<string, unknown>;
+}
+
+/**
+ * Posts a request with `{ stream: true }` and consumes an NDJSON keepalive
+ * response stream in real time so Cloud Run keeps 100% CPU allocated across
+ * the entire generation lifecycle without multi-instance 404s or idle 504s.
+ */
+async function postNdjsonStream(
+  url: string,
+  payload: Record<string, unknown>,
+  options?: {
+    onStage?: (stage: string) => void;
+  }
+): Promise<NdjsonStreamResult> {
+  const serialized = JSON.stringify({ ...payload, stream: true });
+  const maxAttempts = 2;
+  let forceRefreshNext = false;
+  let retriedAuth = false;
+  let lastErr: string | null = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let res: Response;
+    const authHeaders = await getAuthRequestHeaders(forceRefreshNext);
+    forceRefreshNext = false;
+
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/x-ndjson, application/json",
+          ...authHeaders,
+        },
+        body: serialized,
+      });
+    } catch (err) {
+      lastErr = err instanceof Error ? err.message : String(err);
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 1400));
+        continue;
+      }
+      throw new Error(
+        `Network connection dropped on ${url} (${lastErr}). Please retry.`
+      );
+    }
+
+    if (res.status === 401 && !retriedAuth && auth?.currentUser) {
+      retriedAuth = true;
+      forceRefreshNext = true;
+      continue;
+    }
+
+    const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+    if (contentType.includes("text/html") && attempt < maxAttempts) {
+      await new Promise((r) => setTimeout(r, 1400));
+      continue;
+    }
+
+    broadcastQuotaUpdateIfPresent(res, url);
+
+    if (!contentType.includes("ndjson")) {
+      const json = await parseJsonSafely<Record<string, unknown>>(res);
+      if (!res.ok) {
+        return {
+          ok: false,
+          status: res.status,
+          error:
+            typeof json.error === "string"
+              ? json.error
+              : `Request failed (HTTP ${res.status}).`,
+          jsonFallback: json,
+        };
+      }
+      return {
+        ok: true,
+        status: res.status,
+        jsonFallback: json,
+      };
+    }
+
+    if (!res.body) {
+      throw new Error(`Streaming response from ${url} had an empty body.`);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let finalResult: NdjsonStreamResult | null = null;
+
+    const processLine = (rawLine: string) => {
+      const line = rawLine.trim();
+      if (!line) return;
+      let frame: Record<string, unknown>;
+      try {
+        frame = JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+      const type = frame.type;
+      if (type === "ping") return;
+      if (type === "stage" && typeof frame.stage === "string") {
+        options?.onStage?.(frame.stage);
+        return;
+      }
+      if (type === "error") {
+        finalResult = {
+          ok: false,
+          status: typeof frame.status === "number" ? frame.status : 500,
+          error:
+            typeof frame.error === "string"
+              ? frame.error
+              : "Generation failed.",
+        };
+        return;
+      }
+      if (type === "result") {
+        finalResult = {
+          ok: true,
+          status: 200,
+          jobId: typeof frame.jobId === "string" ? frame.jobId : undefined,
+          mimeType:
+            typeof frame.mimeType === "string" ? frame.mimeType : undefined,
+          audioBase64:
+            typeof frame.audioBase64 === "string"
+              ? frame.audioBase64
+              : undefined,
+          meta:
+            frame.meta && typeof frame.meta === "object"
+              ? (frame.meta as Record<string, unknown>)
+              : undefined,
+        };
+      }
+    };
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nlIdx = buffer.indexOf("\n");
+        while (nlIdx !== -1) {
+          const line = buffer.slice(0, nlIdx);
+          buffer = buffer.slice(nlIdx + 1);
+          processLine(line);
+          nlIdx = buffer.indexOf("\n");
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        processLine(buffer);
+      }
+    } catch (err) {
+      lastErr = err instanceof Error ? err.message : String(err);
+      if (finalResult) return finalResult;
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      throw new Error(
+        `Connection interrupted while streaming ${url} (${lastErr}). Please retry.`
+      );
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {
+        // Ignore release errors
+      }
+    }
+
+    if (finalResult) {
+      return finalResult;
+    }
+
+    if (attempt < maxAttempts) {
+      await new Promise((r) => setTimeout(r, 1400));
+      continue;
+    }
+    throw new Error(
+      `Streaming render on ${url} ended before delivering a final result. Please retry.`
+    );
+  }
+
+  throw new Error(
+    lastErr
+      ? `Streaming request to ${url} failed (${lastErr}).`
+      : `Streaming request to ${url} failed.`
+  );
+}
+
 async function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -197,9 +409,8 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
 
 /**
  * Executes a long-running JSON computation job (multi-stave composition or
- * multimodal audio-to-score transcription) via the non-blocking background
- * queue so dense 4+ singing voice requests never trigger proxy idle timeouts
- * or Safari `TypeError: Load failed`.
+ * multimodal audio-to-score transcription) over an active NDJSON keepalive
+ * stream so Cloud Run maintains 100% CPU allocation without 404s or idle 504s.
  */
 export async function runAsyncJsonJob<T extends Record<string, unknown>>(
   endpoint: "/api/score/compose" | "/api/score/transcribe",
@@ -210,33 +421,49 @@ export async function runAsyncJsonJob<T extends Record<string, unknown>>(
     maxWaitMs?: number;
   }
 ): Promise<{ ok: boolean; status: number; data: T & { error?: string; _jobId?: string } }> {
-  const startRes = await postJsonWithRetry<{
-    jobId?: string;
-    status?: string;
-    stage?: string;
-    error?: string;
-  } & T>(endpoint, { ...payload, async: true });
+  const streamRes = await postNdjsonStream(endpoint, payload, {
+    onStage: options?.onStage,
+  });
 
-  if (!startRes.ok) {
+  if (!streamRes.ok) {
     return {
       ok: false,
-      status: startRes.status,
-      data: startRes.data,
+      status: streamRes.status,
+      data: {
+        ...(streamRes.jsonFallback ?? {}),
+        error: streamRes.error || "Score generation failed.",
+      } as T & { error?: string; _jobId?: string },
     };
   }
 
-  // Fallback if server returned synchronous result directly
-  if (!startRes.data.jobId) {
+  if (!streamRes.jsonFallback) {
     return {
       ok: true,
-      status: startRes.status,
-      data: startRes.data,
+      status: 200,
+      data: {
+        ...(streamRes.meta ?? {}),
+        ...(streamRes.jobId ? { _jobId: streamRes.jobId } : {}),
+      } as T & { error?: string; _jobId?: string },
     };
   }
 
-  const jobId = startRes.data.jobId;
-  if (startRes.data.stage) {
-    options?.onStage?.(startRes.data.stage);
+  // Fallback path if a server returned direct JSON or legacy 202 jobId
+  const startData = streamRes.jsonFallback as {
+    jobId?: string;
+    stage?: string;
+    error?: string;
+  } & T;
+  if (!startData.jobId) {
+    return {
+      ok: true,
+      status: streamRes.status,
+      data: startData,
+    };
+  }
+
+  const jobId = startData.jobId;
+  if (startData.stage) {
+    options?.onStage?.(startData.stage);
   }
 
   const pollIntervalMs = options?.pollIntervalMs ?? 1500;
@@ -327,9 +554,9 @@ export async function runAsyncJsonJob<T extends Record<string, unknown>>(
 }
 
 /**
- * Executes a long-running music or voice render via the non-blocking background
- * job queue so NO single HTTP request ever stays idle long enough to trigger a
- * Cloud Run / AI Studio preview proxy timeout or HTML gateway page.
+ * Executes a long-running music or voice render over an active NDJSON
+ * keepalive stream so Cloud Run maintains 100% CPU allocation, never suffers
+ * multi-instance 404s, and never triggers proxy idle timeouts.
  */
 export async function runAsyncAudioJob<T extends Record<string, unknown>>(
   endpoint: "/api/music/render" | "/api/voice/perform",
@@ -344,38 +571,75 @@ export async function runAsyncAudioJob<T extends Record<string, unknown>>(
   status: number;
   data: T & { audioDataUrl?: string; error?: string; _jobId?: string };
 }> {
-  const startRes = await postJsonWithRetry<{
+  const streamRes = await postNdjsonStream(endpoint, payload, {
+    onStage: options?.onStage,
+  });
+
+  if (!streamRes.ok) {
+    return {
+      ok: false,
+      status: streamRes.status,
+      data: {
+        ...(streamRes.jsonFallback ?? {}),
+        error: streamRes.error || "Audio render failed.",
+      } as unknown as T & { audioDataUrl?: string; error?: string; _jobId?: string },
+    };
+  }
+
+  if (!streamRes.jsonFallback) {
+    if (!streamRes.audioBase64) {
+      return {
+        ok: false,
+        status: 500,
+        data: {
+          ...(streamRes.meta ?? {}),
+          error: "Audio render completed without returning audio data.",
+          _jobId: streamRes.jobId,
+        } as unknown as T & { audioDataUrl?: string; error?: string; _jobId?: string },
+      };
+    }
+    const mimeType =
+      streamRes.mimeType ||
+      (typeof streamRes.meta?.mimeType === "string"
+        ? streamRes.meta.mimeType
+        : endpoint === "/api/voice/perform"
+        ? "audio/wav"
+        : "audio/mpeg");
+    const audioDataUrl = `data:${mimeType};base64,${streamRes.audioBase64}`;
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        ...(streamRes.meta ?? {}),
+        mimeType,
+        audioDataUrl,
+        ...(streamRes.jobId ? { _jobId: streamRes.jobId } : {}),
+      } as unknown as T & { audioDataUrl?: string; error?: string; _jobId?: string },
+    };
+  }
+
+  // Fallback path if server returned direct JSON or legacy 202 jobId
+  const startData = streamRes.jsonFallback as {
     jobId?: string;
-    status?: string;
     stage?: string;
     audioDataUrl?: string;
     error?: string;
-  }>(endpoint, { ...payload, async: true });
-
-  if (!startRes.ok) {
-    return {
-      ok: false,
-      status: startRes.status,
-      data: startRes.data as T & { audioDataUrl?: string; error?: string },
-    };
-  }
-
-  // Fallback if server returned synchronous result directly
-  if (startRes.data.audioDataUrl && !startRes.data.jobId) {
+  };
+  if (startData.audioDataUrl && !startData.jobId) {
     return {
       ok: true,
-      status: startRes.status,
-      data: startRes.data as T & { audioDataUrl?: string; error?: string },
+      status: streamRes.status,
+      data: startData as T & { audioDataUrl?: string; error?: string },
     };
   }
 
-  const jobId = startRes.data.jobId;
+  const jobId = startData.jobId;
   if (!jobId) {
     throw new Error("Audio job did not return a valid job identifier.");
   }
 
-  if (startRes.data.stage) {
-    options?.onStage?.(startRes.data.stage);
+  if (startData.stage) {
+    options?.onStage?.(startData.stage);
   }
 
   const pollIntervalMs = options?.pollIntervalMs ?? 1700;
@@ -448,7 +712,6 @@ export async function runAsyncAudioJob<T extends Record<string, unknown>>(
     }
 
     if (pollData.status === "done" && pollData.audioUrl) {
-      // Fetch raw binary audio (with network + HTML proxy retry)
       let lastFetchErr: string | null = null;
       for (let a = 1; a <= 4; a++) {
         let audioRes: Response;

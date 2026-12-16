@@ -1,6 +1,7 @@
 import { type GeneratedScore } from "./psychometric-calculus";
 import { HALL_ACOUSTIC_SPECS } from "./practicum-musicality";
-import { computeSwungBeatTime, resolveInstrumentPatch } from "./playback-engine";
+import { computeSwungBeatTime } from "./playback-engine";
+import { resolveInstrumentSynthMapping } from "./instrument-mapper";
 
 export interface NodeWavRenderResult {
   wavBytes: Uint8Array;
@@ -72,16 +73,25 @@ export function renderScoreToNodeWav(
       0.2,
       0.42
     );
-    const patchId = resolveInstrumentPatch(
-      stave.instrument.id,
-      stave.instrument.family
-    );
-
     for (const measure of stave.measures) {
       if (measure.measureIndex >= barsToRender) continue;
       const mStartBeat = measure.measureIndex * score.beatsPerMeasure;
       const calc = measure.calculus;
-      const audioMod = calc?.audioMod;
+      const mapping = resolveInstrumentSynthMapping({
+        actorId: stave.actorId,
+        instrumentId: stave.instrument.id,
+        instrumentName: stave.instrument.name,
+        family: stave.instrument.family,
+        gmProgram: stave.instrument.gmProgram,
+        timbre: stave.timbre,
+        styleId: score.styleId,
+        audioMod: calc?.audioMod,
+        dominantRegister: calc?.dominantRegister,
+        pan,
+        reverbWet: styleWet,
+      });
+      const patchId = mapping.patchId;
+      const audioMod = mapping.effectiveAudioMod;
 
       for (const note of measure.notes) {
         const swungBeat = computeSwungBeatTime(note.startBeat, swingRatio);

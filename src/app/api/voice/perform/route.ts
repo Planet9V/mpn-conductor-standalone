@@ -14,6 +14,7 @@ import {
   failRenderJob,
   updateRenderJobStage,
 } from "@/lib/server/render-jobs";
+import { createNdjsonStreamResponse } from "@/lib/server/ndjson-stream";
 import {
   estimateLinePsychometrics,
   extractPerformanceLibretto,
@@ -59,6 +60,7 @@ interface VoicePerformBody {
   /** Target theatrical performance language (e.g. "en", "nl" Dutch, "de" German). */
   language?: PerformanceLanguageId;
   async?: boolean;
+  stream?: boolean;
 }
 
 interface ParsedWav {
@@ -224,6 +226,109 @@ function prepareSpokenTextWithOrganicBurst(line: SpokenLine): string {
   return line.text.trim();
 }
 
+function stripMarkdownCodeFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+function splitLongSpokenText(text: string, maxChars = 700): string[] {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (cleaned.length <= maxChars) return [cleaned];
+
+  const sentences = cleaned.split(/(?<=[.!?;:])\s+/);
+  const chunks: string[] = [];
+  let current = "";
+  for (const s of sentences) {
+    if (!s.trim()) continue;
+    if (current && current.length + s.length + 1 > maxChars) {
+      chunks.push(current.trim());
+      current = s;
+    } else {
+      current = current ? `${current} ${s}` : s;
+    }
+  }
+  if (current.trim()) chunks.push(current.trim());
+
+  // Safety split if a single sentence without punctuation still exceeds maxChars
+  const finalChunks: string[] = [];
+  for (const c of chunks) {
+    if (c.length <= maxChars) {
+      finalChunks.push(c);
+    } else {
+      const words = c.split(/\s+/);
+      let acc = "";
+      for (const w of words) {
+        if (acc && acc.length + w.length + 1 > maxChars) {
+          finalChunks.push(acc.trim());
+          acc = w;
+        } else {
+          acc = acc ? `${acc} ${w}` : w;
+        }
+      }
+      if (acc.trim()) finalChunks.push(acc.trim());
+    }
+  }
+  return finalChunks.length > 0 ? finalChunks : [cleaned];
+}
+
+function extractAudioFromInteraction(interaction: unknown): {
+  data: string;
+  mimeType?: string;
+} | null {
+  const rec = interaction as {
+    output_audio?: { data?: string; mime_type?: string };
+    outputs?: Array<{ type?: string; data?: string; mime_type?: string }>;
+    steps?: Array<{
+      outputs?: Array<{ type?: string; data?: string; mime_type?: string }>;
+    }>;
+  } | null;
+  if (!rec) return null;
+
+  if (rec.output_audio?.data) {
+    return {
+      data: rec.output_audio.data,
+      mimeType: rec.output_audio.mime_type,
+    };
+  }
+  if (Array.isArray(rec.outputs)) {
+    const audioOut = rec.outputs.find(
+      (o) => (o.type === "audio" || o.mime_type?.startsWith("audio/")) && o.data
+    );
+    if (audioOut?.data) {
+      return { data: audioOut.data, mimeType: audioOut.mime_type };
+    }
+  }
+  if (Array.isArray(rec.steps)) {
+    for (let i = rec.steps.length - 1; i >= 0; i--) {
+      const outputs = rec.steps[i]?.outputs;
+      if (!Array.isArray(outputs)) continue;
+      const audioOut = outputs.find(
+        (o) => (o.type === "audio" || o.mime_type?.startsWith("audio/")) && o.data
+      );
+      if (audioOut?.data) {
+        return { data: audioOut.data, mimeType: audioOut.mime_type };
+      }
+    }
+  }
+  return null;
+}
+
+function isRetriableTtsError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    /\b(429|500|502|503|504)\b/.test(msg) ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("unavailable") ||
+    msg.includes("timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("fetch failed") ||
+    msg.includes("econnreset") ||
+    msg.includes("socket") ||
+    msg.includes("empty audio")
+  );
+}
+
 /**
  * Translates spoken dialogue lines into the requested performance language (e.g. Dutch or German)
  * while preserving exact line count, dramatic poetry, and natural stage cadence.
@@ -243,44 +348,57 @@ async function translateLinesForPerformance(
     text: l.text,
   }));
 
-  const response = await ai.models.generateContent({
-    model: FLAGSHIP_GEMINI_MODELS.fastText,
-    contents: [
-      `Translate each theatrical dialogue line below into authentic, stage-ready literary ${langSpec.label} (${langSpec.nativeName}) for live dramatic actors.`,
-      `If a line is already in ${langSpec.label}, preserve its natural ${langSpec.label} phrasing unchanged.`,
-      "Do NOT include character names or stage directions in the translated strings—output strictly the spoken words for each index in exact 1-to-1 order.",
-      JSON.stringify(payload),
-    ].join("\n\n"),
-    config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.ARRAY,
-        items: {
-          type: Type.STRING,
+  let lastErr: unknown = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await ai.models.generateContent({
+        model: FLAGSHIP_GEMINI_MODELS.fastText,
+        contents: [
+          `Translate each theatrical dialogue line below into authentic, stage-ready literary ${langSpec.label} (${langSpec.nativeName}) for live dramatic actors.`,
+          `If a line is already in ${langSpec.label}, preserve its natural ${langSpec.label} phrasing unchanged.`,
+          "Do NOT include character names or stage directions in the translated strings—output strictly the spoken words for each index in exact 1-to-1 order.",
+          JSON.stringify(payload),
+        ].join("\n\n"),
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.STRING,
+            },
+          },
         },
-      },
-    },
-  });
+      });
 
-  const rawJson = (response.text ?? "[]").trim();
-  const parsed = JSON.parse(rawJson) as unknown;
-  if (!Array.isArray(parsed) || parsed.length !== lines.length) {
-    throw new Error(
-      `Could not align ${langSpec.label} dialogue translation (${Array.isArray(parsed) ? parsed.length : 0}/${lines.length} lines).`
-    );
+      const rawJson = stripMarkdownCodeFences(response.text ?? "[]");
+      const parsed = JSON.parse(rawJson) as unknown;
+      if (!Array.isArray(parsed) || parsed.length !== lines.length) {
+        throw new Error(
+          `Could not align ${langSpec.label} dialogue translation (${Array.isArray(parsed) ? parsed.length : 0}/${lines.length} lines).`
+        );
+      }
+
+      return lines.map((line, idx) => {
+        const translated =
+          typeof parsed[idx] === "string" && parsed[idx].trim()
+            ? parsed[idx].trim()
+            : line.text;
+        return {
+          ...line,
+          text: translated,
+        };
+      });
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+    }
   }
-
-  return lines.map((line, idx) => {
-    const translated =
-      typeof parsed[idx] === "string" && parsed[idx].trim()
-        ? parsed[idx].trim()
-        : line.text;
-    return {
-      ...line,
-      text: translated,
-    };
-  });
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error(`Unable to translate dialogue into ${langSpec.label}.`);
 }
 
 function parseWavOrPcm(raw: Buffer, mimeType?: string): ParsedWav {
@@ -649,7 +767,7 @@ export async function POST(req: NextRequest) {
   return runWithGeminiQuota(req, "voice_perform", () => handlePost(req));
 }
 
-async function handlePost(req: NextRequest) {
+async function handlePost(req: NextRequest): Promise<Response> {
   try {
     const body = (await req.json()) as VoicePerformBody;
     const perf = extractPerformanceLibretto({
@@ -657,7 +775,12 @@ async function handlePost(req: NextRequest) {
       staging: body.stagingContext,
     });
 
-    if (perf.spokenLines.length === 0 || !perf.pureSpokenText.trim()) {
+    // Drop any punctuation-only/non-verbal fragments that have zero pronounceable characters
+    const speakableLines = perf.spokenLines.filter((l) =>
+      /[\p{L}\p{N}]/u.test(l.text)
+    );
+
+    if (speakableLines.length === 0 || !perf.pureSpokenText.trim()) {
       return NextResponse.json(
         {
           error:
@@ -671,7 +794,7 @@ async function handlePost(req: NextRequest) {
     const findActor = (name: string) => findMatchingActor(actors, name);
 
     const distinctSpeakers: string[] = [];
-    for (const line of perf.spokenLines) {
+    for (const line of speakableLines) {
       if (
         !distinctSpeakers.some(
           (s) =>
@@ -729,13 +852,13 @@ async function handlePost(req: NextRequest) {
         : defaultPrelude;
 
     const runVoicePipeline = async (onStage?: (stage: string) => void) => {
-      let activeLines = perf.spokenLines;
+      let activeLines = speakableLines;
       if (langSpec.id !== "en") {
         onStage?.(
-          `Translating ${perf.spokenLines.length} dialogue lines into ${langSpec.label}…`
+          `Translating ${speakableLines.length} dialogue lines into ${langSpec.label}…`
         );
         activeLines = await translateLinesForPerformance(
-          perf.spokenLines,
+          speakableLines,
           langSpec
         );
       }
@@ -753,9 +876,107 @@ async function handlePost(req: NextRequest) {
       const ttsAi = getGeminiTtsClient();
       let completedCount = 0;
 
+      const synthesizeSingleChunk = async (args: {
+        chunkText: string;
+        styleDirective: string;
+        voiceName: DramaticVoiceName;
+        speaker: string;
+        lineIndex: number;
+      }): Promise<ParsedWav> => {
+        const cacheKey = buildLineCacheKey({
+          v: 4,
+          model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
+          voiceName: args.voiceName,
+          bcp47Lang,
+          styleDirective: args.styleDirective,
+          spokenText: args.chunkText,
+        });
+        const cached = getCachedLineAudio(cacheKey);
+        if (cached) return cached;
+
+        let lastErr: unknown = null;
+        let currentStyle = args.styleDirective;
+        const maxAttempts = 4;
+
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          try {
+            // Dedicated v1beta Interactions API (gemini-3.8-flash-tts) — stateless native WAV master
+            const interaction = await ttsAi.interactions.create({
+              model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
+              store: false,
+              input: [
+                {
+                  type: "text",
+                  text: args.chunkText,
+                  annotations: [
+                    {
+                      type: "speech_metadata",
+                      style: currentStyle,
+                    },
+                  ],
+                },
+              ],
+              response_format: {
+                type: "audio",
+              },
+              generation_config: {
+                speech_config: [
+                  {
+                    language: bcp47Lang,
+                    voice: args.voiceName,
+                  },
+                ],
+              },
+            });
+
+            const outAudio = extractAudioFromInteraction(interaction);
+            if (outAudio?.data) {
+              const parsed = parseWavOrPcm(
+                Buffer.from(outAudio.data, "base64"),
+                outAudio.mimeType
+              );
+              setCachedLineAudio(cacheKey, parsed);
+              return parsed;
+            }
+            lastErr = new Error(
+              `Gemini 3.8 Flash TTS returned empty audio for ${args.speaker} (line ${args.lineIndex + 1}).`
+            );
+          } catch (err) {
+            lastErr = err;
+            const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+            // If a dense style directive triggered a 400 invalid argument, simplify it and retry
+            if (
+              attempt === 1 &&
+              (msg.includes("400") || msg.includes("invalid_argument"))
+            ) {
+              currentStyle =
+                langSpec.id !== "en"
+                  ? `${langSpec.speechDirective}, natural theatrical stage actor`
+                  : "Natural, clear dramatic stage actor";
+              await new Promise((r) => setTimeout(r, 400));
+              continue;
+            }
+            if (!isRetriableTtsError(err)) {
+              throw err;
+            }
+          }
+
+          if (attempt < maxAttempts) {
+            const backoffMs =
+              Math.round(1100 * Math.pow(2.1, attempt - 1)) +
+              Math.round(Math.random() * 450);
+            await new Promise((r) => setTimeout(r, backoffMs));
+          }
+        }
+
+        throw lastErr instanceof Error
+          ? lastErr
+          : new Error(`Voice synthesis failed for ${args.speaker}.`);
+      };
+
       const synthesized = await runWithConcurrency(
         activeLines,
-        3,
+        2,
         async (line, idx): Promise<SynthesizedLineItem> => {
           const speaker = line.speaker || "Narrator";
           const voiceName =
@@ -798,84 +1019,43 @@ async function handlePost(req: NextRequest) {
             langSpec,
           });
           const spokenText = prepareSpokenTextWithOrganicBurst(line);
-
-          const cacheKey = buildLineCacheKey({
-            v: 3,
-            model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
-            voiceName,
-            bcp47Lang,
-            styleDirective,
-            spokenText,
-            projectionGain: actor?.vocalProfile?.projectionGain ?? 1.0,
-          });
+          const textChunks = splitLongSpokenText(spokenText, 700);
 
           onStage?.(
             `Recording ${speaker} (${voiceName}, ${langSpec.nativeName}) · line ${completedCount + 1}/${activeLines.length}…`
           );
 
-          let parsedSeg = getCachedLineAudio(cacheKey);
-          if (!parsedSeg) {
-            let lastErr: unknown = null;
-            for (let attempt = 1; attempt <= 2; attempt++) {
-              try {
-                // Dedicated v1beta Interactions API (gemini-3.8-flash-tts) — native WAV master
-                const interaction = await ttsAi.interactions.create({
-                  model: FLAGSHIP_GEMINI_MODELS.dramaticTts,
-                  input: [
-                    {
-                      type: "text",
-                      text: spokenText,
-                      annotations: [
-                        {
-                          type: "speech_metadata",
-                          style: styleDirective,
-                        },
-                      ],
-                    },
-                  ],
-                  response_format: {
-                    type: "audio",
-                  },
-                  generation_config: {
-                    speech_config: [
-                      {
-                        language: bcp47Lang,
-                        voice: voiceName,
-                      },
-                    ],
-                  },
-                });
-
-                const outAudio = interaction.output_audio;
-                if (outAudio?.data) {
-                  parsedSeg = parseWavOrPcm(
-                    Buffer.from(outAudio.data, "base64"),
-                    outAudio.mime_type
-                  );
-                  setCachedLineAudio(cacheKey, parsedSeg);
-                  break;
-                }
-                lastErr = new Error(
-                  `Gemini 3.8 Flash TTS returned empty audio for ${speaker} (line ${idx + 1}).`
-                );
-              } catch (err) {
-                lastErr = err;
-              }
-              if (attempt < 2) {
-                await new Promise((r) => setTimeout(r, 450));
-              }
-            }
-            if (!parsedSeg) {
-              throw lastErr instanceof Error
-                ? lastErr
-                : new Error(`Voice synthesis failed for ${speaker}.`);
-            }
+          const chunkFloats: Float32Array[] = [];
+          for (const chunkText of textChunks) {
+            const parsedSeg = await synthesizeSingleChunk({
+              chunkText,
+              styleDirective,
+              voiceName,
+              speaker,
+              lineIndex: idx,
+            });
+            chunkFloats.push(
+              processAndTrimLineToMonoFloat(parsedSeg, actor?.vocalProfile)
+            );
           }
 
-          const pcmMonoFloat = processAndTrimLineToMonoFloat(
-            parsedSeg,
-            actor?.vocalProfile
-          );
+          let pcmMonoFloat: Float32Array;
+          if (chunkFloats.length === 1) {
+            pcmMonoFloat = chunkFloats[0];
+          } else {
+            const breathGap = Math.round(SAMPLE_RATE * 0.14);
+            const totalLen = chunkFloats.reduce(
+              (sum, arr, i) => sum + arr.length + (i < chunkFloats.length - 1 ? breathGap : 0),
+              0
+            );
+            pcmMonoFloat = new Float32Array(totalLen);
+            let offset = 0;
+            chunkFloats.forEach((arr, i) => {
+              pcmMonoFloat.set(arr, offset);
+              offset += arr.length + (i < chunkFloats.length - 1 ? breathGap : 0);
+            });
+          }
+
           const speechDurationSec = pcmMonoFloat.length / SAMPLE_RATE;
           completedCount += 1;
 
@@ -937,6 +1117,28 @@ async function handlePost(req: NextRequest) {
         },
       };
     };
+
+    if (body.stream) {
+      const initialStage = `Casting ${distinctSpeakers.length} character ${
+        distinctSpeakers.length === 1 ? "voice" : "voices"
+      } in ${langSpec.label}…`;
+      return createNdjsonStreamResponse(async ({ emitStage, emitResult }) => {
+        emitStage(initialStage, 8);
+        const out = await runVoicePipeline((stage) => emitStage(stage));
+        const cachedJob = createRenderJob("voice", "Completed", 100);
+        completeRenderJob(cachedJob.id, {
+          audioBuffer: out.wavBuffer,
+          mimeType: "audio/wav",
+          meta: out.meta,
+        });
+        emitResult({
+          jobId: cachedJob.id,
+          mimeType: "audio/wav",
+          audioBase64: out.wavBuffer.toString("base64"),
+          meta: out.meta,
+        });
+      });
+    }
 
     if (body.async) {
       const job = createRenderJob(

@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
     "localhost",
     "127.0.0.1",
   ],
+  serverExternalPackages: ["mpg123-decoder", "@breezystack/lamejs"],
   images: {
     unoptimized: true,
   },

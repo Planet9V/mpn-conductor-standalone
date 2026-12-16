@@ -11,16 +11,19 @@
     "test:smoke": "node scripts/smoke-verify.mjs"
   },
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@google/genai": "^3.9.0",
     "@types/three": "^0.187.0",
     "firebase": "^13.5.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.511.0",
+    "mpg123-decoder": "^1.0.3",
     "next": "^16.1.6",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "tone": "^15.1.22"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.4",

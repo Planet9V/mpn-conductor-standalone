@@ -30,6 +30,8 @@ import {
   encodeStereoFloatToMp3Buffer,
   spliceLyriaBeatsToCueSheet,
 } from "@/lib/server/lyria-audio-splice";
+import { createNdjsonStreamResponse } from "@/lib/server/ndjson-stream";
+import { saveLyriaAudioRecord } from "@/lib/server/lyria-audio-store";
 
 export const maxDuration = 180;
 
@@ -37,14 +39,48 @@ interface MusicRenderBody {
   prompt?: string;
   model?: string;
   async?: boolean;
+  stream?: boolean;
   cueSheet?: DialogueCueSheet | null;
   targetDurationSec?: number;
   dramaticBeats?: DramaticBeatSegment[];
+  playKey?: string;
+  sceneId?: string;
+}
+
+function isTransientLyriaError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    /\b(429|500|502|503|504)\b/.test(msg) ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("unavailable") ||
+    msg.includes("deadline") ||
+    msg.includes("timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("econnreset") ||
+    msg.includes("etimedout") ||
+    msg.includes("fetch failed") ||
+    msg.includes("socket") ||
+    msg.includes("terminated")
+  );
+}
+
+function isFilterOrContentLyriaError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes("safety") ||
+    msg.includes("recitation") ||
+    msg.includes("prohibited") ||
+    msg.includes("blocked") ||
+    msg.includes("policy") ||
+    msg.includes("invalid_argument") ||
+    /\b400\b/.test(msg)
+  );
 }
 
 async function runLyriaStream(
   model: LyriaModelId,
-  prompt: string
+  prompt: string,
+  onStage?: (stage: string) => void
 ): Promise<{
   audioChunks: Buffer[];
   lyrics: string;
@@ -53,43 +89,95 @@ async function runLyriaStream(
   blockReason?: string;
 }> {
   const ai = getGeminiBetaClient();
-  const stream = await ai.models.generateContentStream({
-    model,
-    contents: prompt.slice(0, 6000),
-  });
+  const maxAttempts = 3;
+  let lastErr: unknown = null;
 
-  const audioChunks: Buffer[] = [];
-  let lyrics = "";
-  let mimeType = "audio/mpeg";
-  let finishReason: string | undefined;
-  let blockReason: string | undefined;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const stream = await ai.models.generateContentStream({
+        model,
+        contents: prompt.slice(0, 6000),
+      });
 
-  for await (const chunk of stream) {
-    if (chunk.promptFeedback?.blockReason) {
-      blockReason = String(chunk.promptFeedback.blockReason);
-    }
-    const candidates = chunk.candidates ?? [];
-    for (const candidate of candidates) {
-      if (candidate.finishReason) {
-        finishReason = String(candidate.finishReason);
-      }
-      const parts = candidate.content?.parts;
-      if (!parts) continue;
-      for (const part of parts) {
-        if (part.inlineData?.data) {
-          if (audioChunks.length === 0 && part.inlineData.mimeType) {
-            mimeType = part.inlineData.mimeType;
+      const audioChunks: Buffer[] = [];
+      let lyrics = "";
+      let mimeType = "audio/mpeg";
+      let finishReason: string | undefined;
+      let blockReason: string | undefined;
+
+      for await (const chunk of stream) {
+        if (chunk.promptFeedback?.blockReason) {
+          blockReason = String(chunk.promptFeedback.blockReason);
+        }
+        const candidates = chunk.candidates ?? [];
+        for (const candidate of candidates) {
+          if (candidate.finishReason) {
+            finishReason = String(candidate.finishReason);
           }
-          audioChunks.push(Buffer.from(part.inlineData.data, "base64"));
-        }
-        if (part.text) {
-          lyrics += part.text;
+          const parts = candidate.content?.parts;
+          if (!parts) continue;
+          for (const part of parts) {
+            if (part.inlineData?.data) {
+              if (audioChunks.length === 0 && part.inlineData.mimeType) {
+                mimeType = part.inlineData.mimeType;
+              }
+              audioChunks.push(Buffer.from(part.inlineData.data, "base64"));
+            }
+            if (part.text) {
+              lyrics += part.text;
+            }
+          }
         }
       }
+
+      return { audioChunks, lyrics, mimeType, finishReason, blockReason };
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxAttempts && isTransientLyriaError(err)) {
+        const delayMs = attempt * 1800 + (attempt - 1) * 450;
+        onStage?.(
+          `Transient Lyria 3 service delay (attempt ${attempt}/${maxAttempts}), retrying…`
+        );
+        await new Promise((r) => setTimeout(r, delayMs));
+        continue;
+      }
+      throw err;
     }
   }
 
-  return { audioChunks, lyrics, mimeType, finishReason, blockReason };
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error("Lyria 3 audio stream failed.");
+}
+
+async function runLyriaStreamSafely(
+  model: LyriaModelId,
+  prompt: string,
+  onStage?: (stage: string) => void
+): Promise<{
+  audioChunks: Buffer[];
+  lyrics: string;
+  mimeType: string;
+  finishReason?: string;
+  blockReason?: string;
+}> {
+  try {
+    return await runLyriaStream(model, prompt, onStage);
+  } catch (err) {
+    if (isFilterOrContentLyriaError(err)) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("[Lyria 3] Pass rejected by content/filter rule, invoking recovery:", msg);
+      return {
+        audioChunks: [],
+        lyrics: "",
+        mimeType: "audio/mpeg",
+        finishReason: msg.toLowerCase().includes("recitation")
+          ? "RECITATION"
+          : "SAFETY",
+      };
+    }
+    throw err;
+  }
 }
 
 async function executeSingleLyriaCue(
@@ -113,7 +201,7 @@ async function executeSingleLyriaCue(
   let notice: string | undefined;
 
   onStage?.(`Synthesizing via ${activeModel}…`);
-  let result = await runLyriaStream(activeModel, activePrompt);
+  let result = await runLyriaStreamSafely(activeModel, activePrompt, onStage);
 
   // If Pass 1 returned empty due to tragic vocabulary (and NOT verbatim literary recitation),
   // attempt poetic vocal adaptation before dropping to pure instrumental.
@@ -131,7 +219,7 @@ async function executeSingleLyriaCue(
     if (softened !== sanitizedPrompt) {
       onStage?.("Adapting classical tragic phrasing for Lyria 3 audio filter…");
       activePrompt = softened;
-      result = await runLyriaStream(activeModel, activePrompt);
+      result = await runLyriaStreamSafely(activeModel, activePrompt, onStage);
       if (result.audioChunks.length > 0) {
         notice =
           "Classical tragic vocabulary was poetically adapted to satisfy Lyria 3's vocal audio filter.";
@@ -148,7 +236,7 @@ async function executeSingleLyriaCue(
     );
     activeModel = requestedModel;
     activePrompt = convertPromptToPureInstrumental(sanitizedPrompt);
-    result = await runLyriaStream(activeModel, activePrompt);
+    result = await runLyriaStreamSafely(activeModel, activePrompt, onStage);
     if (result.audioChunks.length > 0) {
       notice = wasRecitation
         ? "Rendered as a full-length instrumental orchestral underscore because verbatim classic literary lyrics triggered Lyria 3's recitation filter. Use Voices or Music + Voices to hear the spoken cast."
@@ -162,7 +250,7 @@ async function executeSingleLyriaCue(
     );
     activeModel = requestedModel;
     activePrompt = buildDistilledInstrumentalFallback(sanitizedPrompt);
-    result = await runLyriaStream(activeModel, activePrompt);
+    result = await runLyriaStreamSafely(activeModel, activePrompt, onStage);
     if (result.audioChunks.length > 0) {
       notice =
         "Rendered via a distilled instrumental orchestration brief after the full theatrical prompt returned an empty stream.";
@@ -175,7 +263,7 @@ async function executeSingleLyriaCue(
     );
     activeModel = requestedModel;
     activePrompt = buildUltraSafeConcertFallback(sanitizedPrompt);
-    result = await runLyriaStream(activeModel, activePrompt);
+    result = await runLyriaStreamSafely(activeModel, activePrompt, onStage);
     if (result.audioChunks.length > 0) {
       notice =
         "Rendered via a pure acoustic orchestral brief preserving the scene's key, tempo, and meter.";
@@ -189,7 +277,7 @@ async function executeSingleLyriaCue(
     onStage?.("Recovering via Lyria 3 Clip (30s) instrumental cue…");
     activeModel = FLAGSHIP_GEMINI_MODELS.musicClip;
     activePrompt = buildUltraSafeConcertFallback(sanitizedPrompt);
-    result = await runLyriaStream(activeModel, activePrompt);
+    result = await runLyriaStreamSafely(activeModel, activePrompt, onStage);
     if (result.audioChunks.length > 0) {
       notice =
         "Recovered via Lyria 3 Clip (30s) instrumental cue after Lyria 3 Pro returned an empty stream.";
@@ -208,6 +296,11 @@ async function executeSingleLyriaCue(
   }
 
   const combined = Buffer.concat(result.audioChunks);
+  if (combined.length < 256) {
+    throw new Error(
+      `Lyria 3 returned a truncated audio stream (${combined.length} bytes). Please retry.`
+    );
+  }
   return {
     audioBuffer: combined,
     mimeType: result.mimeType,
@@ -291,42 +384,107 @@ async function executeMusicRenderPipeline(
   onStage?.(
     `Mastering 48 kHz studio stereo alignment to spoken cue sheet (${targetSec.toFixed(1)}s)…`
   );
-  const aligned = await spliceLyriaBeatsToCueSheet({
-    beatTracks: [{ audioBuffer: rawOut.audioBuffer, mimeType: rawOut.mimeType }],
-    targetDurationSec: targetSec,
-    cueSheet,
-  });
-
-  // Encode 48 kHz stereo master to compact 256 kbps MP3 (fallback to 48 kHz WAV if needed)
-  let outputBuffer = aligned.wavBuffer;
-  let outputMimeType = "audio/wav";
   try {
-    outputBuffer = await encodeStereoFloatToMp3Buffer(aligned.masterBuffer, 256);
-    outputMimeType = "audio/mpeg";
-  } catch (err) {
-    console.warn("[Lyria 3] MP3 encode fallback to 48kHz WAV:", err);
-  }
+    const aligned = await spliceLyriaBeatsToCueSheet({
+      beatTracks: [{ audioBuffer: rawOut.audioBuffer, mimeType: rawOut.mimeType }],
+      targetDurationSec: targetSec,
+      cueSheet,
+    });
 
-  return {
-    audioBuffer: outputBuffer,
-    mimeType: outputMimeType,
-    lyrics: rawOut.lyrics,
-    model: rawOut.model,
-    compiledPrompt: rawOut.compiledPrompt,
-    byteLength: outputBuffer.length,
-    durationSec: aligned.durationSec,
-    tailSyncErrorSec: aligned.tailSyncErrorSec,
-    beatCount: Math.max(1, beats.length),
-    splicedToCueSheet: true,
-    notice: rawOut.notice,
-  };
+    // Encode 48 kHz stereo master to compact 192 kbps MP3 (fallback to 48 kHz WAV if needed)
+    let outputBuffer = aligned.wavBuffer;
+    let outputMimeType = "audio/wav";
+    try {
+      outputBuffer = await encodeStereoFloatToMp3Buffer(aligned.masterBuffer, 192);
+      outputMimeType = "audio/mpeg";
+    } catch (err) {
+      console.warn("[Lyria 3] MP3 encode fallback to 48kHz WAV:", err);
+    }
+
+    return {
+      audioBuffer: outputBuffer,
+      mimeType: outputMimeType,
+      lyrics: rawOut.lyrics,
+      model: rawOut.model,
+      compiledPrompt: rawOut.compiledPrompt,
+      byteLength: outputBuffer.length,
+      durationSec: aligned.durationSec,
+      tailSyncErrorSec: aligned.tailSyncErrorSec,
+      beatCount: Math.max(1, beats.length),
+      splicedToCueSheet: true,
+      notice: rawOut.notice,
+    };
+  } catch (err) {
+    console.warn("[Lyria 3] Cue-sheet splice fallback to raw Lyria master:", err);
+    return {
+      audioBuffer: rawOut.audioBuffer,
+      mimeType: rawOut.mimeType,
+      lyrics: rawOut.lyrics,
+      model: rawOut.model,
+      compiledPrompt: rawOut.compiledPrompt,
+      byteLength: rawOut.byteLength,
+      beatCount: Math.max(1, beats.length),
+      splicedToCueSheet: false,
+      notice: rawOut.notice,
+    };
+  }
 }
 
 export async function POST(req: NextRequest) {
-  return runWithGeminiQuota(req, "music_render", () => handlePost(req));
+  return runWithGeminiQuota(req, "music_render", (quota) =>
+    handlePost(req, quota.identity?.uid)
+  );
 }
 
-async function handlePost(req: NextRequest) {
+async function persistRenderedLyriaOutput(
+  ownerId: string | undefined,
+  playKey: string | undefined,
+  sceneId: string | undefined,
+  out: {
+    audioBuffer: Buffer;
+    mimeType: string;
+    lyrics: string;
+    model: LyriaModelId;
+    compiledPrompt: string;
+    durationSec?: number;
+    notice?: string;
+  }
+): Promise<{
+  savedTrackId?: string;
+  savedAudioUrl?: string;
+  savedToServer: boolean;
+}> {
+  if (!ownerId) {
+    return { savedToServer: false };
+  }
+  try {
+    const saved = await saveLyriaAudioRecord({
+      ownerId,
+      playKey,
+      sceneId,
+      model: out.model,
+      mimeType: out.mimeType,
+      audioBuffer: out.audioBuffer,
+      durationSec: out.durationSec,
+      lyrics: out.lyrics,
+      compiledPrompt: out.compiledPrompt,
+      notice: out.notice,
+    });
+    return {
+      savedTrackId: saved.trackId,
+      savedAudioUrl: `/api/music/saved/${encodeURIComponent(saved.trackId)}`,
+      savedToServer: true,
+    };
+  } catch (err) {
+    console.warn("[Lyria 3] Failed to persist rendered track to server store:", err);
+    return { savedToServer: false };
+  }
+}
+
+async function handlePost(
+  req: NextRequest,
+  ownerId?: string
+): Promise<Response> {
   try {
     const body = (await req.json()) as MusicRenderBody;
 
@@ -343,6 +501,11 @@ async function handlePost(req: NextRequest) {
         ? FLAGSHIP_GEMINI_MODELS.musicClip
         : FLAGSHIP_GEMINI_MODELS.musicPro;
 
+    const playKey =
+      typeof body.playKey === "string" ? body.playKey.trim().slice(0, 128) : undefined;
+    const sceneId =
+      typeof body.sceneId === "string" ? body.sceneId.trim().slice(0, 128) : undefined;
+
     const syncOptions =
       body.cueSheet || body.targetDurationSec
         ? {
@@ -351,6 +514,56 @@ async function handlePost(req: NextRequest) {
             dramaticBeats: body.dramaticBeats,
           }
         : undefined;
+
+    if (body.stream) {
+      const initialStage = syncOptions
+        ? `Dispatching speech-synced ${requestedModel} orchestration…`
+        : `Dispatching ${requestedModel} orchestration…`;
+      return createNdjsonStreamResponse(async ({ emitStage, emitResult }) => {
+        emitStage(initialStage, 10);
+        const out = await executeMusicRenderPipeline(
+          prompt,
+          requestedModel,
+          syncOptions,
+          (stage) => emitStage(stage)
+        );
+        emitStage("Saving rendered Lyria 3 master audio…", 95);
+        const persisted = await persistRenderedLyriaOutput(
+          ownerId,
+          playKey,
+          sceneId,
+          out
+        );
+        const meta = {
+          mimeType: out.mimeType,
+          lyrics: out.lyrics,
+          model: out.model,
+          compiledPrompt: out.compiledPrompt,
+          byteLength: out.byteLength,
+          durationSec: out.durationSec,
+          tailSyncErrorSec: out.tailSyncErrorSec,
+          beatCount: out.beatCount,
+          splicedToCueSheet: out.splicedToCueSheet,
+          notice: out.notice,
+          savedTrackId: persisted.savedTrackId,
+          savedAudioUrl: persisted.savedAudioUrl,
+          savedToServer: persisted.savedToServer,
+        };
+        // Also cache in render-jobs so same-instance /api/score/transcribe sourceJobId handoff works
+        const cachedJob = createRenderJob("music", "Completed", 100);
+        completeRenderJob(cachedJob.id, {
+          audioBuffer: out.audioBuffer,
+          mimeType: out.mimeType,
+          meta,
+        });
+        emitResult({
+          jobId: cachedJob.id,
+          mimeType: out.mimeType,
+          audioBase64: out.audioBuffer.toString("base64"),
+          meta,
+        });
+      });
+    }
 
     if (body.async) {
       const job = createRenderJob(
@@ -367,6 +580,13 @@ async function handlePost(req: NextRequest) {
             syncOptions,
             (stage) => updateRenderJobStage(job.id, stage)
           );
+          updateRenderJobStage(job.id, "Saving rendered Lyria 3 master audio…", 95);
+          const persisted = await persistRenderedLyriaOutput(
+            ownerId,
+            playKey,
+            sceneId,
+            out
+          );
           completeRenderJob(job.id, {
             audioBuffer: out.audioBuffer,
             mimeType: out.mimeType,
@@ -381,6 +601,9 @@ async function handlePost(req: NextRequest) {
               beatCount: out.beatCount,
               splicedToCueSheet: out.splicedToCueSheet,
               notice: out.notice,
+              savedTrackId: persisted.savedTrackId,
+              savedAudioUrl: persisted.savedAudioUrl,
+              savedToServer: persisted.savedToServer,
             },
           });
         } catch (err) {
@@ -404,6 +627,12 @@ async function handlePost(req: NextRequest) {
       requestedModel,
       syncOptions
     );
+    const persisted = await persistRenderedLyriaOutput(
+      ownerId,
+      playKey,
+      sceneId,
+      out
+    );
     const audioBase64 = out.audioBuffer.toString("base64");
     const audioDataUrl = `data:${out.mimeType};base64,${audioBase64}`;
 
@@ -419,6 +648,9 @@ async function handlePost(req: NextRequest) {
       beatCount: out.beatCount,
       splicedToCueSheet: out.splicedToCueSheet,
       notice: out.notice,
+      savedTrackId: persisted.savedTrackId,
+      savedAudioUrl: persisted.savedAudioUrl,
+      savedToServer: persisted.savedToServer,
     });
   } catch (err) {
     const formatted = formatGeminiError(err);

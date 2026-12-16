@@ -1413,6 +1413,8 @@ export function ObservatoryWorkspace() {
           mode?: string;
           lineCount?: number;
           durationSec?: number;
+          speechOnlySec?: number;
+          cueSheet?: typeof studio.voiceAudition extends { cueSheet?: infer C } | null ? C : never;
           language?: typeof studio.performanceLanguage;
           languageLabel?: string;
           voiceAssignments?: Array<{ speaker: string; voiceName: string }>;
@@ -1423,6 +1425,11 @@ export function ObservatoryWorkspace() {
             lineCount: number;
             text?: string;
             preview: string;
+            startSec?: number;
+            endSec?: number;
+            trauma?: number;
+            entropy?: number;
+            isCuspRupture?: boolean;
           }>;
           error?: string;
         }>(
@@ -1460,6 +1467,8 @@ export function ObservatoryWorkspace() {
           sceneId: mv.sceneId,
           lineCount: res.data.lineCount,
           durationSec: res.data.durationSec,
+          speechOnlySec: res.data.speechOnlySec,
+          cueSheet: res.data.cueSheet ?? null,
           language: res.data.language ?? studio.performanceLanguage,
           languageLabel: res.data.languageLabel,
         };
@@ -1484,6 +1493,7 @@ export function ObservatoryWorkspace() {
           score: m.score,
           musicDataUrl: studio.renderedSuite[m.sceneId]?.audioDataUrl ?? null,
           voiceDataUrl: voiceUrlByScene[m.sceneId] ?? null,
+          cueSheet: studio.renderedVoiceSuite[m.sceneId]?.cueSheet ?? m.score.cueSheet ?? null,
         })),
         transitionMode: studio.transitionMode,
         entractePauseSec: studio.entractePauseSec,

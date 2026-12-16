@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   VOCAL_FACH_SPECS,
   VOCAL_STYLES,
+  type ActorTimbreConfig,
   type EngravingTier,
   type GeneratedScore,
   type InstrumentFamily,
@@ -40,7 +41,8 @@ interface ScoreCanvasProps {
     midi: number,
     family: InstrumentFamily,
     instrumentId: string,
-    audioMod?: PsychometricAudioMod
+    audioMod?: PsychometricAudioMod,
+    timbre?: ActorTimbreConfig
   ) => void;
   engravingTier?: EngravingTier;
   inspectedCell?: { actorId: string; measureIndex: number } | null;
@@ -963,7 +965,8 @@ export function ScoreCanvas({
                                         note.midi,
                                         stave.instrument.family,
                                         stave.instrument.id,
-                                        measure.calculus?.audioMod
+                                        measure.calculus?.audioMod,
+                                        stave.timbre
                                       );
                                     }
                                   : undefined

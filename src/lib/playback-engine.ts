@@ -1,6 +1,7 @@
 import {
   INSTRUMENTS,
   VOCAL_FACH_SPECS,
+  type ActorTimbreConfig,
   type Articulation,
   type DialogueCueSheet,
   type GeneratedScore,
@@ -22,34 +23,21 @@ import {
   type HallAcousticPreset,
   type PracticumConfig,
 } from "./practicum-musicality";
+import {
+  ALL_INSTRUMENT_PATCH_IDS,
+  isNeutralTimbreConfig,
+  normalizeInstrumentId,
+  resolveInstrumentSynthMapping,
+  type ResolvedInstrumentSynthMapping,
+} from "./instrument-mapper";
+import {
+  isToneSynthesizerSupported,
+  renderScoreWithToneOffline,
+  ToneInstrumentSynthesizer,
+  type ToneOfflineRenderOptions,
+} from "./tone-synthesizer";
 
-export const ALL_INSTRUMENT_PATCH_IDS: readonly string[] = [
-  "violin",
-  "viola",
-  "cello",
-  "double_bass",
-  "flute",
-  "oboe",
-  "clarinet",
-  "bassoon",
-  "tenor_saxophone",
-  "french_horn",
-  "trumpet",
-  "trombone",
-  "piano",
-  "harp",
-  "timpani",
-  "upright_bass_pizz",
-  "muted_trumpet",
-  "jazz_brush_kit",
-  "harpsichord",
-  "pipe_organ",
-  "acoustic_guitar",
-  "analog_synth",
-  "ambient_electric_guitar",
-] as const;
-
-const PATCH_SET = new Set<string>(ALL_INSTRUMENT_PATCH_IDS);
+export { ALL_INSTRUMENT_PATCH_IDS };
 
 /**
  * Applies authentic musical swing to off-beat eighth-note positions.
@@ -74,23 +62,7 @@ export function resolveInstrumentPatch(
   instrumentId?: string,
   family?: InstrumentFamily
 ): string {
-  if (instrumentId && PATCH_SET.has(instrumentId)) {
-    return instrumentId;
-  }
-  switch (family) {
-    case "strings":
-      return "violin";
-    case "woodwinds":
-      return "clarinet";
-    case "brass":
-      return "french_horn";
-    case "keyboard":
-      return "piano";
-    case "percussion":
-      return "timpani";
-    default:
-      return "piano";
-  }
+  return normalizeInstrumentId(instrumentId, family);
 }
 
 export interface PlaybackPosition {
@@ -630,14 +602,28 @@ export function triggerAcousticVoice(
   reverbSend: number,
   instrumentId?: string,
   audioMod?: PsychometricAudioMod,
-  dominantRegister?: "Real" | "Symbolic" | "Imaginary"
+  dominantRegister?: "Real" | "Symbolic" | "Imaginary",
+  timbre?: ActorTimbreConfig,
+  styleId?: string
 ): string {
-  const patchId = resolveInstrumentPatch(instrumentId, family);
+  const mapping = resolveInstrumentSynthMapping({
+    instrumentId,
+    family,
+    timbre,
+    styleId,
+    audioMod,
+    dominantRegister,
+    pan,
+    reverbWet: reverbSend,
+  });
+  const patchId = mapping.patchId;
+  const effectiveMod = mapping.effectiveAudioMod;
+  const timbreActive = !isNeutralTimbreConfig(mapping.timbre);
   const spec = PATCH_SPECS[patchId] ?? PATCH_SPECS.piano;
 
-  const detuneCents = audioMod?.detuneCents ?? 0;
+  const detuneCents = effectiveMod?.detuneCents ?? 0;
   const baseFreq = midiToHz(midi, detuneCents);
-  const rubatoSec = Math.max(0, (audioMod?.rubatoOffsetMs ?? 0) / 1000);
+  const rubatoSec = Math.max(0, (effectiveMod?.rubatoOffsetMs ?? 0) / 1000);
   const t0 = Math.max(0, startTime + rubatoSec);
   const artScale =
     articulation === "staccato"
@@ -650,11 +636,11 @@ export function triggerAcousticVoice(
   const effDur = Math.max(0.08, durationSec * artScale);
   const attack = Math.max(
     0.003,
-    spec.attackSec * (audioMod?.attackScale ?? 1)
+    spec.attackSec * (effectiveMod?.attackScale ?? 1)
   );
   const release = Math.max(
     0.04,
-    spec.releaseSec * (audioMod?.releaseScale ?? 1)
+    spec.releaseSec * (effectiveMod?.releaseScale ?? 1)
   );
   const tEnd = t0 + effDur + release;
 
@@ -774,8 +760,8 @@ export function triggerAcousticVoice(
       const lfo = ctx.createOscillator();
       const lfoGain = ctx.createGain();
       lfo.type = "sine";
-      lfo.frequency.value = clamp(audioMod?.vibratoRateHz ?? 5.2, 3.2, 8.5);
-      lfoGain.gain.value = clamp(audioMod?.vibratoDepthCents ?? 9, 2, 35);
+      lfo.frequency.value = clamp(effectiveMod?.vibratoRateHz ?? 5.2, 3.2, 8.5);
+      lfoGain.gain.value = clamp(effectiveMod?.vibratoDepthCents ?? 9, 2, 35);
       lfo.connect(lfoGain);
       lfoGain.connect((primaryOsc as OscillatorNode).detune);
       lfo.start(t0);
@@ -869,12 +855,15 @@ export function triggerAcousticVoice(
   const lp = ctx.createBiquadFilter();
   lp.type = "lowpass";
   const baseCutoff = clamp(
-    spec.lowpassBaseHz * (audioMod?.filterCutoffScale ?? 1),
+    spec.lowpassBaseHz * (effectiveMod?.filterCutoffScale ?? 1),
     420,
     9500
   );
+  const resolvedFilterQ = timbreActive
+    ? clamp(mapping.toneSpec.filter.Q, 0.5, 8.0)
+    : spec.filterQ ?? 0.85;
   if (spec.isAnalogSynth) {
-    lp.Q.value = spec.filterQ ?? 3.6;
+    lp.Q.value = timbreActive ? resolvedFilterQ : spec.filterQ ?? 3.6;
     lp.frequency.setValueAtTime(clamp(baseCutoff * 2.8, 900, 8200), t0);
     lp.frequency.exponentialRampToValueAtTime(
       clamp(baseCutoff * 0.72, 360, 4800),
@@ -882,14 +871,14 @@ export function triggerAcousticVoice(
     );
   } else {
     lp.frequency.value = baseCutoff;
-    lp.Q.value = spec.filterQ ?? 0.85;
+    lp.Q.value = resolvedFilterQ;
   }
   chainNode.connect(lp);
   chainNode = lp;
 
-  // Psychometric dark-triad/repulsion grit WaveShaper (or warm analog saturation for analog_synth)
+  // Psychometric dark-triad/repulsion grit WaveShaper (or warm analog saturation for analog_synth / analog timbre)
   const effectiveGrit = Math.max(
-    audioMod?.gritAmount ?? 0,
+    effectiveMod?.gritAmount ?? 0,
     spec.isAnalogSynth ? 0.24 : 0
   );
   if (effectiveGrit > 0.05) {
@@ -900,11 +889,11 @@ export function triggerAcousticVoice(
     chainNode = shaper;
   }
 
-  if (audioMod && audioMod.filterCutoffScale < 0.95) {
+  if (effectiveMod && effectiveMod.filterCutoffScale < 0.95) {
     const shelf = ctx.createBiquadFilter();
     shelf.type = "highshelf";
     shelf.frequency.value = 2400;
-    shelf.gain.value = -6 * (1 - audioMod.filterCutoffScale);
+    shelf.gain.value = -6 * (1 - effectiveMod.filterCutoffScale);
     chainNode.connect(shelf);
     chainNode = shelf;
   }
@@ -912,7 +901,7 @@ export function triggerAcousticVoice(
   // Amplitude envelope (plucked decay vs flat pipe-organ sustain vs expressive swell)
   const envGain = ctx.createGain();
   const peakGain = clamp(
-    gainLevel * (audioMod?.presenceGainScale ?? 1),
+    gainLevel * (effectiveMod?.presenceGainScale ?? 1),
     0.01,
     0.9
   );
@@ -939,13 +928,13 @@ export function triggerAcousticVoice(
 
   // Stereo panner
   const panner = ctx.createStereoPanner();
-  panner.pan.value = clamp(pan + (audioMod?.panBias ?? 0), -1, 1);
+  panner.pan.value = clamp(pan + (effectiveMod?.panBias ?? 0), -1, 1);
   envGain.connect(panner);
 
   // Dry + reverb trim send into AcousticBus
   const outTrim = ctx.createGain();
   const effReverbBoost = clamp(
-    1 + (reverbSend + (audioMod?.reverbSendOffset ?? 0)) * 0.22 + (spec.isAmbientGuitar ? 0.14 : 0),
+    1 + (reverbSend + (effectiveMod?.reverbSendOffset ?? 0)) * 0.22 + (spec.isAmbientGuitar ? 0.14 : 0),
     0.65,
     1.35
   );
@@ -1202,12 +1191,18 @@ export async function renderScoreToWavDataUrl(
     soloActorId?: string | null;
     practicum?: Partial<PracticumConfig>;
     cueSheet?: DialogueCueSheet | null;
+    useToneOffline?: boolean;
+    toneOfflineRenderer?: (
+      score: GeneratedScore,
+      opts?: ToneOfflineRenderOptions
+    ) => Promise<AudioBuffer | null>;
   }
 ): Promise<{
   audioDataUrl: string;
   byteLength: number;
   durationSec: number;
   mimeType: "audio/wav";
+  synthesizerBackend: "tonejs" | "webaudio";
 }> {
   const sampleRate = options?.sampleRate ?? 24000;
   const timings = score.measureTimings;
@@ -1224,111 +1219,184 @@ export async function renderScoreToWavDataUrl(
   const durationSec = Math.max(1.2, scoreEndSec + ringTailSec);
   const frameCount = Math.ceil(durationSec * sampleRate);
 
-  const OfflineCtx =
-    typeof OfflineAudioContext !== "undefined"
-      ? OfflineAudioContext
-      : (globalThis as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext })
-          .webkitOfflineAudioContext;
+  const shouldTryToneOffline =
+    options?.useToneOffline ??
+    (Boolean(options?.toneOfflineRenderer) || isToneSynthesizerSupported());
 
-  if (!OfflineCtx) {
-    throw new Error("OfflineAudioContext is not available in this environment.");
-  }
+  let rendered: AudioBuffer | null = null;
+  let synthesizerBackend: "tonejs" | "webaudio" = "webaudio";
 
-  const ctx = new OfflineCtx(2, frameCount, sampleRate);
-  const styleReverbWet = clamp(score.style?.reverbWet ?? 0.34, 0.08, 0.75);
-  const effectivePracticum: Partial<PracticumConfig> = {
-    ...options?.practicum,
-    hallPreset: options?.practicum?.hallPreset ?? score.style?.hallPreset ?? "chamber_opera",
-  };
-  const bus = buildAcousticBus(ctx, styleReverbWet, 0.86, effectivePracticum);
-
-  // Schedule smooth spectral vocal-carve (2.4 kHz, -4.8 dB) and subtle bed breath around spoken cues
-  if (activeCueSheet && activeCueSheet.cues.length > 0 && !score.singText) {
-    bus.vocalCarve.gain.setValueAtTime(0, 0);
-    bus.bedDuckGain.gain.setValueAtTime(1.0, 0);
-    for (const cue of activeCueSheet.cues) {
-      const atkStart = Math.max(0, cue.startSec - 0.11);
-      const atkEnd = Math.max(atkStart + 0.01, cue.startSec + 0.02);
-      const relStart = Math.max(atkEnd + 0.02, cue.endSec - 0.04);
-      const relEnd = Math.min(durationSec, cue.endSec + 0.24);
-      bus.vocalCarve.gain.setValueAtTime(0, atkStart);
-      bus.vocalCarve.gain.linearRampToValueAtTime(-4.8, atkEnd);
-      bus.vocalCarve.gain.setValueAtTime(-4.8, relStart);
-      bus.vocalCarve.gain.linearRampToValueAtTime(0, relEnd);
-
-      bus.bedDuckGain.gain.setValueAtTime(1.0, atkStart);
-      bus.bedDuckGain.gain.linearRampToValueAtTime(0.76, atkEnd);
-      bus.bedDuckGain.gain.setValueAtTime(0.76, relStart);
-      bus.bedDuckGain.gain.linearRampToValueAtTime(1.0, relEnd);
+  if (shouldTryToneOffline) {
+    const offlineFn = options?.toneOfflineRenderer ?? renderScoreWithToneOffline;
+    try {
+      rendered = await offlineFn(score, {
+        sampleRate,
+        mutedActors: options?.mutedActors,
+        soloActorId: options?.soloActorId,
+        practicum: options?.practicum,
+        cueSheet: activeCueSheet,
+        onScheduleVocalSoloist: ({
+          ctx,
+          destinationNode,
+          midi,
+          startTime,
+          durationSec: vDur,
+          gainLevel,
+          vocalProfile,
+          vocalMod,
+          pan,
+          articulation,
+        }) => {
+          const vocalBus: AcousticBus = {
+            input: destinationNode as GainNode,
+            dryGain: destinationNode as GainNode,
+            masterGain: destinationNode as GainNode,
+            reverbSend: destinationNode as GainNode,
+            reverbTone: ctx.createBiquadFilter(),
+            lowShelf: ctx.createBiquadFilter(),
+            midCarve: ctx.createBiquadFilter(),
+            vocalCarve: ctx.createBiquadFilter(),
+            presenceShelf: ctx.createBiquadFilter(),
+            bedDuckGain: destinationNode as GainNode,
+            hallPreset:
+              options?.practicum?.hallPreset ??
+              score.style?.hallPreset ??
+              "chamber_opera",
+            analyser: null,
+          };
+          triggerVocalSoloistVoice(
+            ctx,
+            vocalBus,
+            midi,
+            startTime,
+            vDur,
+            gainLevel,
+            vocalProfile,
+            vocalMod,
+            pan,
+            articulation
+          );
+        },
+      });
+      if (rendered) {
+        synthesizerBackend = "tonejs";
+      }
+    } catch {
+      rendered = null;
     }
   }
 
-  const swingRatio = score.style?.swingRatio ?? 0;
-  const muted = options?.mutedActors ?? new Set<string>();
-  const soloId = options?.soloActorId ?? null;
+  if (!rendered) {
+    const OfflineCtx =
+      typeof OfflineAudioContext !== "undefined"
+        ? OfflineAudioContext
+        : (globalThis as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext })
+            .webkitOfflineAudioContext;
 
-  const staves = score.staves.filter((st) => {
-    if (soloId) return st.actorId === soloId;
-    return !muted.has(st.actorId);
-  });
+    if (!OfflineCtx) {
+      throw new Error("OfflineAudioContext is not available in this environment.");
+    }
 
-  const panStep = staves.length > 1 ? 1.1 / (staves.length - 1) : 0;
+    const ctx = new OfflineCtx(2, frameCount, sampleRate);
+    const styleReverbWet = clamp(score.style?.reverbWet ?? 0.34, 0.08, 0.75);
+    const effectivePracticum: Partial<PracticumConfig> = {
+      ...options?.practicum,
+      hallPreset: options?.practicum?.hallPreset ?? score.style?.hallPreset ?? "chamber_opera",
+    };
+    const bus = buildAcousticBus(ctx, styleReverbWet, 0.86, effectivePracticum);
 
-  staves.forEach((stave, sIdx) => {
-    const pan = staves.length > 1 ? -0.55 + sIdx * panStep : 0;
-    const baseGain = clamp(0.42 / Math.sqrt(Math.max(1, staves.length)), 0.14, 0.34);
+    // Schedule smooth spectral vocal-carve (2.4 kHz, -4.8 dB) and subtle bed breath around spoken cues
+    if (activeCueSheet && activeCueSheet.cues.length > 0 && !score.singText) {
+      bus.vocalCarve.gain.setValueAtTime(0, 0);
+      bus.bedDuckGain.gain.setValueAtTime(1.0, 0);
+      for (const cue of activeCueSheet.cues) {
+        const atkStart = Math.max(0, cue.startSec - 0.11);
+        const atkEnd = Math.max(atkStart + 0.01, cue.startSec + 0.02);
+        const relStart = Math.max(atkEnd + 0.02, cue.endSec - 0.04);
+        const relEnd = Math.min(durationSec, cue.endSec + 0.24);
+        bus.vocalCarve.gain.setValueAtTime(0, atkStart);
+        bus.vocalCarve.gain.linearRampToValueAtTime(-4.8, atkEnd);
+        bus.vocalCarve.gain.setValueAtTime(-4.8, relStart);
+        bus.vocalCarve.gain.linearRampToValueAtTime(0, relEnd);
 
-    for (const measure of stave.measures) {
-      const mTiming = timings?.[measure.measureIndex];
-      const mStartSec = mTiming
-        ? mTiming.startSec
-        : measure.measureIndex * score.beatsPerMeasure * fallbackBeatSec;
-      const localBeatSec = mTiming
-        ? mTiming.durationSec / Math.max(1, score.beatsPerMeasure)
-        : fallbackBeatSec;
-      const calc = measure.calculus;
+        bus.bedDuckGain.gain.setValueAtTime(1.0, atkStart);
+        bus.bedDuckGain.gain.linearRampToValueAtTime(0.76, atkEnd);
+        bus.bedDuckGain.gain.setValueAtTime(0.76, relStart);
+        bus.bedDuckGain.gain.linearRampToValueAtTime(1.0, relEnd);
+      }
+    }
 
-      for (const note of measure.notes) {
-        const swungStart = computeSwungBeatTime(note.startBeat, swingRatio);
-        const startTime = mStartSec + swungStart * localBeatSec + 0.02;
-        const noteDur = Math.max(0.08, note.durationBeats * localBeatSec);
-        const velGain = baseGain * clamp(note.velocity / 100, 0.25, 1.15);
+    const swingRatio = score.style?.swingRatio ?? 0;
+    const muted = options?.mutedActors ?? new Set<string>();
+    const soloId = options?.soloActorId ?? null;
 
-        triggerAcousticVoice(
-          ctx,
-          bus,
-          note.midi,
-          startTime,
-          noteDur,
-          velGain,
-          stave.instrument.family,
-          note.articulation,
-          pan,
-          styleReverbWet,
-          stave.instrument.id,
-          calc?.audioMod,
-          calc?.dominantRegister
-        );
+    const staves = score.staves.filter((st) => {
+      if (soloId) return st.actorId === soloId;
+      return !muted.has(st.actorId);
+    });
 
-        if (stave.vocalProfile && stave.vocalProfile.mode !== "spoken") {
-          triggerVocalSoloistVoice(
+    const panStep = staves.length > 1 ? 1.1 / (staves.length - 1) : 0;
+
+    staves.forEach((stave, sIdx) => {
+      const pan = staves.length > 1 ? -0.55 + sIdx * panStep : 0;
+      const baseGain = clamp(0.42 / Math.sqrt(Math.max(1, staves.length)), 0.14, 0.34);
+
+      for (const measure of stave.measures) {
+        const mTiming = timings?.[measure.measureIndex];
+        const mStartSec = mTiming
+          ? mTiming.startSec
+          : measure.measureIndex * score.beatsPerMeasure * fallbackBeatSec;
+        const localBeatSec = mTiming
+          ? mTiming.durationSec / Math.max(1, score.beatsPerMeasure)
+          : fallbackBeatSec;
+        const calc = measure.calculus;
+
+        for (const note of measure.notes) {
+          const swungStart = computeSwungBeatTime(note.startBeat, swingRatio);
+          const startTime = mStartSec + swungStart * localBeatSec + 0.02;
+          const noteDur = Math.max(0.08, note.durationBeats * localBeatSec);
+          const velGain = baseGain * clamp(note.velocity / 100, 0.25, 1.15);
+
+          triggerAcousticVoice(
             ctx,
             bus,
             note.midi,
             startTime,
             noteDur,
-            velGain * 0.72,
-            stave.vocalProfile,
-            calc?.vocalMod,
-            pan * 0.6,
-            note.articulation
+            velGain,
+            stave.instrument.family,
+            note.articulation,
+            pan,
+            styleReverbWet,
+            stave.instrument.id,
+            calc?.audioMod,
+            calc?.dominantRegister,
+            stave.timbre,
+            score.styleId
           );
+
+          if (stave.vocalProfile && stave.vocalProfile.mode !== "spoken") {
+            triggerVocalSoloistVoice(
+              ctx,
+              bus,
+              note.midi,
+              startTime,
+              noteDur,
+              velGain * 0.72,
+              stave.vocalProfile,
+              calc?.vocalMod,
+              pan * 0.6,
+              note.articulation
+            );
+          }
         }
       }
-    }
-  });
+    });
 
-  const rendered = await ctx.startRendering();
+    rendered = await ctx.startRendering();
+    synthesizerBackend = "webaudio";
+  }
+
   // Peak normalize gently if over 0.96
   let peak = 0;
   for (let ch = 0; ch < rendered.numberOfChannels; ch++) {
@@ -1355,6 +1423,7 @@ export async function renderScoreToWavDataUrl(
     byteLength: wavBytes.byteLength,
     durationSec: rendered.duration,
     mimeType: "audio/wav",
+    synthesizerBackend,
   };
 }
 
@@ -1362,9 +1431,12 @@ export class MPNPlaybackEngine {
   private createContextFn?: () => AudioContext;
   private ctx: AudioContext | null = null;
   private bus: AcousticBus | null = null;
+  private useToneJs: boolean;
+  private toneSynth: ToneInstrumentSynthesizer | null = null;
   private score: GeneratedScore | null = null;
   private pendingBarlineScore: GeneratedScore | null = null;
   private practicum: PracticumConfig = { ...DEFAULT_PRACTICUM_CONFIG };
+  private lastResolvedMappings = new Map<string, ResolvedInstrumentSynthMapping>();
 
   private mutedActors = new Set<string>();
   private soloActorId: string | null = null;
@@ -1381,8 +1453,38 @@ export class MPNPlaybackEngine {
   private posListeners = new Set<(pos: PlaybackPosition) => void>();
   private endedListeners = new Set<() => void>();
 
-  constructor(options?: { createContext?: () => AudioContext }) {
+  constructor(options?: {
+    createContext?: () => AudioContext;
+    useToneJs?: boolean;
+    toneSynthesizer?: ToneInstrumentSynthesizer;
+  }) {
     this.createContextFn = options?.createContext;
+    if (options?.toneSynthesizer) {
+      this.toneSynth = options.toneSynthesizer;
+      this.useToneJs = options.useToneJs ?? true;
+    } else {
+      this.useToneJs =
+        options?.useToneJs ??
+        (!options?.createContext && isToneSynthesizerSupported());
+    }
+  }
+
+  private ensureToneSynthesizer(): ToneInstrumentSynthesizer | null {
+    if (!this.useToneJs) return null;
+    if (!this.toneSynth) {
+      this.toneSynth = new ToneInstrumentSynthesizer();
+    }
+    if (!this.toneSynth.ensureInitialized()) {
+      return null;
+    }
+    this.toneSynth.setMasterVolume(this.masterVolume);
+    const styleWet = clamp(this.score?.style?.reverbWet ?? 0.34, 0.08, 0.75);
+    this.toneSynth.setStyleReverbWet(
+      styleWet,
+      this.score?.style?.hallPreset ?? this.practicum.hallPreset
+    );
+    this.toneSynth.setPracticumMastering(this.practicum);
+    return this.toneSynth;
   }
 
   private ensureContext(): { ctx: AudioContext; bus: AcousticBus } {
@@ -1411,12 +1513,33 @@ export class MPNPlaybackEngine {
     return { ctx: this.ctx, bus: this.bus! };
   }
 
+  private getClockTimeSec(): number {
+    const tone = this.ensureToneSynthesizer();
+    if (tone) {
+      return tone.getCurrentTime();
+    }
+    return this.ctx?.currentTime ?? 0;
+  }
+
+  public getActiveSynthesizerBackend(): "tonejs" | "webaudio" {
+    return this.useToneJs && (this.toneSynth !== null || isToneSynthesizerSupported())
+      ? "tonejs"
+      : "webaudio";
+  }
+
+  public getLastResolvedMappings(): ReadonlyMap<
+    string,
+    ResolvedInstrumentSynthMapping
+  > {
+    return this.lastResolvedMappings;
+  }
+
   public getAudioContext(): AudioContext | null {
-    return this.ctx;
+    return this.ctx ?? this.toneSynth?.getRawAudioContext() ?? null;
   }
 
   public getAnalyserNode(): AnalyserNode | null {
-    return this.bus?.analyser ?? null;
+    return this.toneSynth?.getAnalyserNode() ?? this.bus?.analyser ?? null;
   }
 
   public getCurrentScore(): GeneratedScore | null {
@@ -1427,21 +1550,57 @@ export class MPNPlaybackEngine {
     return this.pendingBarlineScore !== null;
   }
 
+  /**
+   * Synchronizes a live TimbreInstrumentPicker selection directly into the Tone.js
+   * synthesizer voice pool so instrument/timbre parameter changes take effect immediately.
+   */
+  public syncActorTimbreMapping(mapping: ResolvedInstrumentSynthMapping): void {
+    const key = mapping.actorId ?? mapping.patchId;
+    this.lastResolvedMappings.set(key, mapping);
+    this.toneSynth?.syncActorMapping(mapping);
+  }
+
   public loadScore(score: GeneratedScore): void {
     const wasPlaying = this.isPlaying;
     this.score = score;
     this.pendingBarlineScore = null;
-    // Dynamically align AcousticBus reverb send with the loaded genre's acoustic profile
+    // Pre-populate resolved instrument-to-Tone.js mappings and push live into Tone.js
+    this.lastResolvedMappings.clear();
+    const styleWet = clamp(score.style?.reverbWet ?? 0.34, 0.08, 0.75);
+    score.staves.forEach((stave, sIdx) => {
+      const panStep =
+        score.staves.length > 1 ? 1.1 / (score.staves.length - 1) : 0;
+      const pan = score.staves.length > 1 ? -0.55 + sIdx * panStep : 0;
+      const mapped = resolveInstrumentSynthMapping({
+        actorId: stave.actorId,
+        instrumentId: stave.instrument.id,
+        instrumentName: stave.instrument.name,
+        family: stave.instrument.family,
+        gmProgram: stave.instrument.gmProgram,
+        timbre: stave.timbre,
+        styleId: score.styleId,
+        pan,
+        reverbWet: styleWet,
+      });
+      this.lastResolvedMappings.set(stave.actorId, mapped);
+      this.toneSynth?.syncActorMapping(mapped);
+    });
+    // Dynamically align AcousticBus & Tone.js reverb send with the loaded genre's acoustic profile
     if (this.bus) {
       const hallSpec =
         HALL_ACOUSTIC_SPECS[score.style?.hallPreset ?? this.practicum.hallPreset] ??
         HALL_ACOUSTIC_SPECS[this.practicum.hallPreset];
-      const styleWet = clamp(score.style?.reverbWet ?? 0.34, 0.08, 0.75);
       this.bus.reverbTone.frequency.value = hallSpec.reverbLowpassHz;
       this.bus.reverbSend.gain.value = clamp(
         styleWet * hallSpec.wetScale * this.practicum.masterEq.reverbTrim,
         0.04,
         0.95
+      );
+    }
+    if (this.toneSynth) {
+      this.toneSynth.setStyleReverbWet(
+        styleWet,
+        score.style?.hallPreset ?? this.practicum.hallPreset
       );
     }
     const totalBeats = this.getTotalBeats();
@@ -1458,6 +1617,25 @@ export class MPNPlaybackEngine {
     nextScore: GeneratedScore,
     opts?: { immediateScansion?: boolean }
   ): { appliedImmediately: boolean } {
+    const styleWet = clamp(nextScore.style?.reverbWet ?? 0.34, 0.08, 0.75);
+    nextScore.staves.forEach((stave, sIdx) => {
+      const panStep =
+        nextScore.staves.length > 1 ? 1.1 / (nextScore.staves.length - 1) : 0;
+      const pan = nextScore.staves.length > 1 ? -0.55 + sIdx * panStep : 0;
+      const mapped = resolveInstrumentSynthMapping({
+        actorId: stave.actorId,
+        instrumentId: stave.instrument.id,
+        instrumentName: stave.instrument.name,
+        family: stave.instrument.family,
+        gmProgram: stave.instrument.gmProgram,
+        timbre: stave.timbre,
+        styleId: nextScore.styleId,
+        pan,
+        reverbWet: styleWet,
+      });
+      this.lastResolvedMappings.set(stave.actorId, mapped);
+      this.toneSynth?.syncActorMapping(mapped);
+    });
     if (!this.isPlaying || opts?.immediateScansion) {
       this.score = nextScore;
       this.pendingBarlineScore = null;
@@ -1488,6 +1666,9 @@ export class MPNPlaybackEngine {
     if (this.bus) {
       this.bus.masterGain.gain.value = this.masterVolume;
     }
+    if (this.toneSynth) {
+      this.toneSynth.setMasterVolume(this.masterVolume);
+    }
   }
 
   /**
@@ -1496,6 +1677,9 @@ export class MPNPlaybackEngine {
    * without collapsing bass warmth or stereo depth.
    */
   public setSpeechPresence(speaking: boolean): void {
+    if (this.toneSynth) {
+      this.toneSynth.setSpeechPresence(speaking);
+    }
     if (!this.bus || !this.ctx) return;
     const now = this.ctx.currentTime;
     const targetCarveDb = speaking ? -4.5 : 0;
@@ -1512,6 +1696,9 @@ export class MPNPlaybackEngine {
 
   public setPracticumMastering(config: Partial<PracticumConfig>): void {
     this.practicum = sanitizePracticumConfig(config);
+    if (this.toneSynth) {
+      this.toneSynth.setPracticumMastering(this.practicum);
+    }
     if (this.bus) {
       const hallSpec = HALL_ACOUSTIC_SPECS[this.practicum.hallPreset];
       this.bus.hallPreset = this.practicum.hallPreset;
@@ -1635,7 +1822,8 @@ export class MPNPlaybackEngine {
   private scheduleMeasure(measureIndex: number, startTimeSec: number): void {
     if (!this.score) return;
     if (measureIndex < 0 || measureIndex >= this.score.barCount) return;
-    const { ctx, bus } = this.ensureContext();
+    const tone = this.ensureToneSynthesizer();
+    const webAudio = tone ? null : this.ensureContext();
     const beatSec = this.getBeatDurationSec(measureIndex);
 
     const activeStaves = this.score.staves.filter((st) => {
@@ -1657,34 +1845,66 @@ export class MPNPlaybackEngine {
 
       const swingRatio = this.score?.style?.swingRatio ?? 0;
       const styleWet = clamp(this.score?.style?.reverbWet ?? 0.34, 0.08, 0.75);
+      const mapping = resolveInstrumentSynthMapping({
+        actorId: stave.actorId,
+        instrumentId: stave.instrument.id,
+        instrumentName: stave.instrument.name,
+        family: stave.instrument.family,
+        gmProgram: stave.instrument.gmProgram,
+        timbre: stave.timbre,
+        styleId: this.score?.styleId,
+        audioMod: calc?.audioMod,
+        dominantRegister: calc?.dominantRegister,
+        pan,
+        reverbWet: styleWet,
+      });
+      this.lastResolvedMappings.set(stave.actorId, mapping);
+
       for (const note of measure.notes) {
         const swungBeat = computeSwungBeatTime(note.startBeat, swingRatio);
         const noteStart = startTimeSec + swungBeat * beatSec;
         const noteDur = Math.max(0.08, note.durationBeats * beatSec);
         const velGain = baseGain * clamp(note.velocity / 100, 0.25, 1.15);
 
-        triggerAcousticVoice(
-          ctx,
-          bus,
-          note.midi,
-          noteStart,
-          noteDur,
-          velGain,
-          stave.instrument.family,
-          note.articulation,
-          pan,
-          styleWet,
-          stave.instrument.id,
-          calc?.audioMod,
-          calc?.dominantRegister
-        );
-
-        if (stave.vocalProfile && stave.vocalProfile.mode !== "spoken") {
-          triggerVocalSoloistVoice(
-            ctx,
-            bus,
+        if (tone) {
+          tone.triggerNote(
+            mapping,
             note.midi,
             noteStart,
+            noteDur,
+            velGain,
+            note.articulation
+          );
+        } else if (webAudio) {
+          triggerAcousticVoice(
+            webAudio.ctx,
+            webAudio.bus,
+            note.midi,
+            noteStart,
+            noteDur,
+            velGain,
+            stave.instrument.family,
+            note.articulation,
+            pan,
+            styleWet,
+            stave.instrument.id,
+            calc?.audioMod,
+            calc?.dominantRegister,
+            stave.timbre,
+            this.score?.styleId
+          );
+        }
+
+        if (stave.vocalProfile && stave.vocalProfile.mode !== "spoken") {
+          const vocalCtx = webAudio ?? this.ensureContext();
+          const vocalStart = tone
+            ? vocalCtx.ctx.currentTime + Math.max(0.01, noteStart - tone.getCurrentTime())
+            : noteStart;
+          triggerVocalSoloistVoice(
+            vocalCtx.ctx,
+            vocalCtx.bus,
+            note.midi,
+            vocalStart,
             noteDur,
             velGain * 0.72,
             stave.vocalProfile,
@@ -1699,14 +1919,18 @@ export class MPNPlaybackEngine {
 
   public play(): void {
     if (!this.score) return;
-    const { ctx } = this.ensureContext();
+    const tone = this.ensureToneSynthesizer();
+    const toneStartPromise = tone ? tone.ensureStarted() : null;
+    if (!tone) {
+      this.ensureContext();
+    }
     const totalBeats = this.getTotalBeats();
     if (this.currentBeat >= totalBeats - 0.01) {
       this.currentBeat = 0;
     }
 
     this.isPlaying = true;
-    this.lastCtxTime = ctx.currentTime;
+    this.lastCtxTime = this.getClockTimeSec();
     this.playStartWallMs =
       typeof performance !== "undefined" ? performance.now() : Date.now();
     this.playStartBeat = this.currentBeat;
@@ -1715,8 +1939,17 @@ export class MPNPlaybackEngine {
     const startMeasure = Math.floor(this.currentBeat / bpm);
     this.lastScheduledMeasure = startMeasure - 1;
 
-    this.scheduleMeasure(startMeasure, ctx.currentTime + 0.02);
-    this.lastScheduledMeasure = startMeasure;
+    if (tone && toneStartPromise && !tone.isContextRunning()) {
+      void toneStartPromise.then((started) => {
+        if (!started || !this.isPlaying || !this.score) return;
+        this.lastCtxTime = tone.getCurrentTime();
+        this.scheduleMeasure(startMeasure, this.lastCtxTime + 0.02);
+        this.lastScheduledMeasure = startMeasure;
+      });
+    } else {
+      this.scheduleMeasure(startMeasure, this.lastCtxTime + 0.02);
+      this.lastScheduledMeasure = startMeasure;
+    }
     this.emitPosition();
 
     if (this.timerId) {
@@ -1726,10 +1959,11 @@ export class MPNPlaybackEngine {
     const tickMs = 40;
     this.timerId = setInterval(() => {
       if (!this.isPlaying || !this.score) return;
-      const nowCtx = this.ctx?.currentTime ?? 0;
+      if (this.toneSynth && !this.toneSynth.isContextRunning()) return;
+      const nowCtx = this.getClockTimeSec();
       const ctxDelta = nowCtx - this.lastCtxTime;
       this.lastCtxTime = nowCtx;
-      // Use real AudioContext delta when running in a browser; fall back to tickMs in fake-timer/mock environments
+      // Use real AudioContext/Tone delta when running in a browser; fall back to tickMs in fake-timer/mock environments
       const dtSec = ctxDelta > 0.0005 && ctxDelta < 0.5 ? ctxDelta : tickMs / 1000;
       const curBpm = Math.max(1, this.score.beatsPerMeasure);
       const prevMeasure = Math.floor(this.currentBeat / curBpm);
@@ -1761,7 +1995,7 @@ export class MPNPlaybackEngine {
       }
 
       if (curMeasure > this.lastScheduledMeasure) {
-        this.scheduleMeasure(curMeasure, (this.ctx?.currentTime ?? 0) + 0.02);
+        this.scheduleMeasure(curMeasure, this.getClockTimeSec() + 0.02);
         this.lastScheduledMeasure = curMeasure;
       }
 
@@ -1775,6 +2009,7 @@ export class MPNPlaybackEngine {
       clearInterval(this.timerId);
       this.timerId = null;
     }
+    this.toneSynth?.releaseAll();
     this.emitPosition();
   }
 
@@ -1784,6 +2019,7 @@ export class MPNPlaybackEngine {
       clearInterval(this.timerId);
       this.timerId = null;
     }
+    this.toneSynth?.releaseAll();
     this.currentBeat = 0;
     this.lastScheduledMeasure = -1;
     this.emitPosition();
@@ -1805,8 +2041,8 @@ export class MPNPlaybackEngine {
     this.playStartWallMs =
       typeof performance !== "undefined" ? performance.now() : Date.now();
     this.lastScheduledMeasure = clamped - 1;
-    if (this.isPlaying && this.ctx) {
-      this.scheduleMeasure(clamped, this.ctx.currentTime + 0.02);
+    if (this.isPlaying && (this.ctx || this.toneSynth)) {
+      this.scheduleMeasure(clamped, this.getClockTimeSec() + 0.02);
       this.lastScheduledMeasure = clamped;
     }
     this.emitPosition();
@@ -1840,8 +2076,27 @@ export class MPNPlaybackEngine {
     midi: number,
     family: InstrumentFamily,
     instrumentId?: string,
-    audioMod?: PsychometricAudioMod
-  ): void {
+    audioMod?: PsychometricAudioMod,
+    timbre?: ActorTimbreConfig,
+    styleId?: string
+  ): ResolvedInstrumentSynthMapping {
+    const mapping = resolveInstrumentSynthMapping({
+      actorId: `audition_${instrumentId ?? family}`,
+      instrumentId,
+      family,
+      timbre,
+      styleId: styleId ?? this.score?.styleId,
+      audioMod,
+      pan: 0,
+      reverbWet: 0.32,
+    });
+    this.lastResolvedMappings.set(mapping.patchId, mapping);
+    const tone = this.ensureToneSynthesizer();
+    if (tone) {
+      void tone.ensureStarted();
+      tone.triggerNote(mapping, midi, tone.getCurrentTime() + 0.015, 0.7, 0.34, "legato");
+      return mapping;
+    }
     const { ctx, bus } = this.ensureContext();
     triggerAcousticVoice(
       ctx,
@@ -1855,15 +2110,82 @@ export class MPNPlaybackEngine {
       0,
       0.32,
       instrumentId,
-      audioMod
+      audioMod,
+      undefined,
+      timbre,
+      styleId ?? this.score?.styleId
     );
+    return mapping;
+  }
+
+  public auditionMappedInstrument(
+    mapping: ResolvedInstrumentSynthMapping
+  ): ResolvedInstrumentSynthMapping {
+    this.lastResolvedMappings.set(mapping.patchId, mapping);
+    const centerMidi = Math.round(
+      (mapping.instrumentDef.minMidi + mapping.instrumentDef.maxMidi) / 2
+    );
+    const motif =
+      mapping.patchId === "jazz_brush_kit"
+        ? [38, 48, 60]
+        : [centerMidi, centerMidi + 4, centerMidi + 7];
+
+    const tone = this.ensureToneSynthesizer();
+    if (tone) {
+      tone.auditionMotif(mapping, motif);
+      return mapping;
+    }
+    const { ctx, bus } = this.ensureContext();
+    const t0 = ctx.currentTime + 0.02;
+    motif.forEach((midi, idx) => {
+      triggerAcousticVoice(
+        ctx,
+        bus,
+        midi,
+        t0 + idx * 0.24,
+        idx === motif.length - 1 ? 0.65 : 0.28,
+        0.34,
+        mapping.instrumentDef.family,
+        idx === motif.length - 1 ? "legato" : "marcato",
+        0,
+        0.34,
+        mapping.patchId,
+        undefined,
+        undefined,
+        mapping.timbre,
+        this.score?.styleId
+      );
+    });
+    return mapping;
+  }
+
+  public auditionInstrumentTimbre(
+    instrumentId: string,
+    family?: InstrumentFamily,
+    timbre?: ActorTimbreConfig,
+    styleId?: string
+  ): ResolvedInstrumentSynthMapping {
+    const mapping = resolveInstrumentSynthMapping({
+      actorId: `wizard_${instrumentId}`,
+      instrumentId,
+      family,
+      timbre,
+      styleId: styleId ?? this.score?.styleId,
+      pan: 0,
+      reverbWet: 0.34,
+    });
+    return this.auditionMappedInstrument(mapping);
   }
 
   public auditionMeasure(measureIndex: number, actorId?: string): void {
     if (!this.score) return;
-    const { ctx, bus } = this.ensureContext();
-    const beatSec = this.getBeatDurationSec();
-    const t0 = ctx.currentTime + 0.02;
+    const tone = this.ensureToneSynthesizer();
+    if (tone) {
+      void tone.ensureStarted();
+    }
+    const webAudio = tone ? null : this.ensureContext();
+    const beatSec = this.getBeatDurationSec(measureIndex);
+    const t0 = (tone ? tone.getCurrentTime() : webAudio!.ctx.currentTime) + 0.02;
 
     const staves = actorId
       ? this.score.staves.filter((st) => st.actorId === actorId)
@@ -1879,22 +2201,52 @@ export class MPNPlaybackEngine {
         0.16,
         0.34
       );
+      const mapping = resolveInstrumentSynthMapping({
+        actorId: stave.actorId,
+        instrumentId: stave.instrument.id,
+        instrumentName: stave.instrument.name,
+        family: stave.instrument.family,
+        gmProgram: stave.instrument.gmProgram,
+        timbre: stave.timbre,
+        styleId: this.score?.styleId,
+        audioMod: measure.calculus?.audioMod,
+        dominantRegister: measure.calculus?.dominantRegister,
+        pan,
+        reverbWet: 0.32,
+      });
+      this.lastResolvedMappings.set(stave.actorId, mapping);
       for (const note of measure.notes) {
-        triggerAcousticVoice(
-          ctx,
-          bus,
-          note.midi,
-          t0 + note.startBeat * beatSec,
-          Math.max(0.08, note.durationBeats * beatSec),
-          baseGain * clamp(note.velocity / 100, 0.25, 1.15),
-          stave.instrument.family,
-          note.articulation,
-          pan,
-          0.32,
-          stave.instrument.id,
-          measure.calculus?.audioMod,
-          measure.calculus?.dominantRegister
-        );
+        const noteStart = t0 + note.startBeat * beatSec;
+        const noteDur = Math.max(0.08, note.durationBeats * beatSec);
+        const velGain = baseGain * clamp(note.velocity / 100, 0.25, 1.15);
+        if (tone) {
+          tone.triggerNote(
+            mapping,
+            note.midi,
+            noteStart,
+            noteDur,
+            velGain,
+            note.articulation
+          );
+        } else if (webAudio) {
+          triggerAcousticVoice(
+            webAudio.ctx,
+            webAudio.bus,
+            note.midi,
+            noteStart,
+            noteDur,
+            velGain,
+            stave.instrument.family,
+            note.articulation,
+            pan,
+            0.32,
+            stave.instrument.id,
+            measure.calculus?.audioMod,
+            measure.calculus?.dominantRegister,
+            stave.timbre,
+            this.score?.styleId
+          );
+        }
       }
     });
   }
@@ -1930,6 +2282,8 @@ export class MPNPlaybackEngine {
     this.pause();
     this.posListeners.clear();
     this.endedListeners.clear();
+    this.toneSynth?.dispose();
+    this.toneSynth = null;
     if (this.ctx && this.ctx.state !== "closed" && typeof this.ctx.close === "function") {
       void this.ctx.close();
     }

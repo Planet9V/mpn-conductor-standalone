@@ -1,4 +1,3 @@
-import { spawn } from "child_process";
 import type { DialogueCueSheet } from "@/lib/play-script-parser";
 import type { DramaticBeatSegment } from "@/lib/dialogue-tempo-map";
 
@@ -8,6 +7,14 @@ import type { DramaticBeatSegment } from "@/lib/dialogue-tempo-map";
  * and eliminates downsampling aliasing artifacts.
  */
 const TARGET_SAMPLE_RATE = 48000;
+
+function isLikelyMp3Buffer(raw: Buffer, mimeType?: string): boolean {
+  const mt = (mimeType || "").toLowerCase();
+  if (mt.includes("mpeg") || mt.includes("mp3")) return true;
+  if (raw.length >= 3 && raw.toString("ascii", 0, 3) === "ID3") return true;
+  if (raw.length >= 2 && raw[0] === 0xff && (raw[1] & 0xe0) === 0xe0) return true;
+  return false;
+}
 
 export interface StereoPcmBuffer {
   left: Float32Array;
@@ -119,8 +126,44 @@ function parseRiffWavToStereoFloat(raw: Buffer): StereoPcmBuffer | null {
 }
 
 /**
- * Decodes any encoded audio buffer (MP3, WAV, OGG, AAC) to native 48 kHz stereo Float32Array
- * via a fast native WAV parser or piped /usr/bin/ffmpeg (zero temporary files).
+ * Pure in-process WebAssembly MP3 decoder (mpg123-decoder) requiring zero OS binaries.
+ * Works identically on Cloud Run, Alpine, Debian, macOS, and serverless runtimes.
+ */
+async function decodeMp3BufferInProcess(raw: Buffer): Promise<StereoPcmBuffer> {
+  const { MPEGDecoder } = await import("mpg123-decoder");
+  const decoder = new MPEGDecoder();
+  try {
+    await decoder.ready;
+    const decoded = decoder.decode(
+      new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
+    );
+    const channelData = decoded.channelData;
+    const srcRate = decoded.sampleRate || TARGET_SAMPLE_RATE;
+    if (!channelData || channelData.length === 0 || decoded.samplesDecoded === 0) {
+      throw new Error("In-process MP3 decoder returned 0 audio frames.");
+    }
+    const rawL = new Float32Array(channelData[0]);
+    const rawR =
+      channelData.length > 1
+        ? new Float32Array(channelData[1])
+        : new Float32Array(rawL);
+
+    if (srcRate === TARGET_SAMPLE_RATE) {
+      return { left: rawL, right: rawR, sampleRate: TARGET_SAMPLE_RATE };
+    }
+    return {
+      left: resampleFloatChannel(rawL, srcRate, TARGET_SAMPLE_RATE),
+      right: resampleFloatChannel(rawR, srcRate, TARGET_SAMPLE_RATE),
+      sampleRate: TARGET_SAMPLE_RATE,
+    };
+  } finally {
+    decoder.free();
+  }
+}
+
+/**
+ * Decodes WAV or MP3 audio buffers to native 48 kHz stereo Float32Array completely in-process
+ * (zero OS binaries or child processes required).
  */
 export async function decodeAudioBufferToStereoFloat(
   raw: Buffer,
@@ -129,62 +172,13 @@ export async function decodeAudioBufferToStereoFloat(
   const nativeWav = parseRiffWavToStereoFloat(raw);
   if (nativeWav) return nativeWav;
 
-  const inputFormatArgs: string[] = [];
-  if (mimeType?.includes("mpeg") || mimeType?.includes("mp3")) {
-    inputFormatArgs.push("-f", "mp3");
-  } else if (mimeType?.includes("ogg")) {
-    inputFormatArgs.push("-f", "ogg");
+  if (isLikelyMp3Buffer(raw, mimeType)) {
+    return decodeMp3BufferInProcess(raw);
   }
 
-  const pcmBuf = await new Promise<Buffer>((resolve, reject) => {
-    const proc = spawn(
-      "/usr/bin/ffmpeg",
-      [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        ...inputFormatArgs,
-        "-i",
-        "pipe:0",
-        "-ac",
-        "2",
-        "-ar",
-        String(TARGET_SAMPLE_RATE),
-        "-f",
-        "s16le",
-        "pipe:1",
-      ],
-      { stdio: ["pipe", "pipe", "pipe"] }
-    );
-
-    const outChunks: Buffer[] = [];
-    const errChunks: Buffer[] = [];
-    proc.stdout.on("data", (d: Buffer) => outChunks.push(d));
-    proc.stderr.on("data", (d: Buffer) => errChunks.push(d));
-    proc.on("error", (err) => reject(err));
-    proc.on("close", (code) => {
-      if (code !== 0) {
-        const errMsg = Buffer.concat(errChunks).toString("utf8").trim();
-        reject(new Error(`ffmpeg decode failed (${code}): ${errMsg}`));
-        return;
-      }
-      resolve(Buffer.concat(outChunks));
-    });
-
-    proc.stdin.on("error", () => {
-      // Ignore EPIPE if ffmpeg closes stdin early
-    });
-    proc.stdin.end(raw);
-  });
-
-  const frames = Math.floor(pcmBuf.length / 4);
-  const left = new Float32Array(frames);
-  const right = new Float32Array(frames);
-  for (let i = 0; i < frames; i++) {
-    left[i] = pcmBuf.readInt16LE(i * 4) / 32768;
-    right[i] = pcmBuf.readInt16LE(i * 4 + 2) / 32768;
-  }
-  return { left, right, sampleRate: TARGET_SAMPLE_RATE };
+  throw new Error(
+    `Unsupported audio format (${mimeType || "unknown"}) for in-process cue-sheet alignment.`
+  );
 }
 
 export function encodeStereoFloatToWavBuffer(buf: StereoPcmBuffer): Buffer {
@@ -223,67 +217,67 @@ export function encodeStereoFloatToWavBuffer(buf: StereoPcmBuffer): Buffer {
 }
 
 /**
- * Encodes a 48 kHz stereo Float32 buffer into a compact, studio-transparent 256 kbps MP3
- * via piped /usr/bin/ffmpeg so browsers receive full 48 kHz stereo fidelity at ~8× smaller payload.
+ * Pure-JS in-process MP3 encoder (@breezystack/lamejs) requiring zero OS binaries.
+ * Yields to the Node.js event loop every ~40 MP3 frames (~1s of audio) so
+ * keepalive heartbeats, health checks, and concurrent requests never stall.
  */
-export async function encodeStereoFloatToMp3Buffer(
+async function encodeStereoFloatToMp3InProcess(
   buf: StereoPcmBuffer,
-  bitrateKbps = 256
+  bitrateKbps = 192
 ): Promise<Buffer> {
+  const lameMod = await import("@breezystack/lamejs");
+  const Mp3EncoderCtor =
+    lameMod.Mp3Encoder ??
+    (lameMod as unknown as { default?: { Mp3Encoder?: typeof lameMod.Mp3Encoder } }).default
+      ?.Mp3Encoder;
+  if (!Mp3EncoderCtor) {
+    throw new Error("Pure-JS MP3 encoder unavailable.");
+  }
+
   const numFrames = Math.min(buf.left.length, buf.right.length);
-  const rawPcm = Buffer.allocUnsafe(numFrames * 4);
+  const leftInt16 = new Int16Array(numFrames);
+  const rightInt16 = new Int16Array(numFrames);
   for (let i = 0; i < numFrames; i++) {
     const l = clamp(buf.left[i], -1, 1);
     const r = clamp(buf.right[i], -1, 1);
-    rawPcm.writeInt16LE(l < 0 ? Math.round(l * 32768) : Math.round(l * 32767), i * 4);
-    rawPcm.writeInt16LE(r < 0 ? Math.round(r * 32768) : Math.round(r * 32767), i * 4 + 2);
+    leftInt16[i] = l < 0 ? Math.round(l * 32768) : Math.round(l * 32767);
+    rightInt16[i] = r < 0 ? Math.round(r * 32768) : Math.round(r * 32767);
   }
 
-  return new Promise<Buffer>((resolve, reject) => {
-    const proc = spawn(
-      "/usr/bin/ffmpeg",
-      [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-f",
-        "s16le",
-        "-ar",
-        String(buf.sampleRate),
-        "-ac",
-        "2",
-        "-i",
-        "pipe:0",
-        "-c:a",
-        "libmp3lame",
-        "-b:a",
-        `${bitrateKbps}k`,
-        "-f",
-        "mp3",
-        "pipe:1",
-      ],
-      { stdio: ["pipe", "pipe", "pipe"] }
+  const encoder = new Mp3EncoderCtor(2, buf.sampleRate, bitrateKbps);
+  const chunks: Buffer[] = [];
+  const blockSize = 1152;
+  let blocksEncoded = 0;
+  for (let i = 0; i < numFrames; i += blockSize) {
+    const end = Math.min(numFrames, i + blockSize);
+    const encoded = encoder.encodeBuffer(
+      leftInt16.subarray(i, end),
+      rightInt16.subarray(i, end)
     );
+    if (encoded.length > 0) {
+      chunks.push(Buffer.from(encoded));
+    }
+    blocksEncoded += 1;
+    if (blocksEncoded % 40 === 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+  }
+  const flushed = encoder.flush();
+  if (flushed.length > 0) {
+    chunks.push(Buffer.from(flushed));
+  }
+  return Buffer.concat(chunks);
+}
 
-    const outChunks: Buffer[] = [];
-    const errChunks: Buffer[] = [];
-    proc.stdout.on("data", (d: Buffer) => outChunks.push(d));
-    proc.stderr.on("data", (d: Buffer) => errChunks.push(d));
-    proc.on("error", (err) => reject(err));
-    proc.on("close", (code) => {
-      if (code !== 0) {
-        const errMsg = Buffer.concat(errChunks).toString("utf8").trim();
-        reject(new Error(`ffmpeg mp3 encode failed (${code}): ${errMsg}`));
-        return;
-      }
-      resolve(Buffer.concat(outChunks));
-    });
-
-    proc.stdin.on("error", () => {
-      // Ignore EPIPE if ffmpeg closes stdin early
-    });
-    proc.stdin.end(rawPcm);
-  });
+/**
+ * Encodes a 48 kHz stereo Float32 buffer into a compact, studio-transparent MP3
+ * completely in-process via pure-JS lamejs (zero OS binaries or child processes).
+ */
+export async function encodeStereoFloatToMp3Buffer(
+  buf: StereoPcmBuffer,
+  bitrateKbps = 192
+): Promise<Buffer> {
+  return encodeStereoFloatToMp3InProcess(buf, bitrateKbps);
 }
 
 /**

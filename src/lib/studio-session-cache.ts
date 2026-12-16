@@ -133,9 +133,16 @@ function openCacheDb(): Promise<IDBDatabase | null> {
   });
 }
 
+const memorySessionFallback = new Map<string, CacheEntryRecord>();
+
 async function getAllFromStore<T>(storeName: string): Promise<T[]> {
   const db = await openCacheDb();
-  if (!db) return [];
+  if (!db) {
+    if (storeName === STORE_SESSION) {
+      return Array.from(memorySessionFallback.values()) as unknown as T[];
+    }
+    return [];
+  }
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(storeName, "readonly");
@@ -148,22 +155,50 @@ async function getAllFromStore<T>(storeName: string): Promise<T[]> {
   });
 }
 
-async function putInStore<T>(storeName: string, value: T): Promise<void> {
+async function putInStore<T>(
+  storeName: string,
+  value: T
+): Promise<{ saved: boolean; error?: string }> {
+  if (storeName === STORE_SESSION) {
+    const rec = value as unknown as CacheEntryRecord;
+    if (rec?.key) {
+      memorySessionFallback.set(rec.key, rec);
+    }
+  }
   const db = await openCacheDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
+  if (!db) {
+    return {
+      saved: storeName === STORE_SESSION,
+      error: "IndexedDB unavailable in this browser context; kept in active session memory.",
+    };
+  }
+  return new Promise((resolve) => {
     try {
       const tx = db.transaction(storeName, "readwrite");
       tx.objectStore(storeName).put(value);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    } catch {
-      resolve();
+      tx.oncomplete = () => resolve({ saved: true });
+      tx.onerror = () => {
+        const errMsg = tx.error?.message || "IndexedDB write transaction failed.";
+        console.warn(`[studio-session-cache] Failed writing to ${storeName}:`, errMsg);
+        resolve({ saved: false, error: errMsg });
+      };
+      tx.onabort = () => {
+        const errMsg = tx.error?.message || "IndexedDB write transaction aborted (quota exceeded).";
+        console.warn(`[studio-session-cache] Write aborted on ${storeName}:`, errMsg);
+        resolve({ saved: false, error: errMsg });
+      };
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : "IndexedDB put error.";
+      console.warn(`[studio-session-cache] Exception writing to ${storeName}:`, errMsg);
+      resolve({ saved: false, error: errMsg });
     }
   });
 }
 
 async function deleteFromStore(storeName: string, key: string): Promise<void> {
+  if (storeName === STORE_SESSION) {
+    memorySessionFallback.delete(key);
+  }
   const db = await openCacheDb();
   if (!db) return;
   await new Promise<void>((resolve) => {
@@ -190,7 +225,8 @@ async function enforceSessionLru(): Promise<void> {
 }
 
 export async function loadPlaySessionCache(
-  playKey: string
+  playKey: string,
+  fallbackPlayKeys?: string[]
 ): Promise<PlaySessionCacheSnapshot> {
   const all = await getAllFromStore<CacheEntryRecord>(STORE_SESSION);
   const composedStavesByScene: Record<string, AiComposedStavePayload[]> = {};
@@ -198,8 +234,23 @@ export async function loadPlaySessionCache(
   const renderedVoiceSuite: Record<string, VoiceAuditionTrack> = {};
   let totalEntries = 0;
 
-  for (const row of all) {
-    if (row.playKey !== playKey) continue;
+  // Apply fallback keys first (e.g. title slug before Firestore scriptId assignment),
+  // then let the primary playKey overwrite with any newer entries.
+  const orderedKeys = [
+    ...(fallbackPlayKeys ?? []).filter((k) => Boolean(k) && k !== playKey),
+    playKey,
+  ];
+  const keyRank = new Map<string, number>();
+  orderedKeys.forEach((k, idx) => keyRank.set(k, idx));
+
+  const matching = all
+    .filter((row) => keyRank.has(row.playKey))
+    .sort((a, b) => {
+      const rankDiff = (keyRank.get(a.playKey) ?? 0) - (keyRank.get(b.playKey) ?? 0);
+      return rankDiff !== 0 ? rankDiff : a.updatedAt - b.updatedAt;
+    });
+
+  for (const row of matching) {
     totalEntries += 1;
     if (row.kind === "score") {
       composedStavesByScene[row.sceneKey] =
@@ -249,38 +300,62 @@ export async function saveMusicRenderToCache(
   playKey: string,
   sceneKey: string,
   track: RenderedLyriaTrack
-): Promise<void> {
-  await putInStore<CacheEntryRecord<RenderedLyriaTrack>>(STORE_SESSION, {
-    key: `music::${buildCacheEntryKey(playKey, sceneKey)}`,
-    playKey,
-    sceneKey,
-    kind: "music",
-    payload: track,
-    updatedAt: Date.now(),
-  });
-  await enforceSessionLru();
+): Promise<{ saved: boolean; error?: string }> {
+  const result = await putInStore<CacheEntryRecord<RenderedLyriaTrack>>(
+    STORE_SESSION,
+    {
+      key: `music::${buildCacheEntryKey(playKey, sceneKey)}`,
+      playKey,
+      sceneKey,
+      kind: "music",
+      payload: track,
+      updatedAt: Date.now(),
+    }
+  );
+  if (result.saved) {
+    await enforceSessionLru();
+  }
+  return result;
+}
+
+export async function getMusicRenderFromCache(
+  playKey: string,
+  sceneKey: string
+): Promise<RenderedLyriaTrack | null> {
+  const snapshot = await loadPlaySessionCache(playKey);
+  return snapshot.renderedSuite[sceneKey] ?? null;
 }
 
 export async function saveVoiceRenderToCache(
   playKey: string,
   sceneKey: string,
   track: VoiceAuditionTrack
-): Promise<void> {
-  await putInStore<CacheEntryRecord<VoiceAuditionTrack>>(STORE_SESSION, {
-    key: `voice::${buildCacheEntryKey(playKey, sceneKey)}`,
-    playKey,
-    sceneKey,
-    kind: "voice",
-    payload: track,
-    updatedAt: Date.now(),
-  });
-  await enforceSessionLru();
+): Promise<{ saved: boolean; error?: string }> {
+  const result = await putInStore<CacheEntryRecord<VoiceAuditionTrack>>(
+    STORE_SESSION,
+    {
+      key: `voice::${buildCacheEntryKey(playKey, sceneKey)}`,
+      playKey,
+      sceneKey,
+      kind: "voice",
+      payload: track,
+      updatedAt: Date.now(),
+    }
+  );
+  if (result.saved) {
+    await enforceSessionLru();
+  }
+  return result;
 }
 
-export async function clearPlaySessionCache(playKey: string): Promise<void> {
+export async function clearPlaySessionCache(
+  playKey: string,
+  fallbackPlayKeys?: string[]
+): Promise<void> {
+  const keySet = new Set([playKey, ...(fallbackPlayKeys ?? [])].filter(Boolean));
   const all = await getAllFromStore<CacheEntryRecord>(STORE_SESSION);
   for (const row of all) {
-    if (row.playKey === playKey) {
+    if (keySet.has(row.playKey)) {
       await deleteFromStore(STORE_SESSION, row.key);
     }
   }

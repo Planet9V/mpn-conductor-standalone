@@ -38,6 +38,7 @@ export function getGeminiClient(): GoogleGenAI {
     cachedClient = new GoogleGenAI({
       apiKey,
       httpOptions: {
+        timeout: 300_000,
         headers: {
           "User-Agent": "aistudio-build",
         },
@@ -59,6 +60,7 @@ export function getGeminiBetaClient(): GoogleGenAI {
       apiKey,
       apiVersion: "v1beta",
       httpOptions: {
+        timeout: 300_000,
         headers: {
           "User-Agent": "aistudio-build",
         },

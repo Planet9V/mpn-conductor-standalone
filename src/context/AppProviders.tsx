@@ -77,6 +77,7 @@ import {
 } from "@/lib/firestore-service";
 import { isAdminEmail } from "@/lib/saas-plans";
 import {
+  getAuthRequestHeaders,
   setClientMembershipHeadersMeta,
   type MpnCreditSpendEventDetail,
 } from "@/lib/safe-fetch";
@@ -125,6 +126,9 @@ export interface RenderedLyriaTrack {
   byteLength: number;
   createdAtIso: string;
   sceneId?: string;
+  savedTrackId?: string;
+  savedAudioUrl?: string;
+  savedToServer?: boolean;
 }
 
 export interface VoiceAuditionTrack {
@@ -657,45 +661,155 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     () => normalizePlayCacheKey(activeScriptId, title),
     [activeScriptId, title]
   );
+  const titleSlug = useMemo(
+    () => normalizePlayCacheKey(null, title),
+    [title]
+  );
+  const [cacheHydrationNonce, setCacheHydrationNonce] = useState(0);
 
-  // Keep latest activeSceneKey accessible to async IndexedDB hydration
+  // Keep latest activeSceneKey & play keys accessible to async hydration and cloud session sync
   const activeSceneKeyRef = useRef(activeSceneKey);
+  const playCacheKeyRef = useRef(playCacheKey);
+  const titleSlugRef = useRef(titleSlug);
   useEffect(() => {
     activeSceneKeyRef.current = activeSceneKey;
   }, [activeSceneKey]);
+  useEffect(() => {
+    playCacheKeyRef.current = playCacheKey;
+    titleSlugRef.current = titleSlug;
+  }, [playCacheKey, titleSlug]);
 
-  // Hydrate composed scores, rendered music, and voice tracks from IndexedDB on mount / play switch
+  // Hydrate composed scores, rendered music, and voice tracks from IndexedDB + server-saved Lyria archive
   useEffect(() => {
     let cancelled = false;
-    void loadPlaySessionCache(playCacheKey).then((snapshot) => {
-      if (cancelled || snapshot.totalEntries === 0) return;
-      setComposedStavesByScene((prev) => ({
-        ...snapshot.composedStavesByScene,
-        ...prev,
-      }));
-      setRenderedSuite((prev) => ({
-        ...snapshot.renderedSuite,
-        ...prev,
-      }));
-      setRenderedVoiceSuite((prev) => ({
-        ...snapshot.renderedVoiceSuite,
-        ...prev,
-      }));
-      const key = activeSceneKeyRef.current;
-      if (snapshot.composedStavesByScene[key]) {
-        setAiComposedStavesState((prev) => prev ?? snapshot.composedStavesByScene[key]);
+    const fallbackKeys = titleSlug && titleSlug !== playCacheKey ? [titleSlug] : [];
+
+    const blobToDataUrl = (blob: Blob): Promise<string> =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () =>
+          typeof reader.result === "string"
+            ? resolve(reader.result)
+            : reject(new Error("Failed to read audio blob."));
+        reader.onerror = () =>
+          reject(reader.error ?? new Error("FileReader error."));
+        reader.readAsDataURL(blob);
+      });
+
+    void (async () => {
+      const snapshot = await loadPlaySessionCache(playCacheKey, fallbackKeys);
+      if (cancelled) return;
+
+      if (snapshot.totalEntries > 0) {
+        setComposedStavesByScene((prev) => ({
+          ...snapshot.composedStavesByScene,
+          ...prev,
+        }));
+        setRenderedSuite((prev) => ({
+          ...snapshot.renderedSuite,
+          ...prev,
+        }));
+        setRenderedVoiceSuite((prev) => ({
+          ...snapshot.renderedVoiceSuite,
+          ...prev,
+        }));
+        const key = activeSceneKeyRef.current;
+        if (snapshot.composedStavesByScene[key]) {
+          setAiComposedStavesState(
+            (prev) => prev ?? snapshot.composedStavesByScene[key]
+          );
+        }
+        if (snapshot.renderedSuite[key]) {
+          setRenderedAudioState((prev) => prev ?? snapshot.renderedSuite[key]);
+        }
+        if (snapshot.renderedVoiceSuite[key]) {
+          setVoiceAuditionState(
+            (prev) => prev ?? snapshot.renderedVoiceSuite[key]
+          );
+        }
       }
-      if (snapshot.renderedSuite[key]) {
-        setRenderedAudioState((prev) => prev ?? snapshot.renderedSuite[key]);
+
+      // Also recover server-persisted Lyria 3 masters for the signed-in user if any scene is missing locally
+      if (!user || cancelled) return;
+      try {
+        const authHeaders = await getAuthRequestHeaders();
+        if (cancelled || !authHeaders.Authorization) return;
+
+        const params = new URLSearchParams({ playKey: playCacheKey });
+        if (titleSlug && titleSlug !== playCacheKey) {
+          params.set("fallbackPlayKey", titleSlug);
+        }
+        const listRes = await fetch(`/api/music/saved?${params.toString()}`, {
+          headers: authHeaders,
+        });
+        if (!listRes.ok || cancelled) return;
+
+        const payload = (await listRes.json()) as {
+          tracks?: Array<{
+            trackId: string;
+            sceneId: string;
+            mimeType: string;
+            model: LyriaModelId;
+            lyrics: string;
+            compiledPrompt: string;
+            byteLength: number;
+            createdAtIso: string;
+            savedAudioUrl: string;
+          }>;
+        };
+        const serverTracks = Array.isArray(payload.tracks) ? payload.tracks : [];
+
+        for (const rec of serverTracks) {
+          if (cancelled) break;
+          if (!rec.sceneId || snapshot.renderedSuite[rec.sceneId]) continue;
+
+          try {
+            const audioRes = await fetch(
+              `/api/music/saved/${encodeURIComponent(rec.trackId)}`,
+              { headers: authHeaders }
+            );
+            if (!audioRes.ok || cancelled) continue;
+            const blob = await audioRes.blob();
+            if (blob.size < 256 || cancelled) continue;
+            const audioDataUrl = await blobToDataUrl(blob);
+            if (cancelled) break;
+
+            const hydratedTrack: RenderedLyriaTrack = {
+              audioDataUrl,
+              mimeType: rec.mimeType || blob.type || "audio/mpeg",
+              model: rec.model || "lyria-3-pro-preview",
+              lyrics: rec.lyrics || "",
+              compiledPrompt: rec.compiledPrompt || "",
+              singText: false,
+              vocalStyle: "art_song",
+              byteLength: rec.byteLength || blob.size,
+              createdAtIso: rec.createdAtIso || new Date().toISOString(),
+              sceneId: rec.sceneId,
+              savedTrackId: rec.trackId,
+              savedAudioUrl: rec.savedAudioUrl,
+              savedToServer: true,
+            };
+
+            setRenderedSuite((prev) =>
+              prev[rec.sceneId] ? prev : { ...prev, [rec.sceneId]: hydratedTrack }
+            );
+            if (rec.sceneId === activeSceneKeyRef.current) {
+              setRenderedAudioState((prev) => prev ?? hydratedTrack);
+            }
+            void saveMusicRenderToCache(playCacheKey, rec.sceneId, hydratedTrack);
+          } catch {
+            // Skip individual track fetch errors without blocking remaining scenes
+          }
+        }
+      } catch {
+        // Server archive recovery is best-effort alongside local IndexedDB cache
       }
-      if (snapshot.renderedVoiceSuite[key]) {
-        setVoiceAuditionState((prev) => prev ?? snapshot.renderedVoiceSuite[key]);
-      }
-    });
+    })();
+
     return () => {
       cancelled = true;
     };
-  }, [playCacheKey]);
+  }, [playCacheKey, titleSlug, cacheHydrationNonce, user]);
 
   const cachedSessionCount = useMemo(
     () =>
@@ -951,14 +1065,17 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clearLocalSessionCache = useCallback(async () => {
-    await clearPlaySessionCache(playCacheKey);
+    await clearPlaySessionCache(
+      playCacheKey,
+      titleSlug && titleSlug !== playCacheKey ? [titleSlug] : undefined
+    );
     setComposedStavesByScene({});
     setAiComposedStavesState(null);
     setRenderedSuite({});
     setRenderedAudioState(null);
     setRenderedVoiceSuite({});
     setVoiceAuditionState(null);
-  }, [playCacheKey]);
+  }, [playCacheKey, titleSlug]);
 
   const renderedAudio = renderedAudioState;
   const voiceAudition = voiceAuditionState;
@@ -1377,12 +1494,21 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     if (typeof payload.continuityGamma === "number") {
       setContinuityGammaState(payload.continuityGamma);
     }
-    setComposedStavesByScene({});
-    setAiComposedStavesState(null);
-    setRenderedSuite({});
-    setRenderedAudioState(null);
-    setRenderedVoiceSuite({});
-    setVoiceAuditionState(null);
+    const nextPlayKey = normalizePlayCacheKey(payload.id ?? null, payload.title);
+    const nextTitleSlug = normalizePlayCacheKey(null, payload.title);
+    const isSamePlay =
+      nextPlayKey === playCacheKeyRef.current ||
+      nextTitleSlug === titleSlugRef.current;
+
+    if (!isSamePlay) {
+      setComposedStavesByScene({});
+      setAiComposedStavesState(null);
+      setRenderedSuite({});
+      setRenderedAudioState(null);
+      setRenderedVoiceSuite({});
+      setVoiceAuditionState(null);
+    }
+    setCacheHydrationNonce((n) => n + 1);
   }, []);
 
   // ============================================================================
@@ -1539,12 +1665,27 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       setPerturbations(Array.isArray(session.perturbations) ? session.perturbations : []);
       setTakes(Array.isArray(session.takes) ? session.takes : []);
       setActiveTakeId(null);
-      setComposedStavesByScene({});
-      setAiComposedStavesState(null);
-      setRenderedSuite({});
-      setRenderedAudioState(null);
-      setRenderedVoiceSuite({});
-      setVoiceAuditionState(null);
+      const nextPlayKey = normalizePlayCacheKey(
+        session.activeScriptId || null,
+        session.title || initialPreset.title
+      );
+      const nextTitleSlug = normalizePlayCacheKey(
+        null,
+        session.title || initialPreset.title
+      );
+      const isSamePlay =
+        nextPlayKey === playCacheKeyRef.current ||
+        nextTitleSlug === titleSlugRef.current;
+
+      if (!isSamePlay) {
+        setComposedStavesByScene({});
+        setAiComposedStavesState(null);
+        setRenderedSuite({});
+        setRenderedAudioState(null);
+        setRenderedVoiceSuite({});
+        setVoiceAuditionState(null);
+      }
+      setCacheHydrationNonce((n) => n + 1);
 
       // Compute matching fingerprint so hydration does not immediately trigger a redundant write
       try {

@@ -38,6 +38,8 @@ import {
   deriveDefaultDarkTriad,
   deriveDefaultOceanFromDisc,
 } from "@/lib/p57-dialectic";
+import type { ResolvedInstrumentSynthMapping } from "@/lib/instrument-mapper";
+import { TimbreInstrumentPicker } from "./TimbreInstrumentPicker";
 
 interface PsychometricDrawerProps {
   open: boolean;
@@ -51,6 +53,9 @@ interface PsychometricDrawerProps {
   onTogglePlay: () => void;
   onAuditionCharacterBar?: () => void;
   onAuditionVocalSoloist?: (vocalProfile: ActorVocalProfile) => void;
+  onAuditionInstrumentTimbre?: (mapping: ResolvedInstrumentSynthMapping) => void;
+  onSyncInstrumentTimbre?: (mapping: ResolvedInstrumentSynthMapping) => void;
+  styleId?: string;
   calculusAuthority: number;
   onUpdateDraftActor: (
     actorId: string,
@@ -125,6 +130,9 @@ export function PsychometricDrawer({
   onTogglePlay,
   onAuditionCharacterBar,
   onAuditionVocalSoloist,
+  onAuditionInstrumentTimbre,
+  onSyncInstrumentTimbre,
+  styleId,
   calculusAuthority,
   onUpdateDraftActor,
   onRevertToBaseline,
@@ -430,6 +438,36 @@ export function PsychometricDrawer({
 
         {/* Scrollable Parameter Body */}
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+          {/* 0. Orchestral Instrument & Tone.js Timbre Voicing */}
+          <section className="space-y-2.5 border-b border-[var(--ui-border)] pb-4">
+            <h3 className="flex items-center gap-1.5 font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Instrument &amp; Tone.js Timbre Voicing</span>
+            </h3>
+            <TimbreInstrumentPicker
+              compact
+              actorId={activeActor.id}
+              actorName={activeActor.name}
+              instrumentId={activeActor.instrumentId}
+              timbre={activeActor.timbre}
+              styleId={styleId}
+              onChangeInstrument={(nextInstrumentId) =>
+                onUpdateDraftActor(activeActor.id, (prev) => ({
+                  ...prev,
+                  instrumentId: nextInstrumentId,
+                }))
+              }
+              onChangeTimbre={(nextTimbre) =>
+                onUpdateDraftActor(activeActor.id, (prev) => ({
+                  ...prev,
+                  timbre: nextTimbre,
+                }))
+              }
+              onMappingChange={onSyncInstrumentTimbre}
+              onAudition={onAuditionInstrumentTimbre}
+            />
+          </section>
+
           {/* 1. Per-Character Vocal Soloist & Acoustic Tuning */}
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">

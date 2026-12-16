@@ -12,6 +12,7 @@ import {
   failRenderJob,
   updateRenderJobStage,
 } from "@/lib/server/render-jobs";
+import { createNdjsonStreamResponse } from "@/lib/server/ndjson-stream";
 import type {
   AiComposedStavePayload,
   ChordEvent,
@@ -64,7 +65,11 @@ interface ComposeRequestBody {
     actorId: string;
     actorName: string;
     role: string;
+    instrumentId?: string;
     instrumentName: string;
+    timbrePreset?: string;
+    timbreCue?: string;
+    toneSynthEngine?: string;
     minMidi: number;
     maxMidi: number;
     clef: string;
@@ -91,6 +96,7 @@ interface ComposeRequestBody {
   stagingContext?: PlayStagingContext | null;
   measureTimings?: MeasureTiming[];
   async?: boolean;
+  stream?: boolean;
 }
 
 const COMPOSE_RESPONSE_SCHEMA = {
@@ -364,6 +370,10 @@ async function executeComposePipeline(
                     : ""
                 })`
               : " | VOCAL: Spoken Drama (instrumental stave only)";
+          const timbreTag =
+            a.timbreCue && a.timbreCue !== a.instrumentName
+              ? ` | Timbre Voicing: ${a.timbreCue}`
+              : "";
           return `- [Role ${
             idx === 0
               ? "PRIMARY LEAD MELODY & MOTIF"
@@ -373,7 +383,7 @@ async function executeComposePipeline(
                 a.instrumentName.toLowerCase().includes("harp")
               ? "HARMONIC COMPING / ARPEGGIO BED"
               : "CALL-AND-RESPONSE COUNTERMELODY"
-          }] actorId="${a.actorId}" (${a.actorName}, ${a.role}, ${a.instrumentName}, ${a.clef} clef, MIDI ${a.minMidi}..${a.maxMidi}) | Discourse: ${a.discourse ?? "Master"} [${a.matheme ?? "S₁/$ → S₂/a"}] -> ${discourseDirective} | ${discStr} | ${oceanStr} | ${dtStr}${
+          }] actorId="${a.actorId}" (${a.actorName}, ${a.role}, ${a.instrumentName}, ${a.clef} clef, MIDI ${a.minMidi}..${a.maxMidi})${timbreTag} | Discourse: ${a.discourse ?? "Master"} [${a.matheme ?? "S₁/$ → S₂/a"}] -> ${discourseDirective} | ${discStr} | ${oceanStr} | ${dtStr}${
             a.dominantBias ? ` | Dominant Bias: ${a.dominantBias}` : ""
           }${vocalTag}${
             chunkScansions.length > 0
@@ -416,32 +426,50 @@ async function executeComposePipeline(
       .filter(Boolean)
       .join("\n\n");
 
-    const response = await ai.models.generateContent({
-      model: FLAGSHIP_GEMINI_MODELS.complexReasoning,
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: COMPOSE_RESPONSE_SCHEMA,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.LOW,
-        },
-      },
-    });
+    let parsed: { staves?: AiComposedStavePayload[] } | null = null;
+    let lastChunkErr: unknown = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const response = await ai.models.generateContent({
+          model: FLAGSHIP_GEMINI_MODELS.complexReasoning,
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: COMPOSE_RESPONSE_SCHEMA,
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel.LOW,
+            },
+          },
+        });
 
-    const rawText = response.text;
-    if (!rawText) {
-      throw new Error(
-        `Symbolic composition returned an empty payload for section ${cIdx + 1}/${chunks.length}.`
-      );
+        const rawText = response.text;
+        if (!rawText) {
+          throw new Error(
+            `Symbolic composition returned an empty payload for section ${cIdx + 1}/${chunks.length}.`
+          );
+        }
+
+        const candidate = JSON.parse(rawText) as {
+          staves?: AiComposedStavePayload[];
+        };
+        if (!Array.isArray(candidate.staves) || candidate.staves.length === 0) {
+          throw new Error(
+            `Symbolic composition did not return valid staves for section ${cIdx + 1}/${chunks.length}.`
+          );
+        }
+        parsed = candidate;
+        break;
+      } catch (err) {
+        lastChunkErr = err;
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, attempt * 1500));
+        }
+      }
     }
-
-    const parsed = JSON.parse(rawText) as {
-      staves?: AiComposedStavePayload[];
-    };
-    if (!Array.isArray(parsed.staves) || parsed.staves.length === 0) {
-      throw new Error(
-        `Symbolic composition did not return valid staves for section ${cIdx + 1}/${chunks.length}.`
-      );
+    if (!parsed?.staves) {
+      throw lastChunkErr instanceof Error
+        ? lastChunkErr
+        : new Error(`Symbolic composition failed for section ${cIdx + 1}/${chunks.length}.`);
     }
 
     parsed.staves.forEach((chunkStave, idx) => {
@@ -490,7 +518,7 @@ export async function POST(req: NextRequest) {
   return runWithGeminiQuota(req, "score_compose", () => handlePost(req));
 }
 
-async function handlePost(req: NextRequest) {
+async function handlePost(req: NextRequest): Promise<Response> {
   try {
     const body = (await req.json()) as ComposeRequestBody;
     if (!body?.actors || body.actors.length === 0 || !body.progression?.length) {
@@ -501,6 +529,24 @@ async function handlePost(req: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    if (body.stream) {
+      const singingCount = body.actors.filter(
+        (a) => a.vocalMode && a.vocalMode !== "spoken"
+      ).length;
+      const initialStage =
+        singingCount > 0
+          ? `Dispatching multi-stave composer (${body.actors.length} staves · ${singingCount} singing voices)…`
+          : `Dispatching multi-stave composer (${body.actors.length} staves)…`;
+
+      return createNdjsonStreamResponse(async ({ emitStage, emitResult }) => {
+        emitStage(initialStage, 8);
+        const out = await executeComposePipeline(body, (stage, pct) =>
+          emitStage(stage, pct)
+        );
+        emitResult({ meta: out });
+      });
     }
 
     if (body.async) {
