@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { useStudio } from "@/context/AppProviders";
 import type { DialecticalInteraction } from "@/lib/psychometric-calculus";
+import { HelpTipInfoButton } from "./HelpTip";
 
 export function GottmanDyadMatrix() {
   const studio = useStudio();
@@ -86,13 +87,16 @@ export function GottmanDyadMatrix() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-xs text-[var(--ui-ink-secondary)]">
-          Click any character dyad cell to tune directional hostility or
-          alliance. Updates flow immediately into Borromean Ising{" "}
-          <span className="font-mono-tabular font-semibold text-[var(--ui-ink)]">
-            J
+        <p className="inline-flex flex-wrap items-center gap-1 text-xs text-[var(--ui-ink-secondary)]">
+          <span>
+            Click any character dyad cell to tune directional hostility or
+            alliance. Updates flow immediately into Borromean Ising{" "}
+            <span className="font-mono-tabular font-semibold text-[var(--ui-ink)]">
+              J
+            </span>
+            , vocal detune, harmonic friction, and stereo staging.
           </span>
-          , vocal detune, harmonic friction, and stereo staging.
+          <HelpTipInfoButton id="psychometric.gottman" />
         </p>
         <div className="flex items-center gap-3 font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
           <span className="inline-flex items-center gap-1">

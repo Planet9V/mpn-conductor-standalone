@@ -10,6 +10,7 @@ import {
   deriveDefaultDarkTriad,
   deriveDefaultOceanFromDisc,
 } from "@/lib/p57-dialectic";
+import { HelpTip, HelpTipInfoButton } from "./HelpTip";
 
 interface DialecticTopologyPanelProps {
   score: GeneratedScore;
@@ -105,9 +106,12 @@ export function DialecticTopologyPanel({
         <div>
           <div className="flex items-center gap-2">
             <Network className="h-4 w-4 text-[var(--ui-accent)]" />
-            <h2 className="font-display text-xl font-semibold text-[var(--ui-ink)]">
-              McKenney-Lacan P57 Dialectic &amp; Interaction Calculus
-            </h2>
+            <HelpTip id="psychometric.dialectic">
+              <h2 className="font-display text-xl font-semibold text-[var(--ui-ink)]">
+                McKenney-Lacan P57 Dialectic &amp; Interaction Calculus
+              </h2>
+            </HelpTip>
+            <HelpTipInfoButton id="psychometric.dialectic" />
           </div>
           <p className="mt-0.5 text-xs text-[var(--ui-ink-secondary)]">
             Live interpersonal dissonance D_ij, Kahneman-Tversky cognitive

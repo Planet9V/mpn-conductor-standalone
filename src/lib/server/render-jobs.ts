@@ -5,6 +5,7 @@ export type RenderJobStatus = "running" | "done" | "error";
 
 export interface RenderJobRecord {
   id: string;
+  ownerUid?: string;
   kind: RenderJobKind;
   status: RenderJobStatus;
   stage: string;
@@ -44,13 +45,15 @@ function pruneExpiredJobs(): void {
 export function createRenderJob(
   kind: RenderJobKind,
   initialStage: string,
-  initialProgressPct = 5
+  initialProgressPct = 5,
+  ownerUid?: string
 ): RenderJobRecord {
   pruneExpiredJobs();
-  const id = `${kind}_${Date.now().toString(36)}_${crypto.randomBytes(4).toString("hex")}`;
+  const id = `${kind}_${Date.now().toString(36)}_${crypto.randomBytes(8).toString("hex")}`;
   const now = Date.now();
   const job: RenderJobRecord = {
     id,
+    ownerUid,
     kind,
     status: "running",
     stage: initialStage,
@@ -60,6 +63,17 @@ export function createRenderJob(
   };
   getJobStore().set(id, job);
   return job;
+}
+
+export function canAccessRenderJob(
+  job: RenderJobRecord | undefined,
+  callerUid: string | undefined,
+  isAdmin = false
+): boolean {
+  if (!job) return false;
+  if (isAdmin) return true;
+  if (!job.ownerUid) return true;
+  return Boolean(callerUid && job.ownerUid === callerUid);
 }
 
 export function updateRenderJobStage(

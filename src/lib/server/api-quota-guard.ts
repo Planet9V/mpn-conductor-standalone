@@ -162,7 +162,7 @@ export function evaluateUserQuotaInMemory(params: {
       allowed: false,
       status: 503,
       error:
-        "Conservatory AI compute reached its daily safety ceiling. Local engraving, Exact Score WAV, and the 3D Observatory stage remain 100% available.",
+        "Conservatory AI compute reached its daily safety ceiling. Local engraving, Exact Score WAV, and offline playback remain 100% available.",
       retryAfterSec: 3600,
       creditCost,
       remainingCredits: 0,
@@ -244,7 +244,7 @@ export function evaluateUserQuotaInMemory(params: {
     return {
       allowed: false,
       status: 429,
-      error: `Daily AI cinema clip limit reached (${plan.dailyCinemaLimit}/day on ${plan.name}). Real-time 3D Observatory stage renders remain unlimited.`,
+      error: `Daily AI cinema clip limit reached (${plan.dailyCinemaLimit}/day on ${plan.name}). Local score playback and engraving remain unlimited.`,
       retryAfterSec: 3600,
       creditCost,
       remainingCredits: Math.max(
@@ -275,7 +275,7 @@ export function evaluateUserQuotaInMemory(params: {
     return {
       allowed: false,
       status: 402,
-      error: `Monthly AI credit pool exhausted (${state.monthlyCreditsUsed}/${totalPool} credits used on ${plan.name}). This action requires ${creditCost} credit(s). Upgrade your plan or add an Encore Top-Up pack — local engraving and 3D Cinema export remain free.`,
+      error: `Monthly AI credit pool exhausted (${state.monthlyCreditsUsed}/${totalPool} credits used on ${plan.name}). This action requires ${creditCost} credit(s). Upgrade your plan or add an Encore Top-Up pack — local engraving and Exact Score WAV export remain free.`,
       creditCost,
       remainingCredits: Math.max(0, totalPool - state.monthlyCreditsUsed),
       hourlyRemaining: Math.max(0, plan.hourlyRequestsLimit - state.hourlyTimestamps.length),

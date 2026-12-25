@@ -515,10 +515,12 @@ async function executeComposePipeline(
 }
 
 export async function POST(req: NextRequest) {
-  return runWithGeminiQuota(req, "score_compose", () => handlePost(req));
+  return runWithGeminiQuota(req, "score_compose", (quota) =>
+    handlePost(req, quota.identity?.uid)
+  );
 }
 
-async function handlePost(req: NextRequest): Promise<Response> {
+async function handlePost(req: NextRequest, ownerUid?: string): Promise<Response> {
   try {
     const body = (await req.json()) as ComposeRequestBody;
     if (!body?.actors || body.actors.length === 0 || !body.progression?.length) {
@@ -558,7 +560,8 @@ async function handlePost(req: NextRequest): Promise<Response> {
         singingCount > 0
           ? `Dispatching multi-stave composer (${body.actors.length} staves · ${singingCount} singing voices)…`
           : `Dispatching multi-stave composer (${body.actors.length} staves)…`,
-        8
+        8,
+        ownerUid
       );
 
       void (async () => {

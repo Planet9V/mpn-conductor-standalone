@@ -550,7 +550,7 @@ async function handlePost(
           savedToServer: persisted.savedToServer,
         };
         // Also cache in render-jobs so same-instance /api/score/transcribe sourceJobId handoff works
-        const cachedJob = createRenderJob("music", "Completed", 100);
+        const cachedJob = createRenderJob("music", "Completed", 100, ownerId);
         completeRenderJob(cachedJob.id, {
           audioBuffer: out.audioBuffer,
           mimeType: out.mimeType,
@@ -570,7 +570,9 @@ async function handlePost(
         "music",
         syncOptions
           ? `Dispatching speech-synced ${requestedModel} orchestration…`
-          : `Dispatching ${requestedModel} orchestration…`
+          : `Dispatching ${requestedModel} orchestration…`,
+        5,
+        ownerId
       );
       void (async () => {
         try {

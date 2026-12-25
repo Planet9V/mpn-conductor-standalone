@@ -1,16 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getRenderJob } from "@/lib/server/render-jobs";
+import { canAccessRenderJob, getRenderJob } from "@/lib/server/render-jobs";
+import { extractBearerToken } from "@/lib/server/api-quota-guard";
+import { verifyFirebaseIdToken } from "@/lib/server/firebase-token-verify";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ jobId: string }> }
 ) {
+  const token = extractBearerToken(req);
+  if (!token) {
+    return NextResponse.json(
+      { error: "Authentication required to inspect render jobs.", code: "AUTH_REQUIRED" },
+      { status: 401 }
+    );
+  }
+
+  let identity;
+  try {
+    identity = await verifyFirebaseIdToken(token);
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid or expired authentication token.", code: "AUTH_INVALID" },
+      { status: 401 }
+    );
+  }
+
   const { jobId } = await context.params;
   const job = getRenderJob(jobId);
 
-  if (!job) {
+  if (!job || !canAccessRenderJob(job, identity.uid, identity.isAdmin)) {
     return NextResponse.json(
       { error: "Render job not found or expired. Please start a fresh render." },
       { status: 404 }

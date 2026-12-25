@@ -265,7 +265,7 @@ export function StudioAuthGate({
               </div>
               <div className="hidden items-center gap-1.5 font-mono-tabular text-[11px] text-white/75 sm:flex">
                 <Cloud className="h-3.5 w-3.5 text-white/75" />
-                <span>Private Cloud Archive</span>
+                <span>Private Cloud Archive · Powered by Eigenia</span>
               </div>
             </div>
           </div>

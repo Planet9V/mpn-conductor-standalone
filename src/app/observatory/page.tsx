@@ -4,9 +4,13 @@ import { StudioAuthGate } from "@/components/StudioAuthGate";
 
 export const metadata: Metadata = {
   title:
-    "Diagnostic Observatory & Concert Film Engine — MPN Conservatory",
+    "Diagnostic Observatory (Paused Preview) — MPN Conservatory | Powered by Eigenia",
   description:
-    "Four-scale McKenney–Lacan psychometric calculus visualization, Thom Fold Dynamics, live acoustic waveform telemetry, opt-in cinema synthesis, and beat-locked archival film rendering.",
+    "Diagnostic Observatory preview route — currently paused while Studio, Wizard, and Voice Lab workflows are prioritized.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default function ObservatoryPage() {

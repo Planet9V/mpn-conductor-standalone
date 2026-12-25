@@ -7,6 +7,7 @@ import {
   getGeminiClient,
 } from "@/lib/server/gemini-client";
 import {
+  canAccessRenderJob,
   completeRenderJob,
   createRenderJob,
   failRenderJob,
@@ -49,11 +50,18 @@ function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | nul
 }
 
 function resolveAudioPayload(
-  body: TranscribeScoreRequestBody
+  body: TranscribeScoreRequestBody,
+  callerUid?: string,
+  isAdmin = false
 ): { mimeType: string; data: string } | null {
   if (body.sourceJobId) {
     const srcJob = getRenderJob(body.sourceJobId);
-    if (srcJob?.audioBuffer && srcJob.audioBuffer.length > 0) {
+    if (
+      srcJob &&
+      canAccessRenderJob(srcJob, callerUid, isAdmin) &&
+      srcJob.audioBuffer &&
+      srcJob.audioBuffer.length > 0
+    ) {
       return {
         mimeType: srcJob.mimeType || "audio/mpeg",
         data: srcJob.audioBuffer.toString("base64"),
@@ -197,10 +205,16 @@ async function executeTranscribePipeline(
  * melody, countermelody, chords, and bass line into Conductor Multi-Stave notation.
  */
 export async function POST(req: NextRequest) {
-  return runWithGeminiQuota(req, "score_transcribe", () => handlePost(req));
+  return runWithGeminiQuota(req, "score_transcribe", (quota) =>
+    handlePost(req, quota.identity?.uid, Boolean(quota.identity?.isAdmin))
+  );
 }
 
-async function handlePost(req: NextRequest): Promise<Response> {
+async function handlePost(
+  req: NextRequest,
+  ownerUid?: string,
+  isAdmin = false
+): Promise<Response> {
   try {
     const body = (await req.json()) as TranscribeScoreRequestBody;
     if (!body?.actors?.length || (!body.audioDataUrl && !body.sourceJobId)) {
@@ -210,7 +224,7 @@ async function handlePost(req: NextRequest): Promise<Response> {
       );
     }
 
-    const parsedAudio = resolveAudioPayload(body);
+    const parsedAudio = resolveAudioPayload(body, ownerUid, isAdmin);
     if (!parsedAudio) {
       return NextResponse.json(
         { error: "Unable to resolve audio buffer for transcription." },
@@ -234,7 +248,8 @@ async function handlePost(req: NextRequest): Promise<Response> {
       const job = createRenderJob(
         "transcribe",
         "Analyzing audio master for multi-stave transcription…",
-        10
+        10,
+        ownerUid
       );
       void (async () => {
         try {

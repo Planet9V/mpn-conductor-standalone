@@ -127,10 +127,12 @@ function buildCinemaMotionPrompt(
 }
 
 export async function POST(req: NextRequest) {
-  return runWithGeminiQuota(req, "visual_cinema", () => handlePost(req));
+  return runWithGeminiQuota(req, "visual_cinema", (quota) =>
+    handlePost(req, quota.identity?.uid)
+  );
 }
 
-async function handlePost(req: NextRequest) {
+async function handlePost(req: NextRequest, ownerUid?: string) {
   try {
     const body = (await req.json()) as CinemaRequestBody;
     if (!body || typeof body !== "object" || !body.title?.trim()) {
@@ -186,7 +188,8 @@ async function handlePost(req: NextRequest) {
         : cleanKeyframeB64
         ? `Animating Keyframe Plate via Gemini Omni Flash (${duration}, ${resolution})...`
         : `Synthesizing Abstracted Cinema via Gemini Omni Flash (${duration}, ${resolution})...`,
-      12
+      12,
+      ownerUid
     );
 
     void (async () => {

@@ -3,10 +3,10 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "MPN Conservatory",
-    short_name: "Conservatory",
+    name: "MPN Conservatory — Powered by Eigenia",
+    short_name: "MPN·Eigenia",
     description:
-      "McKenney-Lacan dramatic orchestration studio, psychometric score engraver, and 3D Observatory cinema stage.",
+      "McKenney-Lacan dramatic orchestration studio, psychometric score engraver, and multi-voice synthesis workstation — Powered by Eigenia.",
     start_url: "/",
     scope: "/",
     display: "standalone",

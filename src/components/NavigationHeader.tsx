@@ -6,25 +6,27 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowRight,
   Check,
+  ChevronDown,
   Cloud,
+  CreditCard,
   Lock,
   LogIn,
   LogOut,
   Palette,
+  Shield,
   Upload,
 } from "lucide-react";
 import { useAuth, useStudio, useUiTheme } from "@/context/AppProviders";
 import { UI_THEMES } from "@/lib/ui-theme";
 import { PWAInstallButton } from "@/components/PWAInstallButton";
+import { HelpTip, HelpTipModeToggle } from "@/components/HelpTip";
 
 const NAV_ITEMS = [
   { href: "/studio", label: "Studio", requiresAuth: true },
-  { href: "/observatory", label: "Observatory", requiresAuth: true },
   { href: "/mpn-conductor", label: "Wizard", requiresAuth: true },
   { href: "/scripts", label: "Scripts", requiresAuth: true },
   { href: "/voice-lab", label: "Voice Lab", requiresAuth: true },
-  { href: "/vault", label: "File Vault", requiresAuth: true },
-  { href: "/pricing", label: "Plans", requiresAuth: false },
+  { href: "/vault", label: "Vault", requiresAuth: true },
 ];
 
 export function NavigationHeader() {
@@ -34,17 +36,26 @@ export function NavigationHeader() {
   const { cloudSyncStatus } = useStudio();
   const { uiTheme, themeDef, setUiTheme } = useUiTheme();
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const prefsRef = useRef<HTMLDivElement | null>(null);
+  const accountRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!prefsOpen) return;
+    if (!prefsOpen && !accountOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
-      if (prefsRef.current && !prefsRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (prefsRef.current && !prefsRef.current.contains(target)) {
         setPrefsOpen(false);
+      }
+      if (accountRef.current && !accountRef.current.contains(target)) {
+        setAccountOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPrefsOpen(false);
+      if (e.key === "Escape") {
+        setPrefsOpen(false);
+        setAccountOpen(false);
+      }
     };
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
@@ -52,10 +63,19 @@ export function NavigationHeader() {
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [prefsOpen]);
+  }, [prefsOpen, accountOpen]);
 
   const isLanding = pathname === "/";
   const isPublicShowcase = pathname === "/" || pathname === "/wiki";
+
+  const remainingCredits = membership
+    ? Math.max(
+        0,
+        membership.monthlyCreditLimit +
+          membership.bonusCredits -
+          membership.creditsUsedThisMonth
+      )
+    : 0;
 
   const handleHeaderSignIn = async () => {
     const signedIn = await signIn();
@@ -78,19 +98,24 @@ export function NavigationHeader() {
           isPublicShowcase ? "max-w-[1320px]" : "max-w-[1680px]"
         }`}
       >
-        {/* Zone 1: Single-element typographic wordmark */}
+        {/* Zone 1: Clean single-line architectural wordmark */}
         <Link
           href="/"
           title="MPN Conservatory — Powered by Eigenia"
-          className="font-display shrink-0 whitespace-nowrap text-xl font-semibold tracking-tight text-[var(--ui-ink)] transition-colors hover:text-[var(--ui-accent)] sm:text-2xl"
+          className="group flex shrink-0 items-baseline gap-2 leading-none"
         >
-          MPN Conservatory
+          <span className="font-display whitespace-nowrap text-lg font-semibold tracking-tight text-[var(--ui-ink)] transition-colors group-hover:text-[var(--ui-accent)] sm:text-[21px]">
+            MPN Conservatory
+          </span>
+          <span className="hidden font-mono-tabular text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--ui-ink-muted)] sm:inline">
+            Eigenia
+          </span>
         </Link>
 
-        {/* Zone 2: Clean single-line navigation links (scrollable on compact tablets without wrapping) */}
+        {/* Zone 2: Clean 5-link primary navigation */}
         <nav
           aria-label="Primary"
-          className="touch-scroll-x hidden min-w-0 items-center gap-3.5 overflow-x-auto py-1 md:flex lg:gap-5"
+          className="touch-scroll-x hidden min-w-0 items-center gap-4 overflow-x-auto py-1 md:flex lg:gap-6"
         >
           {NAV_ITEMS.map((item) => {
             const active =
@@ -122,68 +147,46 @@ export function NavigationHeader() {
               </Link>
             );
           })}
-          {isAdmin && (
+          {!user && (
             <Link
-              href="/admin"
-              data-active={
-                pathname === "/admin" || pathname.startsWith("/admin/")
-                  ? "true"
-                  : "false"
-              }
-              className={`link-archival shrink-0 gap-1.5 whitespace-nowrap py-1 text-sm font-semibold ${
-                pathname === "/admin" || pathname.startsWith("/admin/")
-                  ? "text-[var(--ui-accent)]"
-                  : "text-[var(--ui-accent)]/85 hover:text-[var(--ui-accent)]"
+              href="/pricing"
+              data-active={pathname === "/pricing" ? "true" : "false"}
+              className={`link-archival shrink-0 whitespace-nowrap py-1 text-sm font-medium ${
+                pathname === "/pricing"
+                  ? "text-[var(--ui-ink)]"
+                  : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
               }`}
             >
-              <span>Admin</span>
+              <span>Plans</span>
             </Link>
           )}
         </nav>
 
-        {/* Zone 3: Aesthetic Preference Menu (Internal Workspaces Only), Install, Auth & Primary Action */}
+        {/* Zone 3: Install, Theme Preference, Account Menu & Primary CTA */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <PWAInstallButton />
-          {user && membership && (
-            <Link
-              href={isAdmin ? "/admin" : "/pricing"}
-              title={
-                isAdmin
-                  ? "Open Conservatory Admin Control Center"
-                  : "View your Conservatory plan, AI credit balance, and rate limits"
-              }
-              className="glow-outline-hover hidden items-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] px-2.5 py-1.5 font-mono-tabular text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)] xl:inline-flex"
-            >
-              <span>
-                {isAdmin
-                  ? "Admin · ∞"
-                  : `${Math.max(
-                      0,
-                      membership.monthlyCreditLimit +
-                        membership.bonusCredits -
-                        membership.creditsUsedThisMonth
-                    )} cr`}
-              </span>
-            </Link>
-          )}
           {!isPublicShowcase && (
             <div ref={prefsRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setPrefsOpen((v) => !v)}
-                aria-haspopup="menu"
-                aria-expanded={prefsOpen}
-                aria-label={`UI Appearance Preference: ${themeDef.name}`}
-                title={`Workspace Aesthetic: ${themeDef.name}`}
-                className={`btn-sheen inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-1.5 text-xs font-medium sm:min-h-0 sm:min-w-0 ${
-                  prefsOpen
-                    ? "border-[var(--ui-accent)] bg-[var(--ui-surface)] text-[var(--ui-ink)]"
-                    : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
-                }`}
-              >
-                <Palette className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
-                <span className="hidden sm:inline">{themeDef.shortName}</span>
-              </button>
+              <HelpTip id="chrome.themePreference">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountOpen(false);
+                    setPrefsOpen((v) => !v);
+                  }}
+                  aria-haspopup="menu"
+                  aria-expanded={prefsOpen}
+                  aria-label={`UI Appearance Preference: ${themeDef.name}`}
+                  className={`btn-sheen inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-1.5 text-xs font-medium sm:min-h-0 sm:min-w-0 ${
+                    prefsOpen
+                      ? "border-[var(--ui-accent)] bg-[var(--ui-surface)] text-[var(--ui-ink)]"
+                      : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+                  }`}
+                >
+                  <Palette className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
+                  <span className="hidden lg:inline">{themeDef.shortName}</span>
+                </button>
+              </HelpTip>
 
               {prefsOpen && (
                 <div
@@ -263,27 +266,102 @@ export function NavigationHeader() {
           {authReady && (
             <>
               {user ? (
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  title={`Signed in as ${user.email ?? user.displayName ?? "Composer"} (${cloudSyncStatus === "saved" ? "Cloud session saved" : cloudSyncStatus === "saving" ? "Syncing session…" : "Auto-save ready"}) — click to sign out`}
-                  className="btn-sheen inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-border-strong)] hover:text-[var(--ui-ink)]"
-                >
-                  <Cloud
-                    className={`h-3.5 w-3.5 ${
-                      cloudSyncStatus === "saved"
-                        ? "text-[var(--ui-accent)]"
-                        : "text-[var(--ui-ink-muted)]"
+                <div ref={accountRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPrefsOpen(false);
+                      setAccountOpen((v) => !v);
+                    }}
+                    aria-haspopup="menu"
+                    aria-expanded={accountOpen}
+                    title={`Account (${user.email ?? user.displayName ?? "Composer"})`}
+                    className={`btn-sheen inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-1.5 text-xs font-medium ${
+                      accountOpen
+                        ? "border-[var(--ui-accent)] bg-[var(--ui-surface)] text-[var(--ui-ink)]"
+                        : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink-secondary)] hover:border-[var(--ui-border-strong)] hover:text-[var(--ui-ink)]"
                     }`}
-                    aria-hidden="true"
-                  />
-                  <span className="max-w-[100px] truncate">
-                    {user.displayName?.split(" ")[0] ||
-                      user.email?.split("@")[0] ||
-                      "Account"}
-                  </span>
-                  <LogOut className="h-3.5 w-3.5" />
-                </button>
+                  >
+                    <Cloud
+                      className={`h-3.5 w-3.5 ${
+                        cloudSyncStatus === "saved"
+                          ? "text-[var(--ui-accent)]"
+                          : "text-[var(--ui-ink-muted)]"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="max-w-[92px] truncate">
+                      {user.displayName?.split(" ")[0] ||
+                        user.email?.split("@")[0] ||
+                        "Account"}
+                    </span>
+                    <ChevronDown className="h-3 w-3 opacity-70" />
+                  </button>
+
+                  {accountOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Account and plan details"
+                      className="velvet-modal absolute right-0 mt-2 w-[264px] rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface-elevated)] p-3 shadow-2xl"
+                    >
+                      <div className="border-b border-[var(--ui-border)] pb-2.5">
+                        <div className="truncate text-xs font-semibold text-[var(--ui-ink)]">
+                          {user.displayName || "Conservatory Composer"}
+                        </div>
+                        <div className="truncate font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
+                          {user.email}
+                        </div>
+                        {membership && (
+                          <div className="mt-2 flex items-center justify-between font-mono-tabular text-[11px] text-[var(--ui-ink-secondary)]">
+                            <span>{isAdmin ? "Admin Plan" : `${membership.tier} Plan`}</span>
+                            <span className="font-semibold text-[var(--ui-ink)]">
+                              {isAdmin ? "Unlimited ∞" : `${remainingCredits} cr left`}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="border-b border-[var(--ui-border)] py-2.5">
+                        <HelpTipModeToggle variant="menu" />
+                      </div>
+
+                      <div className="mt-2 space-y-1">
+                        <Link
+                          href="/pricing"
+                          role="menuitem"
+                          onClick={() => setAccountOpen(false)}
+                          className="flex items-center gap-2 rounded px-2.5 py-2 text-xs font-medium text-[var(--ui-ink-secondary)] hover:bg-[var(--ui-surface-subtle)] hover:text-[var(--ui-ink)]"
+                        >
+                          <CreditCard className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
+                          <span>Plans &amp; AI Credits</span>
+                        </Link>
+                        {isAdmin && (
+                          <Link
+                            href="/admin"
+                            role="menuitem"
+                            onClick={() => setAccountOpen(false)}
+                            className="flex items-center gap-2 rounded px-2.5 py-2 text-xs font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-accent-soft)]"
+                          >
+                            <Shield className="h-3.5 w-3.5" />
+                            <span>Admin Console</span>
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setAccountOpen(false);
+                            void signOut();
+                          }}
+                          className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs font-medium text-[var(--ui-ink-secondary)] hover:bg-[var(--ui-surface-subtle)] hover:text-[var(--ui-ink)]"
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          <span>Sign Out</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <button
                   type="button"

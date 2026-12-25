@@ -87,8 +87,9 @@ export function PWAInstallButton() {
                   </span>
                 </li>
                 <li className="text-[11px] text-[var(--ui-ink-muted)]">
-                  Launches full-screen with touch gestures, pinch-to-zoom 3D
-                  Observatory stage, and saved HD films—no App Store required.
+                  Launches full-screen with touch ergonomics, live engraved
+                  scores, Voice Lab, and cached studio renders—no App Store
+                  required.
                 </li>
               </ol>
             ) : (

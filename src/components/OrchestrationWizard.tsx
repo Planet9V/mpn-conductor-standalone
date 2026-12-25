@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -21,12 +21,14 @@ import {
   Pause,
   Play,
   Shuffle,
+  SlidersHorizontal,
   Sparkles,
   Square,
   UploadCloud,
 } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { useAuth, useStudio } from "@/context/AppProviders";
+import { HelpTip, HelpTipInfoButton, WorkspaceTipsBar } from "@/components/HelpTip";
 import {
   publishAllCachedDefaultsToQuickStart,
   publishHeroAudioToFirestoreProfile,
@@ -102,10 +104,16 @@ import {
 import { ScoreCanvas } from "./ScoreCanvas";
 import { CollapsibleCard } from "./CollapsibleCard";
 import { ScorePopoutModal } from "./ScorePopoutModal";
+import { InstrumentAssignmentModal } from "./InstrumentAssignmentModal";
 import {
   TimbreInstrumentPicker,
   applyTimbrePickerSelectionToActors,
 } from "./TimbreInstrumentPicker";
+import {
+  computeInstrumentDiscAlignment,
+  getStyleRecommendedInstrumentIds,
+} from "@/lib/disc-instrument-assignment";
+import { useManagedAudioUrl } from "@/hooks/useManagedAudioUrl";
 
 type RenderScope = "entire_play" | "single_act" | "active_scene";
 type RenderOutputMode = "music_and_voices" | "music_only" | "voices_only";
@@ -153,7 +161,32 @@ const STEPS = [
 export function OrchestrationWizard() {
   const studio = useStudio();
   const { user, isAdmin } = useAuth();
-  const [step, setStep] = useState(1);
+  const wizardStepStorageKey = `mpn_wizard_step_v1:${studio.activeCloudSessionId || "default"}`;
+  const [step, setStepState] = useState<number>(() => {
+    if (typeof window === "undefined") return 1;
+    try {
+      const saved = Number(window.sessionStorage.getItem(wizardStepStorageKey));
+      if (saved >= 1 && saved <= 4) return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+    return 1;
+  });
+  const setStep = useCallback(
+    (next: number | ((prev: number) => number)) => {
+      setStepState((prev) => {
+        const resolved = typeof next === "function" ? next(prev) : next;
+        const clamped = Math.max(1, Math.min(4, resolved));
+        try {
+          window.sessionStorage.setItem(wizardStepStorageKey, String(clamped));
+        } catch {
+          // Ignore storage quota errors
+        }
+        return clamped;
+      });
+    },
+    [wizardStepStorageKey]
+  );
   const [pinningHero, setPinningHero] = useState(false);
   const [pinnedHeroKey, setPinnedHeroKey] = useState<string | null>(null);
   const [publishingQuickStart, setPublishingQuickStart] = useState(false);
@@ -193,11 +226,21 @@ export function OrchestrationWizard() {
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderNotice, setRenderNotice] = useState<string | null>(null);
   const [scorePopoutOpen, setScorePopoutOpen] = useState(false);
+  const [instrumentModalOpen, setInstrumentModalOpen] = useState(false);
+  const [instrumentModalActorId, setInstrumentModalActorId] = useState<
+    string | null
+  >(null);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [audioCurrentTime, setAudioCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
+  const managedMusicUrl = useManagedAudioUrl(
+    studio.renderedAudio?.audioDataUrl ?? null
+  );
+  const managedVoiceUrl = useManagedAudioUrl(
+    studio.voiceAudition?.audioDataUrl ?? null
+  );
 
   // Live Web Audio Notation Audition engine wired directly to Wizard Step 4 Score
   const engineRef = useRef<MPNPlaybackEngine | null>(null);
@@ -1362,15 +1405,23 @@ export function OrchestrationWizard() {
 
   return (
     <div className="space-y-6">
+      <WorkspaceTipsBar
+        workspaceLabel="4-Step Orchestration Wizard"
+        hint="Pause on any step or control for theory & Ask Guide"
+      />
+
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--ui-border)] pb-4">
         <div>
           <span className="font-mono-tabular text-[11px] uppercase tracking-wider text-[var(--ui-accent)]">
             4-Step Orchestration Workflow
           </span>
-          <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ui-ink)]">
-            Conductor Orchestration Wizard
-          </h1>
+          <div className="mt-1 flex items-center gap-2">
+            <h1 className="font-display text-3xl font-semibold text-[var(--ui-ink)]">
+              Conductor Orchestration Wizard
+            </h1>
+            <HelpTipInfoButton id="wizard.stepper" />
+          </div>
           <p className="mt-1 text-sm text-[var(--ui-ink-secondary)]">
             Active Play: <strong className="text-[var(--ui-ink)]">{studio.title}</strong>
             {studio.activeScene
@@ -1379,40 +1430,56 @@ export function OrchestrationWizard() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <select
-            aria-label="Quick load play"
-            value={studio.activeScriptId ?? ""}
-            onChange={(e) => {
-              const p = SCENARIO_PRESETS.find((x) => x.id === e.target.value);
-              if (p) {
-                studio.loadPlayIntoStudio({
-                  id: p.id,
-                  title: p.title,
-                  author: p.author,
-                  theme: p.theme,
-                  playIntro: p.playIntro,
-                  playSetting: p.playSetting,
-                  scenes: p.scenes,
-                  initialSceneIndex: 0,
-                  styleId: p.styleId,
-                  keyRoot: p.keyRoot,
-                  timeSignature: p.timeSignature,
-                  singText: p.singText,
-                  vocalStyle: p.vocalStyle,
-                  psychometrics: p.psychometrics,
-                  actors: p.actors,
-                });
-              }
-            }}
-            className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs text-[var(--ui-ink)]"
-          >
-            {SCENARIO_PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <HelpTip id="library.canonical">
+            <select
+              aria-label="Quick load play"
+              value={studio.activeScriptId ?? ""}
+              onChange={(e) => {
+                const p = SCENARIO_PRESETS.find((x) => x.id === e.target.value);
+                if (p) {
+                  studio.loadPlayIntoStudio({
+                    id: p.id,
+                    title: p.title,
+                    author: p.author,
+                    theme: p.theme,
+                    playIntro: p.playIntro,
+                    playSetting: p.playSetting,
+                    scenes: p.scenes,
+                    initialSceneIndex: 0,
+                    styleId: p.styleId,
+                    keyRoot: p.keyRoot,
+                    timeSignature: p.timeSignature,
+                    singText: p.singText,
+                    vocalStyle: p.vocalStyle,
+                    psychometrics: p.psychometrics,
+                    actors: p.actors,
+                  });
+                }
+              }}
+              className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs text-[var(--ui-ink)]"
+            >
+              {SCENARIO_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </HelpTip>
+          <HelpTip id="studio.castDiscModal">
+            <button
+              type="button"
+              data-testid="wizard-open-instrument-modal-btn"
+              onClick={() => {
+                setInstrumentModalActorId(canonicalActors[0]?.id ?? null);
+                setInstrumentModalOpen(true);
+              }}
+              className="glow-outline-hover inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-ink)]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--ui-accent-vivid)]" />
+              <span>Assign Instruments &amp; DISC</span>
+            </button>
+          </HelpTip>
           <Link
             href="/studio"
             className="link-archival whitespace-nowrap px-2 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
@@ -1427,29 +1494,38 @@ export function OrchestrationWizard() {
         {STEPS.map((s, idx) => {
           const active = step === s.num;
           const completed = step > s.num;
+          const stepTipId =
+            s.num === 1
+              ? "studio.style"
+              : s.num === 2
+              ? "wizard.castAllocation"
+              : s.num === 3
+              ? "wizard.palette"
+              : "studio.transport.renderSuite";
           return (
-            <button
-              key={s.num}
-              type="button"
-              style={{ "--stagger": idx } as React.CSSProperties}
-              onClick={() => setStep(s.num)}
-              className={`arch-card arch-cascade-item rounded-[var(--ui-radius-card)] border p-3 text-left ${
-                active
-                  ? "border-[var(--ui-accent)] bg-[var(--ui-surface)] ring-1 ring-[var(--ui-accent)]"
-                  : "border-[var(--ui-border)] bg-[var(--ui-surface-subtle)]/60 hover:bg-[var(--ui-surface)]"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-mono-tabular text-[11px] font-semibold uppercase text-[var(--ui-accent)]">
-                  Step {s.num}
-                </span>
-                {completed && <Check className="h-3.5 w-3.5 text-[var(--ui-accent)]" />}
-              </div>
-              <div className="font-display mt-1 text-lg font-semibold text-[var(--ui-ink)]">
-                {s.title}
-              </div>
-              <div className="text-xs text-[var(--ui-ink-muted)]">{s.subtitle}</div>
-            </button>
+            <HelpTip key={s.num} id={stepTipId} block className="h-full">
+              <button
+                type="button"
+                style={{ "--stagger": idx } as React.CSSProperties}
+                onClick={() => setStep(s.num)}
+                className={`arch-card arch-cascade-item h-full w-full rounded-[var(--ui-radius-card)] border p-3 text-left ${
+                  active
+                    ? "border-[var(--ui-accent)] bg-[var(--ui-surface)] ring-1 ring-[var(--ui-accent)]"
+                    : "border-[var(--ui-border)] bg-[var(--ui-surface-subtle)]/60 hover:bg-[var(--ui-surface)]"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-mono-tabular text-[11px] font-semibold uppercase text-[var(--ui-accent)]">
+                    Step {s.num}
+                  </span>
+                  {completed && <Check className="h-3.5 w-3.5 text-[var(--ui-accent)]" />}
+                </div>
+                <div className="font-display mt-1 text-lg font-semibold text-[var(--ui-ink)]">
+                  {s.title}
+                </div>
+                <div className="text-xs text-[var(--ui-ink-muted)]">{s.subtitle}</div>
+              </button>
+            </HelpTip>
           );
         })}
       </div>
@@ -1586,33 +1662,63 @@ export function OrchestrationWizard() {
                   consistent spoken voice carried across every scene of the play.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleAutoAssignCast}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
-              >
-                <Shuffle className="h-3.5 w-3.5" />
-                <span>Auto-Assign Distinct Instruments &amp; Voices</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="step2-open-instrument-modal-btn"
+                  onClick={() => {
+                    setInstrumentModalActorId(canonicalActors[0]?.id ?? null);
+                    setInstrumentModalOpen(true);
+                  }}
+                  className="btn-sheen inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-accent-vivid)] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[var(--ui-accent-hover)]"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>Open Instrument &amp; DISC Studio</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAutoAssignCast}
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
+                >
+                  <Shuffle className="h-3.5 w-3.5" />
+                  <span>Auto-Assign Distinct Instruments &amp; Voices</span>
+                </button>
+              </div>
             </div>
 
-            {/* Live Allocation Ledger */}
-            <div className="border-y border-[var(--ui-border)] py-2.5 text-xs text-[var(--ui-ink-secondary)]">
-              <span className="font-semibold text-[var(--ui-ink)]">
-                Active Cast Allocation ({canonicalActors.length} parts):{" "}
-              </span>
-              {canonicalActors
-                .map((actor) => {
+            {/* Live Allocation Ledger (Scannable Grid) */}
+            <div className="border-y border-[var(--ui-border)] py-3">
+              <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
+                <span>Active Cast Allocation ({canonicalActors.length} parts)</span>
+                <span className="font-mono-tabular font-normal text-[var(--ui-ink-muted)]">
+                  Character → Instrument / Voice
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                {canonicalActors.map((actor) => {
                   const inst =
                     INSTRUMENTS.find((x) => x.id === actor.instrumentId)?.name ??
                     actor.instrumentId;
                   const timbreBadge =
                     actor.timbre && actor.timbre.preset !== "natural_concert"
-                      ? ` [${INSTRUMENT_TIMBRE_PRESETS[actor.timbre.preset]?.shortLabel ?? actor.timbre.preset}]`
+                      ? ` · ${INSTRUMENT_TIMBRE_PRESETS[actor.timbre.preset]?.shortLabel ?? actor.timbre.preset}`
                       : "";
-                  return `${actor.name} → ${inst}${timbreBadge} / ${actor.voiceName}`;
-                })
-                .join(" · ")}
+                  return (
+                    <div
+                      key={actor.id}
+                      className="flex items-baseline justify-between gap-2 text-xs"
+                    >
+                      <span className="truncate font-medium text-[var(--ui-ink)]">
+                        {actor.name}
+                      </span>
+                      <span className="truncate font-mono-tabular text-[11px] text-[var(--ui-ink-secondary)]">
+                        {inst}
+                        {timbreBadge} / {actor.voiceName}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1644,10 +1750,41 @@ export function OrchestrationWizard() {
                               })`
                             : " · Orchestral ensemble voice"}
                         </div>
+                        {instObj && (
+                          <div className="mt-1 font-mono-tabular text-[11px] text-[var(--ui-ink-secondary)]">
+                            DISC D{Math.round(actor.disc.D * 100)} · I
+                            {Math.round(actor.disc.I * 100)} · S
+                            {Math.round(actor.disc.S * 100)} · C
+                            {Math.round(actor.disc.C * 100)} ·{" "}
+                            <span className="font-semibold text-[var(--ui-accent-vivid)]">
+                              {
+                                computeInstrumentDiscAlignment(
+                                  actor.disc,
+                                  instObj,
+                                  getStyleRecommendedInstrumentIds(studio.styleId)
+                                ).score
+                              }
+                              % fit
+                            </span>
+                          </div>
+                        )}
                       </div>
-                      <span className="font-mono-tabular shrink-0 text-[11px] text-[var(--ui-ink-secondary)]">
-                        Stave {idx + 1} · {instObj?.clef === "bass" ? "Bass" : "Treble"}
-                      </span>
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        <span className="font-mono-tabular text-[11px] text-[var(--ui-ink-secondary)]">
+                          Stave {idx + 1} · {instObj?.clef === "bass" ? "Bass" : "Treble"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInstrumentModalActorId(actor.id);
+                            setInstrumentModalOpen(true);
+                          }}
+                          className="glow-outline-hover inline-flex items-center gap-1 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ui-ink)]"
+                        >
+                          <SlidersHorizontal className="h-3 w-3 text-[var(--ui-accent-vivid)]" />
+                          <span>DISC &amp; Sample</span>
+                        </button>
+                      </div>
                     </div>
 
                     {/* Connected TimbreInstrumentPicker (Instrument + Timbre Preset + Shaping + Tone.js Audition) */}
@@ -2219,27 +2356,38 @@ export function OrchestrationWizard() {
               </div>
 
               {/* Row 3: Cast Allocation Verification & Single Primary Action */}
-              <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-                <div className="min-w-0 flex-1 space-y-1 text-xs text-[var(--ui-ink-secondary)]">
-                  <div>
-                    <span className="font-semibold text-[var(--ui-ink)]">
-                      Allocated Instruments &amp; Voices:{" "}
-                    </span>
-                    {canonicalActors
-                      .map((a) => {
-                        const mapped = resolveInstrumentSynthMapping({
-                          actorId: a.id,
-                          instrumentId: a.instrumentId,
-                          timbre: a.timbre,
-                          styleId: studio.styleId,
-                        });
-                        const timbreBadge =
-                          mapped.timbre.preset !== "natural_concert"
-                            ? ` [${mapped.timbrePresetSpec.shortLabel}]`
-                            : "";
-                        return `${a.name} (${mapped.instrumentDef.name}${timbreBadge} · Tone.${mapped.toneSpec.synthType} · ${a.voiceName})`;
-                      })
-                      .join(" · ")}
+              <div className="flex flex-wrap items-start justify-between gap-4 pt-1">
+                <div className="min-w-0 flex-1 space-y-2 text-xs text-[var(--ui-ink-secondary)]">
+                  <div className="font-semibold text-[var(--ui-ink)]">
+                    Allocated Instruments &amp; Voices ({canonicalActors.length})
+                  </div>
+                  <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+                    {canonicalActors.map((a) => {
+                      const mapped = resolveInstrumentSynthMapping({
+                        actorId: a.id,
+                        instrumentId: a.instrumentId,
+                        timbre: a.timbre,
+                        styleId: studio.styleId,
+                      });
+                      const timbreBadge =
+                        mapped.timbre.preset !== "natural_concert"
+                          ? ` [${mapped.timbrePresetSpec.shortLabel}]`
+                          : "";
+                      return (
+                        <div
+                          key={a.id}
+                          className="flex items-baseline justify-between gap-2 border-b border-[var(--ui-border)]/50 pb-1 text-[11px]"
+                        >
+                          <span className="truncate font-medium text-[var(--ui-ink)]">
+                            {a.name}
+                          </span>
+                          <span className="truncate font-mono-tabular text-[var(--ui-ink-secondary)]">
+                            {mapped.instrumentDef.name}
+                            {timbreBadge} · {a.voiceName}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                   <button
                     type="button"
@@ -2349,7 +2497,7 @@ export function OrchestrationWizard() {
                 <div className="flex flex-wrap items-center gap-3">
                   <audio
                     ref={audioRef}
-                    src={studio.renderedAudio.audioDataUrl}
+                    src={managedMusicUrl}
                     onLoadStart={() => {
                       setAudioPlaying(false);
                       setAudioCurrentTime(0);
@@ -2681,7 +2829,7 @@ export function OrchestrationWizard() {
                 </div>
                 <audio
                   ref={voiceAudioRef}
-                  src={studio.voiceAudition.audioDataUrl}
+                  src={managedVoiceUrl}
                   onPlay={() => setVoiceIsSpeaking(true)}
                   onPause={() => setVoiceIsSpeaking(false)}
                   onEnded={() => {
@@ -3168,6 +3316,32 @@ export function OrchestrationWizard() {
         onChangeEngravingTier={(tier) => studio.setEngravingTier(tier)}
         barCount={studio.barCount}
         onChangeBarCount={(bars) => studio.setBarCount(bars)}
+      />
+      <InstrumentAssignmentModal
+        open={instrumentModalOpen}
+        onClose={() => setInstrumentModalOpen(false)}
+        actors={canonicalActors}
+        initialActorId={instrumentModalActorId}
+        styleId={studio.styleId}
+        onApply={(nextActors, mappings) => {
+          studio.setActors(nextActors);
+          for (const mapping of mappings) {
+            engineRef.current?.syncActorTimbreMapping(mapping);
+          }
+        }}
+        onAuditionMapping={(mapping) => {
+          engineRef.current?.auditionMappedInstrument(mapping);
+        }}
+        onAuditionSingleNote={(midi, family, instrumentId, timbre) => {
+          engineRef.current?.auditionNote(
+            midi,
+            family,
+            instrumentId,
+            undefined,
+            timbre,
+            studio.styleId
+          );
+        }}
       />
     </div>
   );

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import Link from "next/link";
 import {
   ArrowDown,
   ArrowUp,
@@ -10,7 +9,6 @@ import {
   FileAudio,
   FileCode2,
   FileMusic,
-  Film,
   Loader2,
   Plus,
   Save,
@@ -638,14 +636,6 @@ export function MasterPerformancePanel() {
           <Save className="h-3.5 w-3.5" />
           <span>Save Play &amp; Takes</span>
         </button>
-
-        <Link
-          href="/observatory"
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-ink)] bg-[var(--ui-surface)] px-3 py-2 text-xs font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-bg)]"
-        >
-          <Film className="h-3.5 w-3.5" />
-          <span>Visualize in Observatory</span>
-        </Link>
       </div>
 
       {/* Embedded Master Player with Chapter Seeking */}

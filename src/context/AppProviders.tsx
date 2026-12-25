@@ -684,6 +684,21 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     titleSlugRef.current = titleSlug;
   }, [playCacheKey, titleSlug]);
 
+  const scenesRef = useRef(scenes);
+  const titleRef = useRef(title);
+  const performanceLanguageRef = useRef(performanceLanguage);
+  useEffect(() => {
+    scenesRef.current = scenes;
+  }, [scenes]);
+  useEffect(() => {
+    titleRef.current = title;
+  }, [title]);
+  useEffect(() => {
+    performanceLanguageRef.current = performanceLanguage;
+  }, [performanceLanguage]);
+
+  const userUid = user?.uid ?? null;
+
   // Hydrate composed scores, rendered music, and voice tracks from IndexedDB + server-saved Lyria archive
   useEffect(() => {
     let cancelled = false;
@@ -735,7 +750,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       }
 
       // Persist & restore generated music and cast voices directly inside the signed-in user's Firestore profile
-      if (!user || cancelled) return;
+      if (!userUid || cancelled) return;
+
+      const currentScenes = scenesRef.current;
+      const currentTitle = titleRef.current;
+      const currentLanguage = performanceLanguageRef.current;
 
       const resolvedMusicScenes = new Set<string>(
         Object.keys(snapshot.renderedSuite)
@@ -750,7 +769,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       try {
         const { musicByScene, voiceByScene, cloudScenePairs } =
           await loadPlayAudioFromProfile({
-            ownerId: user.uid,
+            ownerId: userUid,
             playKeys: [playCacheKey, ...fallbackKeys],
             existingMusicSceneIds: resolvedMusicScenes,
             existingVoiceSceneIds: resolvedVoiceScenes,
@@ -785,7 +804,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
         // Automatically migrate any locally cached recordings into the user's private cloud Firestore profile
         const sceneTitleLookup = new Map<string, string>();
-        scenes.forEach((sc, idx) => {
+        currentScenes.forEach((sc, idx) => {
           const scKey = sc.id || `scene-${idx}`;
           const formatted = [sc.act, sc.title].filter(Boolean).join(" — ");
           sceneTitleLookup.set(scKey, formatted || sc.title || scKey);
@@ -797,16 +816,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             continue;
           }
           void saveRenderedAudioToProfile({
-            ownerId: user.uid,
+            ownerId: userUid,
             playKey: playCacheKey,
             sceneId: sceneKey,
             kind: "music",
             audioDataUrl: track.audioDataUrl,
             mimeType: track.mimeType,
-            title,
+            title: currentTitle,
             sceneTitle: sceneTitleLookup.get(sceneKey) || sceneKey,
             model: track.model,
-            language: performanceLanguage,
+            language: currentLanguage,
             voiceOffsetSec: 0.5,
             isSharedQuickStart: false,
           }).catch(() => {
@@ -822,16 +841,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             continue;
           }
           void saveRenderedAudioToProfile({
-            ownerId: user.uid,
+            ownerId: userUid,
             playKey: playCacheKey,
             sceneId: sceneKey,
             kind: "voice",
             audioDataUrl: track.audioDataUrl,
             mimeType: "audio/wav",
-            title,
+            title: currentTitle,
             sceneTitle: sceneTitleLookup.get(sceneKey) || sceneKey,
             model: track.mode || "gemini-dramatic-voices",
-            language: track.language || performanceLanguage,
+            language: track.language || currentLanguage,
             voiceOffsetSec: 0.5,
             isSharedQuickStart: false,
           }).catch(() => {
@@ -846,7 +865,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       // for the active default play (never overriding any scene the user generated privately)
       if (!cancelled) {
         try {
-          const sceneIds = scenes.map((sc, idx) => sc.id || `scene-${idx}`);
+          const sceneIds = currentScenes.map((sc, idx) => sc.id || `scene-${idx}`);
           const qs = await loadSharedQuickStartForPlay({
             playKeys: [playCacheKey, ...fallbackKeys],
             sceneIds,
@@ -967,16 +986,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             }
             void saveMusicRenderToCache(playCacheKey, rec.sceneId, hydratedTrack);
             void saveRenderedAudioToProfile({
-              ownerId: user.uid,
+              ownerId: userUid,
               playKey: playCacheKey,
               sceneId: rec.sceneId,
               kind: "music",
               audioDataUrl,
               mimeType: hydratedTrack.mimeType,
-              title,
+              title: currentTitle,
               sceneTitle: rec.sceneId,
               model: hydratedTrack.model,
-              language: performanceLanguage,
+              language: currentLanguage,
               voiceOffsetSec: 0.5,
               isSharedQuickStart: false,
             }).catch(() => {});
@@ -992,7 +1011,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [playCacheKey, titleSlug, cacheHydrationNonce, user, title, scenes, performanceLanguage]);
+  }, [playCacheKey, titleSlug, cacheHydrationNonce, userUid]);
 
   const cachedSessionCount = useMemo(
     () =>

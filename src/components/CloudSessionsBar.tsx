@@ -49,7 +49,7 @@ export function CloudSessionsBar() {
   return (
     <div
       data-testid="cloud-sessions-bar"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3.5 py-2.5"
+      className="amorphic-surface flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] px-3.5 py-2 shadow-[var(--ui-shadow-card)]"
     >
       {/* Left: Live Cloud Sync Status & Session Selector */}
       <div className="flex flex-wrap items-center gap-2.5">
@@ -57,7 +57,7 @@ export function CloudSessionsBar() {
           {studio.cloudSyncStatus === "saving" ||
           studio.cloudSyncStatus === "loading" ? (
             <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--ui-accent)]" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--ui-accent-vivid)]" />
               <span>
                 {studio.cloudSyncStatus === "loading"
                   ? "Restoring cloud session…"
@@ -73,7 +73,7 @@ export function CloudSessionsBar() {
             </>
           ) : studio.cloudSyncStatus === "saved" ? (
             <>
-              <Cloud className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
+              <Cloud className="h-3.5 w-3.5 text-[var(--ui-accent-vivid)]" />
               <span>
                 Cloud Saved{savedClock ? ` · ${savedClock}` : ""}
               </span>
@@ -102,7 +102,7 @@ export function CloudSessionsBar() {
               setConfirmDeleteId(null);
               studio.loadCloudSession(e.target.value);
             }}
-            className="max-w-[240px] rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
+            className="max-w-[260px] rounded-md border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
           >
             {studio.savedSessions.length === 0 ? (
               <option value={studio.activeCloudSessionId ?? ""}>
@@ -121,7 +121,7 @@ export function CloudSessionsBar() {
       </div>
 
       {/* Right: Snapshot & Sync Actions */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         {namingSnapshot ? (
           <form
             onSubmit={(e) => void handleSaveSnapshot(e)}
@@ -134,11 +134,11 @@ export function CloudSessionsBar() {
               placeholder={`${studio.title} — Study`}
               maxLength={120}
               autoFocus
-              className="w-44 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1 text-xs text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
+              className="w-44 rounded-md border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1 text-xs text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
             />
             <button
               type="submit"
-              className="btn-sheen inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-[var(--ui-accent)] px-2.5 py-1 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
+              className="btn-sheen inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[var(--ui-accent-vivid)] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[var(--ui-accent-hover)]"
             >
               <Check className="h-3 w-3" />
               <span>Save</span>
@@ -149,7 +149,7 @@ export function CloudSessionsBar() {
                 setNamingSnapshot(false);
                 setSnapshotName("");
               }}
-              className="inline-flex shrink-0 items-center whitespace-nowrap rounded border border-[var(--ui-border)] px-2 py-1 text-xs text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+              className="inline-flex shrink-0 items-center whitespace-nowrap rounded-md border border-[var(--ui-border)] px-2 py-1 text-xs text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
             >
               Cancel
             </button>
@@ -160,7 +160,7 @@ export function CloudSessionsBar() {
               type="button"
               onClick={() => void studio.saveCurrentSessionNow()}
               disabled={studio.cloudSyncStatus === "saving"}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ui-ink)] transition-colors hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)] disabled:opacity-50"
+              className="glow-outline-hover inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ui-ink)] disabled:opacity-50"
             >
               <RefreshCw className="h-3 w-3" />
               <span>Sync Now</span>
@@ -172,7 +172,7 @@ export function CloudSessionsBar() {
                 setSnapshotName(`${studio.title} — ${studio.styleId.replace(/_/g, " ")}`);
                 setNamingSnapshot(true);
               }}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ui-ink)] transition-colors hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
+              className="glow-outline-hover inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ui-ink)]"
             >
               <FolderPlus className="h-3 w-3" />
               <span>Save Snapshot</span>
@@ -181,7 +181,7 @@ export function CloudSessionsBar() {
             <Link
               href="/vault"
               title="Open Large File Storage & Media Vault"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ui-ink)] transition-colors hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
+              className="glow-outline-hover inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ui-ink)]"
             >
               <FolderArchive className="h-3 w-3" />
               <span>File Vault</span>
@@ -195,7 +195,7 @@ export function CloudSessionsBar() {
                     void studio.deleteCloudSession(activeSession.id);
                     setConfirmDeleteId(null);
                   }}
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                  className="glow-outline-hover inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--ui-ink)]"
                 >
                   <span>Confirm Delete</span>
                 </button>
@@ -204,7 +204,7 @@ export function CloudSessionsBar() {
                   type="button"
                   onClick={() => setConfirmDeleteId(activeSession.id)}
                   title="Delete selected cloud session"
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-xs text-[var(--ui-ink-muted)] transition-colors hover:border-[var(--ui-border-strong)] hover:text-[var(--ui-ink)]"
+                  className="glow-outline-hover inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-xs text-[var(--ui-ink-muted)] hover:text-[var(--ui-ink)]"
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>

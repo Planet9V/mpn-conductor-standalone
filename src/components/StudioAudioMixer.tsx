@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Mic2, Music, SlidersHorizontal, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { HelpTip, HelpTipInfoButton } from "./HelpTip";
 
 export interface StudioMixerState {
   voiceLevel: number;
@@ -44,9 +45,12 @@ export function StudioAudioMixer({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-2.5">
         <div className="flex items-center gap-2">
           <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
-          <span className="text-xs font-semibold text-[var(--ui-ink)]">
-            Studio Audio Mixer
-          </span>
+          <HelpTip id="studio.mixer.master">
+            <span className="text-xs font-semibold text-[var(--ui-ink)]">
+              Studio Audio Mixer
+            </span>
+          </HelpTip>
+          <HelpTipInfoButton id="studio.mixer.master" />
           <span className="hidden text-[11px] text-[var(--ui-ink-muted)] sm:inline">
             · Balance Voices, Lyria 3 Orchestra &amp; Exact Score live and in WAV export
           </span>
@@ -265,17 +269,22 @@ export function StudioAudioMixer({
 
       {/* Auto-Ducking Under Speech Control Row */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ui-border)] pt-2.5 text-[11px]">
-        <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-[var(--ui-ink)]">
-          <input
-            type="checkbox"
-            checked={state.autoDuckUnderSpeech}
-            onChange={(e) =>
-              onChange({ autoDuckUnderSpeech: e.target.checked })
-            }
-            className="accent-[var(--ui-accent)]"
-          />
-          <span>Auto-duck orchestra under spoken voices</span>
-        </label>
+        <div className="inline-flex items-center gap-1.5">
+          <HelpTip id="studio.mixer.ducking">
+            <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-[var(--ui-ink)]">
+              <input
+                type="checkbox"
+                checked={state.autoDuckUnderSpeech}
+                onChange={(e) =>
+                  onChange({ autoDuckUnderSpeech: e.target.checked })
+                }
+                className="accent-[var(--ui-accent)]"
+              />
+              <span>Auto-duck orchestra under spoken voices</span>
+            </label>
+          </HelpTip>
+          <HelpTipInfoButton id="studio.mixer.ducking" />
+        </div>
 
         {state.autoDuckUnderSpeech && (
           <div className="flex items-center gap-2.5">

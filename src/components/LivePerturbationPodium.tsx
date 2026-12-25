@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useStudio } from "@/context/AppProviders";
 import type { LacanianDiscourse } from "@/lib/psychometric-calculus";
+import { HelpTip, HelpTipInfoButton } from "./HelpTip";
 
 interface LivePerturbationPodiumProps {
   currentMeasure: number;
@@ -149,10 +150,15 @@ export function LivePerturbationPodium({
       {/* Podium Status Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-3 font-mono-tabular text-[11px]">
-          <span className="font-semibold text-[var(--ui-accent)]">
-            {isPlaying
-              ? `LIVE PODIUM · Barline-Quantized (m.${currentMeasure + 1})`
-              : `COUNTERFACTUAL PODIUM · Standby (m.${currentMeasure + 1})`}
+          <span className="inline-flex items-center gap-1.5">
+            <HelpTip id="psychometric.perturbation">
+              <span className="font-semibold text-[var(--ui-accent)]">
+                {isPlaying
+                  ? `LIVE PODIUM · Barline-Quantized (m.${currentMeasure + 1})`
+                  : `COUNTERFACTUAL PODIUM · Standby (m.${currentMeasure + 1})`}
+              </span>
+            </HelpTip>
+            <HelpTipInfoButton id="psychometric.perturbation" />
           </span>
           <span className="text-[var(--ui-ink-secondary)]">
             Diverged Scenes: {studio.counterfactualImpact.divergedScenes}/

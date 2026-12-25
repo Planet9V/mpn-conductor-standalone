@@ -6,14 +6,6 @@ import {
 import { verifyFirebaseIdToken } from "@/lib/server/firebase-token-verify";
 import type { PlanTier } from "@/lib/saas-plans";
 
-const ALLOWED_CLIENT_TIERS = new Set<PlanTier>([
-  "founder",
-  "creator",
-  "pro",
-  "ensemble",
-  "waitlist",
-]);
-
 export async function GET(req: NextRequest) {
   const token = extractBearerToken(req);
   if (!token) {
@@ -25,13 +17,15 @@ export async function GET(req: NextRequest) {
 
   try {
     const identity = await verifyFirebaseIdToken(token);
-    const tierHint = (req.headers.get("x-mpn-plan-tier") ?? "founder")
+    const tierHint = (req.headers.get("x-mpn-plan-tier") ?? "")
       .trim()
-      .toLowerCase() as PlanTier;
+      .toLowerCase();
+    // Mirror enforceGeminiQuota: non-admin callers may only self-restrict to waitlist,
+    // never elevate to higher tiers via client-controlled headers.
     const safeTier: PlanTier = identity.isAdmin
       ? "admin"
-      : ALLOWED_CLIENT_TIERS.has(tierHint)
-      ? tierHint
+      : tierHint === "waitlist"
+      ? "waitlist"
       : "founder";
     const snapshot = getUserQuotaSnapshot(identity, safeTier);
     return NextResponse.json(snapshot, {

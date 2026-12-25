@@ -476,11 +476,12 @@ export async function runAsyncJsonJob<T extends Record<string, unknown>>(
 
     let pollRes: Response;
     try {
+      const pollAuthHeaders = await getAuthRequestHeaders();
       pollRes = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
         method: "GET",
         credentials: "include",
         cache: "no-store",
-        headers: { Accept: "application/json" },
+        headers: { Accept: "application/json", ...pollAuthHeaders },
       });
     } catch {
       consecutiveBlips += 1;
@@ -652,11 +653,12 @@ export async function runAsyncAudioJob<T extends Record<string, unknown>>(
 
     let pollRes: Response;
     try {
+      const pollAuthHeaders = await getAuthRequestHeaders();
       pollRes = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
         method: "GET",
         credentials: "include",
         cache: "no-store",
-        headers: { Accept: "application/json" },
+        headers: { Accept: "application/json", ...pollAuthHeaders },
       });
     } catch {
       consecutiveBlips += 1;
@@ -716,10 +718,12 @@ export async function runAsyncAudioJob<T extends Record<string, unknown>>(
       for (let a = 1; a <= 4; a++) {
         let audioRes: Response;
         try {
+          const mediaAuthHeaders = await getAuthRequestHeaders();
           audioRes = await fetch(pollData.audioUrl, {
             method: "GET",
             credentials: "include",
             cache: "no-store",
+            headers: mediaAuthHeaders,
           });
         } catch (err) {
           lastFetchErr = err instanceof Error ? err.message : String(err);
@@ -827,11 +831,12 @@ export async function runAsyncMediaJob<T extends Record<string, unknown>>(
 
     let pollRes: Response;
     try {
+      const pollAuthHeaders = await getAuthRequestHeaders();
       pollRes = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
         method: "GET",
         credentials: "include",
         cache: "no-store",
-        headers: { Accept: "application/json" },
+        headers: { Accept: "application/json", ...pollAuthHeaders },
       });
     } catch {
       consecutiveBlips += 1;
@@ -895,10 +900,12 @@ export async function runAsyncMediaJob<T extends Record<string, unknown>>(
     if (pollData.status === "done" && pollData.mediaUrl) {
       options?.onProgress?.(94, "Downloading rendered cinema stream...");
       for (let a = 1; a <= 3; a++) {
+        const mediaAuthHeaders = await getAuthRequestHeaders();
         const mediaRes = await fetch(pollData.mediaUrl, {
           method: "GET",
           credentials: "include",
           cache: "no-store",
+          headers: mediaAuthHeaders,
         });
         const ct = (mediaRes.headers.get("content-type") ?? "").toLowerCase();
         if (ct.includes("text/html") && a < 3) {

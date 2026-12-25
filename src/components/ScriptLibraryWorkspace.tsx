@@ -24,6 +24,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useAuth, useStudio } from "@/context/AppProviders";
+import { HelpTip, HelpTipInfoButton, WorkspaceTipsBar } from "@/components/HelpTip";
 import { postJsonWithRetry } from "@/lib/safe-fetch";
 import {
   INSTRUMENTS,
@@ -671,15 +672,23 @@ export function ScriptLibraryWorkspace() {
 
   return (
     <div className="space-y-6">
+      <WorkspaceTipsBar
+        workspaceLabel="Script Library & Repertoire"
+        hint="Import scripts, edit acts, or load canonical plays"
+      />
+
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--ui-border)] pb-4">
         <div>
           <span className="font-mono-tabular text-[11px] uppercase tracking-wider text-[var(--ui-accent)]">
             Conservatory Repertoire Archive &amp; Program Builder
           </span>
-          <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ui-ink)]">
-            Plays, Acts, Scenes &amp; Cross-Play Concert Programs
-          </h1>
+          <div className="mt-1 flex items-center gap-2">
+            <h1 className="font-display text-3xl font-semibold text-[var(--ui-ink)]">
+              Plays, Acts, Scenes &amp; Cross-Play Concert Programs
+            </h1>
+            <HelpTipInfoButton id="library.canonical" />
+          </div>
           <p className="mt-1 max-w-3xl text-sm text-[var(--ui-ink-secondary)]">
             Create, import, rename, edit, duplicate, reorder, and export
             complete multi-act plays or assemble Cross-Play Modular Concert
@@ -698,35 +707,41 @@ export function ScriptLibraryWorkspace() {
             <FilePlus2 className="h-3.5 w-3.5" />
             <span>New Play</span>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("repertoire");
-              setShowImporter((v) => !v);
-            }}
-            className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{showImporter ? "Hide Importer" : "Import Script"}</span>
-          </button>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]">
-            <Upload className="h-3.5 w-3.5" />
-            <span>Import JSON</span>
-            <input
-              type="file"
-              accept=".json"
-              onChange={(e) => void handleImportJsonArchive(e)}
-              className="hidden"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={handleExportFullArchiveBundle}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Export Archive JSON</span>
-          </button>
+          <HelpTip id="library.import">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("repertoire");
+                setShowImporter((v) => !v);
+              }}
+              className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{showImporter ? "Hide Importer" : "Import Script"}</span>
+            </button>
+          </HelpTip>
+          <HelpTip id="library.import">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]">
+              <Upload className="h-3.5 w-3.5" />
+              <span>Import JSON</span>
+              <input
+                type="file"
+                accept=".json"
+                onChange={(e) => void handleImportJsonArchive(e)}
+                className="hidden"
+              />
+            </label>
+          </HelpTip>
+          <HelpTip id="vault.exports">
+            <button
+              type="button"
+              onClick={handleExportFullArchiveBundle}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-3 py-2 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export Archive JSON</span>
+            </button>
+          </HelpTip>
         </div>
       </div>
 

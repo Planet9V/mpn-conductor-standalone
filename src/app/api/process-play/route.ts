@@ -168,7 +168,69 @@ function selectDeterministicInstrumentForActor(
   return bestId;
 }
 
+const PROCESS_PLAY_RATE_WINDOW_MS = 60_000;
+const PROCESS_PLAY_RATE_LIMIT = 45;
+
+const processPlayRateState = globalThis as unknown as {
+  __mpnProcessPlayRate?: Map<string, number[]>;
+};
+
+function checkProcessPlayRateLimit(req: NextRequest): {
+  allowed: boolean;
+  retryAfterSec?: number;
+} {
+  if (!processPlayRateState.__mpnProcessPlayRate) {
+    processPlayRateState.__mpnProcessPlayRate = new Map<string, number[]>();
+  }
+  const map = processPlayRateState.__mpnProcessPlayRate;
+  const forwarded = req.headers.get("x-forwarded-for");
+  const ip =
+    (forwarded ? forwarded.split(",")[0]?.trim() : null) ||
+    req.headers.get("x-real-ip")?.trim() ||
+    "local";
+
+  const now = Date.now();
+  const cutoff = now - PROCESS_PLAY_RATE_WINDOW_MS;
+  const existing = (map.get(ip) ?? []).filter((ts) => ts > cutoff);
+
+  if (existing.length >= PROCESS_PLAY_RATE_LIMIT) {
+    const oldest = existing[0] ?? now;
+    const retryAfterSec = Math.max(
+      1,
+      Math.ceil((oldest + PROCESS_PLAY_RATE_WINDOW_MS - now) / 1000)
+    );
+    map.set(ip, existing);
+    return { allowed: false, retryAfterSec };
+  }
+
+  existing.push(now);
+  map.set(ip, existing);
+  if (map.size > 1500) {
+    for (const [k, list] of map.entries()) {
+      if (list.length === 0 || list[list.length - 1] < cutoff) {
+        map.delete(k);
+      }
+    }
+  }
+  return { allowed: true };
+}
+
 export async function POST(req: NextRequest) {
+  const rate = checkProcessPlayRateLimit(req);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: "Too many play analysis requests. Please wait a moment before retrying.",
+      },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rate.retryAfterSec ?? 30),
+        },
+      }
+    );
+  }
+
   try {
     const body = (await req.json()) as ProcessPlayRequestBody;
 

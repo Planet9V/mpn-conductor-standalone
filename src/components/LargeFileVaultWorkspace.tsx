@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/context/AppProviders";
+import { HelpTipInfoButton, WorkspaceTipsBar } from "@/components/HelpTip";
 import {
   MAX_FIREBASE_STORAGE_BYTES,
   MAX_FIRESTORE_CHUNKED_BYTES,
@@ -486,15 +487,23 @@ export function LargeFileVaultWorkspace() {
 
   return (
     <div className="w-full space-y-6 pb-10">
+      <WorkspaceTipsBar
+        workspaceLabel="Cloud File Vault"
+        hint="Store orchestral masters, stems, scores, and play manuscripts"
+      />
+
       {/* Page Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--ui-border)] pb-5">
         <div>
           <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--ui-ink-muted)]">
             Cloud Profile Media Storage
           </p>
-          <h1 className="font-display mt-1 text-3xl font-semibold tracking-tight text-[var(--ui-ink)]">
-            Large File Vault
-          </h1>
+          <div className="mt-1 flex items-center gap-2">
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-[var(--ui-ink)]">
+              Large File Vault
+            </h1>
+            <HelpTipInfoButton id="vault.uploads" />
+          </div>
           <p className="mt-1.5 max-w-2xl text-sm text-[var(--ui-ink-secondary)]">
             Store and stream large orchestral WAV/MP3 masters, concert films, stage visuals,
             PDF scores, MIDI files, and scripts directly in your signed-in cloud profile.
@@ -524,8 +533,9 @@ export function LargeFileVaultWorkspace() {
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
           <div className="flex items-center justify-between text-xs text-[var(--ui-ink-muted)]">
-            <span className="font-mono-tabular uppercase tracking-[0.12em]">
-              Vault Files
+            <span className="inline-flex items-center gap-1.5 font-mono-tabular uppercase tracking-[0.12em]">
+              <span>Vault Files</span>
+              <HelpTipInfoButton id="vault.uploads" />
             </span>
             <FolderArchive className="h-4 w-4 text-[var(--ui-accent)]" />
           </div>
@@ -539,8 +549,9 @@ export function LargeFileVaultWorkspace() {
 
         <div className="rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4">
           <div className="flex items-center justify-between text-xs text-[var(--ui-ink-muted)]">
-            <span className="font-mono-tabular uppercase tracking-[0.12em]">
-              Studio Renders
+            <span className="inline-flex items-center gap-1.5 font-mono-tabular uppercase tracking-[0.12em]">
+              <span>Studio Renders</span>
+              <HelpTipInfoButton id="vault.exports" />
             </span>
             <FileAudio className="h-4 w-4 text-[var(--ui-accent)]" />
           </div>

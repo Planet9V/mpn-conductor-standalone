@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     reactDebugChannel: false,
+    preloadEntriesOnStart: false,
+    turbopackSourceMaps: false,
+    turbopackInputSourceMaps: false,
+    turbopackFileSystemCacheForDev: false,
+    optimizePackageImports: ["lucide-react"],
   },
 };
 

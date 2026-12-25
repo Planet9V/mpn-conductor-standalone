@@ -40,6 +40,7 @@ import {
 } from "@/lib/p57-dialectic";
 import type { ResolvedInstrumentSynthMapping } from "@/lib/instrument-mapper";
 import { TimbreInstrumentPicker } from "./TimbreInstrumentPicker";
+import { HelpTip, HelpTipInfoButton } from "./HelpTip";
 
 interface PsychometricDrawerProps {
   open: boolean;
@@ -327,34 +328,36 @@ export function PsychometricDrawer({
         {/* Live A/B Counterfactual Bar + Empirical Delta Strip */}
         <div className="space-y-2.5 border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className="inline-flex rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] p-0.5"
-              role="group"
-              aria-label="A/B Counterfactual Comparison"
-            >
-              <button
-                type="button"
-                onClick={() => onChangeCompareMode("A")}
-                className={`whitespace-nowrap rounded-sm px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  compareMode === "A"
-                    ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
-                    : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
-                }`}
+            <HelpTip id="psychometric.abCompare" showMobileIcon>
+              <div
+                className="inline-flex rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] p-0.5"
+                role="group"
+                aria-label="A/B Counterfactual Comparison"
               >
-                State A (Baseline)
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeCompareMode("B")}
-                className={`whitespace-nowrap rounded-sm px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  compareMode === "B"
-                    ? "bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                    : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
-                }`}
-              >
-                State B (Counterfactual)
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => onChangeCompareMode("A")}
+                  className={`whitespace-nowrap rounded-sm px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    compareMode === "A"
+                      ? "bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)]"
+                      : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+                  }`}
+                >
+                  State A (Baseline)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeCompareMode("B")}
+                  className={`whitespace-nowrap rounded-sm px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    compareMode === "B"
+                      ? "bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                      : "text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+                  }`}
+                >
+                  State B (Counterfactual)
+                </button>
+              </div>
+            </HelpTip>
 
             <div className="flex items-center gap-1.5">
               <button
@@ -679,9 +682,14 @@ export function PsychometricDrawer({
           {/* 2. Lacanian Discourse */}
           <section className="space-y-2 border-t border-[var(--ui-border)] pt-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
-                II. Lacanian Discourse Structure
-              </h3>
+              <div className="flex items-center gap-1.5">
+                <HelpTip id="psychometric.discourse">
+                  <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
+                    II. Lacanian Discourse Structure
+                  </h3>
+                </HelpTip>
+                <HelpTipInfoButton id="psychometric.discourse" />
+              </div>
               <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
                 {dossier.discourseSpec.agent}
               </span>
@@ -723,9 +731,14 @@ export function PsychometricDrawer({
           {/* 3. DISC Behavioral Vector */}
           <section className="space-y-2.5 border-t border-[var(--ui-border)] pt-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink)]">
-                III. DISC Behavioral Vector
-              </h3>
+              <div className="flex items-center gap-1.5">
+                <HelpTip id="psychometric.disc">
+                  <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink)]">
+                    III. DISC Behavioral Vector
+                  </h3>
+                </HelpTip>
+                <HelpTipInfoButton id="psychometric.disc" />
+              </div>
               <button
                 type="button"
                 onClick={syncDerivedFromDisc}
@@ -766,9 +779,14 @@ export function PsychometricDrawer({
           {/* 4. Cybernetic Big Five (OCEAN) & GRU Gates */}
           <section className="space-y-2.5 border-t border-[var(--ui-border)] pt-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink)]">
-                IV. Cybernetic Big Five &amp; GRU Gates
-              </h3>
+              <div className="flex items-center gap-1.5">
+                <HelpTip id="psychometric.ocean">
+                  <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink)]">
+                    IV. Cybernetic Big Five &amp; GRU Gates
+                  </h3>
+                </HelpTip>
+                <HelpTipInfoButton id="psychometric.ocean" />
+              </div>
               <span className="font-mono-tabular text-[10px] font-semibold text-[var(--ui-accent-secondary)]">
                 r={dossier.gruResetGate.toFixed(2)} · z=
                 {dossier.gruUpdateGate.toFixed(2)}
@@ -811,9 +829,14 @@ export function PsychometricDrawer({
           {/* 5. Dark Triad Operators */}
           <section className="space-y-2.5 border-t border-[var(--ui-border)] pt-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
-                V. Dark Triad Chromatic Operators
-              </h3>
+              <div className="flex items-center gap-1.5">
+                <HelpTip id="psychometric.darkTriad">
+                  <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
+                    V. Dark Triad Chromatic Operators
+                  </h3>
+                </HelpTip>
+                <HelpTipInfoButton id="psychometric.darkTriad" />
+              </div>
               <span className="font-mono-tabular text-[10px] font-semibold text-[var(--ui-accent)]">
                 DT={dossier.darkTriadComposite.toFixed(2)}
                 {dossier.dominantDarkTriad
@@ -852,9 +875,14 @@ export function PsychometricDrawer({
           {/* 6. Cognitive Biases */}
           <section className="space-y-2.5 border-t border-[var(--ui-border)] pt-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink)]">
-                VI. Cognitive Bias Modulators
-              </h3>
+              <div className="flex items-center gap-1.5">
+                <HelpTip id="psychometric.biases">
+                  <h3 className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink)]">
+                    VI. Cognitive Bias Modulators
+                  </h3>
+                </HelpTip>
+                <HelpTipInfoButton id="psychometric.biases" />
+              </div>
               <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-secondary)]">
                 {dossier.dominantBias
                   ? `${dossier.dominantBias.glyph} ${dossier.dominantBias.name}`

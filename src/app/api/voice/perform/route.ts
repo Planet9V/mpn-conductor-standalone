@@ -764,10 +764,12 @@ async function runWithConcurrency<T, R>(
 }
 
 export async function POST(req: NextRequest) {
-  return runWithGeminiQuota(req, "voice_perform", () => handlePost(req));
+  return runWithGeminiQuota(req, "voice_perform", (quota) =>
+    handlePost(req, quota.identity?.uid)
+  );
 }
 
-async function handlePost(req: NextRequest): Promise<Response> {
+async function handlePost(req: NextRequest, ownerUid?: string): Promise<Response> {
   try {
     const body = (await req.json()) as VoicePerformBody;
     const perf = extractPerformanceLibretto({
@@ -1125,7 +1127,7 @@ async function handlePost(req: NextRequest): Promise<Response> {
       return createNdjsonStreamResponse(async ({ emitStage, emitResult }) => {
         emitStage(initialStage, 8);
         const out = await runVoicePipeline((stage) => emitStage(stage));
-        const cachedJob = createRenderJob("voice", "Completed", 100);
+        const cachedJob = createRenderJob("voice", "Completed", 100, ownerUid);
         completeRenderJob(cachedJob.id, {
           audioBuffer: out.wavBuffer,
           mimeType: "audio/wav",
@@ -1145,7 +1147,9 @@ async function handlePost(req: NextRequest): Promise<Response> {
         "voice",
         `Casting ${distinctSpeakers.length} character ${
           distinctSpeakers.length === 1 ? "voice" : "voices"
-        } in ${langSpec.label}…`
+        } in ${langSpec.label}…`,
+        5,
+        ownerUid
       );
 
       void (async () => {

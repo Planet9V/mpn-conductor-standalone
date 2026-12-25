@@ -3,17 +3,35 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { useAuth } from "@/context/AppProviders";
-import { WalkthroughCinemaTheater } from "@/components/WalkthroughCinemaTheater";
-import { McKenneyLacanExplainer } from "@/components/McKenneyLacanExplainer";
 import { VelvetDisclosureItem } from "@/components/VelvetDisclosure";
-import { HeroAmbientAudio } from "@/components/HeroAmbientAudio";
 import venueStageSpotlight from "@/assets/images/venue_stage_spotlight_1797284764550.jpg";
 import venueRehearsalEnsemble from "@/assets/images/venue_rehearsal_ensemble_1797284764219.jpg";
 import venueDramaticStage from "@/assets/images/venue_dramatic_stage_1797284766068.jpg";
 import venueConservatoryLibrary from "@/assets/images/venue_conservatory_library_1797284766454.jpg";
+
+const WalkthroughCinemaTheater = dynamic(
+  () =>
+    import("@/components/WalkthroughCinemaTheater").then(
+      (m) => m.WalkthroughCinemaTheater
+    ),
+  { ssr: false }
+);
+const McKenneyLacanExplainer = dynamic(
+  () =>
+    import("@/components/McKenneyLacanExplainer").then(
+      (m) => m.McKenneyLacanExplainer
+    ),
+  { ssr: false }
+);
+const HeroAmbientAudio = dynamic(
+  () =>
+    import("@/components/HeroAmbientAudio").then((m) => m.HeroAmbientAudio),
+  { ssr: false }
+);
 
 function GoogleBadgeIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
@@ -185,6 +203,14 @@ export function LandingPortal() {
         <div className="relative z-10 mx-auto w-full max-w-[1320px] px-6 pb-14 pt-36 sm:px-8 sm:pb-16 lg:px-10 lg:pb-20">
           <div className="grid grid-cols-1 items-end gap-10 lg:grid-cols-12">
             <div className="lg:col-span-7">
+              <p className="mb-4 inline-flex items-center gap-2 font-mono-tabular text-[11px] font-medium uppercase tracking-[0.18em] text-white/70">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-1.5 w-1.5 rounded-[1px] bg-[#ff6a14]"
+                />
+                <span>MPN Conservatory · Powered by Eigenia</span>
+              </p>
+
               <h1
                 id="hero-house-heading"
                 className="font-display text-[clamp(2.9rem,5.4vw,5.15rem)] font-normal leading-[0.99] tracking-tight text-[#f8f7f4]"

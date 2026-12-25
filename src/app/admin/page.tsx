@@ -3,9 +3,9 @@ import { StudioAuthGate } from "@/components/StudioAuthGate";
 import { AdminConsoleWorkspace } from "@/components/AdminConsoleWorkspace";
 
 export const metadata: Metadata = {
-  title: "Admin Control Center — MPN Conservatory",
+  title: "Platform Operations & Analytics — MPN Conservatory | Powered by Eigenia",
   description:
-    "Platform usage analytics, site visits, user lifecycle management, transactional email hosting, and scoped API key governance.",
+    "Platform usage analytics, site visits, user lifecycle management, transactional email hosting, and scoped API key governance — Powered by Eigenia.",
 };
 
 export default function AdminPage() {

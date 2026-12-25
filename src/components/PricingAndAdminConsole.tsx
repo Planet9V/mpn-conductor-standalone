@@ -248,7 +248,7 @@ export function PricingAndAdminConsole() {
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
             <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ui-accent)]">
-              Conservatory Membership & AI Compute Metering
+              Conservatory Membership &amp; AI Compute Metering · Powered by Eigenia
             </p>
             <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[var(--ui-ink)] sm:text-4xl">
               Plans Built for Playwrights, Composers &amp; Stages

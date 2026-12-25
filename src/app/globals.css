@@ -1,4 +1,6 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../");
+@source not "../assets";
+@source not "../app/api";
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ============================================================================

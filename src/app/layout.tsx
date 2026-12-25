@@ -5,12 +5,15 @@ import {
   Plus_Jakarta_Sans,
 } from "next/font/google";
 import { AppProviders } from "@/context/AppProviders";
+import { HelpTipProvider } from "@/context/HelpTipProvider";
 import { NavigationHeader } from "@/components/NavigationHeader";
 import { ArchitecturalMotionShell } from "@/components/ArchitecturalMotionShell";
 import { MainShell } from "@/components/MainShell";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { SiteVisitTracker } from "@/components/SiteVisitTracker";
+import { ConservatoryAssistantLoader } from "@/components/ConservatoryAssistantLoader";
+import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -47,14 +50,14 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title:
-    "MPN Conservatory: The McKenney–Lacan Engine — Catastrophe & Cadence",
+    "MPN Conservatory — The McKenney–Lacan Engine | Powered by Eigenia",
   description:
-    "Musical Psychometric Notation, Thom Fold Dynamics, Lacanian Discourse Calculus, Multi-Voice Orchestral Synthesis, and Diagnostic Performance Synthesis.",
+    "Musical Psychometric Notation, Thom Fold Dynamics, Lacanian Discourse Calculus, Multi-Voice Orchestral Synthesis, and Diagnostic Performance Synthesis — Powered by Eigenia.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Conservatory",
+    title: "MPN · Eigenia",
   },
   icons: {
     icon: [
@@ -64,10 +67,11 @@ export const metadata: Metadata = {
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
+    siteName: "MPN Conservatory · Powered by Eigenia",
     title:
-      "MPN Conservatory: The McKenney–Lacan Engine — Catastrophe & Cadence",
+      "MPN Conservatory — The McKenney–Lacan Engine | Powered by Eigenia",
     description:
-      "Musical Psychometric Notation, Thom Fold Dynamics, Lacanian Discourse Calculus, Multi-Voice Orchestral Synthesis, and Diagnostic Performance Synthesis.",
+      "Musical Psychometric Notation, Thom Fold Dynamics, Lacanian Discourse Calculus, Multi-Voice Orchestral Synthesis, and Diagnostic Performance Synthesis — Powered by Eigenia.",
     type: "website",
   },
 };
@@ -87,16 +91,20 @@ export default function RootLayout({
       <body className="min-h-[100dvh] bg-[var(--ui-bg)] text-[var(--ui-ink)] antialiased">
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("mpn_conservatory_ui_theme_v1");if(t==="cupertino"||t==="obsidian"||t==="monolith"){document.documentElement.dataset.uiTheme=t;if(t==="obsidian"){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}}catch(e){}})();`,
+            __html: `(function(){try{var t=localStorage.getItem("mpn_ui_theme_v1");if(t==="cupertino"||t==="obsidian"||t==="monolith"){document.documentElement.dataset.uiTheme=t;if(t==="obsidian"){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}}catch(e){}})();`,
           }}
         />
         <AppProviders>
-          <ArchitecturalMotionShell />
-          <SiteVisitTracker />
-          <OfflineIndicator />
-          <NavigationHeader />
-          <MainShell>{children}</MainShell>
-          <MobileBottomNav />
+          <HelpTipProvider>
+            <ArchitecturalMotionShell />
+            <ServiceWorkerRegistrar />
+            <SiteVisitTracker />
+            <OfflineIndicator />
+            <NavigationHeader />
+            <MainShell>{children}</MainShell>
+            <MobileBottomNav />
+            <ConservatoryAssistantLoader />
+          </HelpTipProvider>
         </AppProviders>
       </body>
     </html>
