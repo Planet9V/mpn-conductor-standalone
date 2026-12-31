@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildMeasureWindows,
   findActiveMeasureWindowIndex,
+  getStudioShortcutAction,
   shouldIgnoreTransportSpaceKey,
 } from "./workspace-shortcuts";
 
@@ -101,4 +102,39 @@ test("buildMeasureWindows partitions extended 256-bar scores cleanly and tracks 
   assert.equal(findActiveMeasureWindowIndex(w32, 33), 1);
   assert.equal(findActiveMeasureWindowIndex(w32, 240), 7);
   assert.equal(findActiveMeasureWindowIndex(w32, 300), 7);
+});
+
+test("getStudioShortcutAction maps Studio shortcuts safely and ignores typing inside controls", () => {
+  assert.equal(
+    getStudioShortcutAction({ key: " ", code: "Space", target: { tagName: "DIV" } }),
+    "toggle_play"
+  );
+  assert.equal(
+    getStudioShortcutAction({ key: "[", target: { tagName: "DIV" } }),
+    "prev_measure"
+  );
+  assert.equal(
+    getStudioShortcutAction({ key: "ArrowRight", target: { tagName: "BODY" } }),
+    "next_measure"
+  );
+  assert.equal(
+    getStudioShortcutAction({ key: "?", target: { tagName: "DIV" } }),
+    "toggle_shortcuts"
+  );
+  assert.equal(
+    getStudioShortcutAction({ key: "Escape", target: { tagName: "INPUT" } }),
+    "exit_focus"
+  );
+  assert.equal(
+    getStudioShortcutAction({ key: "ArrowLeft", target: { tagName: "INPUT" } }),
+    null
+  );
+  assert.equal(
+    getStudioShortcutAction({ key: "?", target: { tagName: "TEXTAREA" } }),
+    null
+  );
+  assert.equal(
+    getStudioShortcutAction({ key: "]", metaKey: true, target: { tagName: "DIV" } }),
+    null
+  );
 });

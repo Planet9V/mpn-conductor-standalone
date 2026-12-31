@@ -5,7 +5,10 @@ import Link from "next/link";
 import {
   ArrowRight,
   BookOpen,
+  Check,
+  Copy,
   ExternalLink,
+  Link2,
   Loader2,
   Play,
   Sparkles,
@@ -111,6 +114,40 @@ export function HistoricalEpochComparator({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [expandFullText, setExpandFullText] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"link" | "text" | null>(null);
+
+  const handleCopyComparisonLink = async () => {
+    try {
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      const url =
+        sourceMode === "full_book" && loadedBook
+          ? `${origin}/epochs?tab=compare&book=${encodeURIComponent(
+              loadedBook.slug
+            )}&chapter=${bookChapter}`
+          : `${origin}/epochs?tab=compare`;
+      await navigator.clipboard.writeText(url);
+      setCopyStatus("link");
+      window.setTimeout(() => setCopyStatus(null), 1800);
+    } catch {
+      setErrorMsg("Could not copy link to clipboard.");
+    }
+  };
+
+  const handleCopyComparisonText = async () => {
+    if (!effectiveText.trim()) return;
+    try {
+      const eraSummary = activeEpochs
+        .map((e) => `0${e.order}. ${e.name} (${e.eraRange})`)
+        .join(" | ");
+      await navigator.clipboard.writeText(
+        `${effectiveTitle} — Lens: ${activeModeSpec.id} (${activeModeSpec.finalis})\nEras: ${eraSummary}\n\n${effectiveText}`
+      );
+      setCopyStatus("text");
+      window.setTimeout(() => setCopyStatus(null), 1800);
+    } catch {
+      setErrorMsg("Could not copy passage text to clipboard.");
+    }
+  };
 
   useEffect(() => {
     return () => stopEpochAudioPreview();
@@ -648,6 +685,31 @@ export function HistoricalEpochComparator({
                 className="hidden"
               />
             </label>
+            <button
+              type="button"
+              onClick={() => void handleCopyComparisonLink()}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+            >
+              {copyStatus === "link" ? (
+                <Check className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
+              ) : (
+                <Link2 className="h-3.5 w-3.5" />
+              )}
+              <span>{copyStatus === "link" ? "Link Copied" : "Copy Link"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyComparisonText()}
+              disabled={!effectiveText.trim()}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] disabled:opacity-50"
+            >
+              {copyStatus === "text" ? (
+                <Check className="h-3.5 w-3.5 text-[var(--ui-accent)]" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+              <span>{copyStatus === "text" ? "Text Copied" : "Copy Text"}</span>
+            </button>
           </div>
         </div>
 
@@ -872,6 +934,13 @@ export function HistoricalEpochComparator({
                           <span>Preview {ep.shortName} ({selectedMode})</span>
                         </>
                       )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAcademyTab("mode_lab")}
+                      className="inline-flex min-h-[34px] items-center rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)]"
+                    >
+                      Dorian vs Phrygian
                     </button>
                   </div>
                 </div>

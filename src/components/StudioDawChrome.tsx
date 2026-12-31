@@ -107,6 +107,7 @@ export function StudioDawModeBar(props: {
   onToggleFocusScore?: () => void;
   barCount?: number;
   keyModeLabel?: string;
+  onOpenShortcuts?: () => void;
 }) {
   const {
     mode,
@@ -129,6 +130,7 @@ export function StudioDawModeBar(props: {
     onToggleFocusScore,
     barCount,
     keyModeLabel,
+    onOpenShortcuts,
   } = props;
 
   const hasDrawerControls = Boolean(
@@ -291,9 +293,19 @@ export function StudioDawModeBar(props: {
           {barCount || keyModeLabel ? " · " : ""}
           {sceneCount} {sceneCount === 1 ? "scene" : "scenes"} ·{" "}
           {hasLyriaAudio ? "Lyria 3 saved" : "Score ready"}
-          <span className="hidden lg:inline text-[var(--ui-ink-muted)]">
-            {" "}· Space: Play/Pause
-          </span>
+          {onOpenShortcuts ? (
+            <button
+              type="button"
+              onClick={onOpenShortcuts}
+              className="hidden lg:inline ml-1.5 text-[var(--ui-ink-muted)] hover:text-[var(--ui-accent)] hover:underline"
+            >
+              · Keys (?)
+            </button>
+          ) : (
+            <span className="hidden lg:inline text-[var(--ui-ink-muted)]">
+              {" "}· Space: Play/Pause
+            </span>
+          )}
         </span>
       </div>
     </div>

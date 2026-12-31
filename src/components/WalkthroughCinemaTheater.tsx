@@ -95,8 +95,8 @@ const WALKTHROUGH_ACTS: WalkthroughAct[] = [
   {
     id: "act2-ensemble",
     index: "02",
-    title: "Living Ensemble & Voices",
-    subtitle: "Seventeen musical traditions and casts in six languages",
+    title: "Church Modes & Ensemble",
+    subtitle: "Seventeen musical traditions, Dorian vs Phrygian, and orchestral casting",
     durationLabel: "0:26 · 4 Scenes",
     shotLabels: [
       "I. Sunlit Chamber Rehearsal",
@@ -109,7 +109,7 @@ const WALKTHROUGH_ACTS: WalkthroughAct[] = [
     posterSrc: venueRehearsalEnsemble.src,
     voicePersona: WALKTHROUGH_NARRATOR_VOICE,
     transcripts: {
-      en: "Music alone is only half the theater. Listen as seventeen distinct musical traditions—from Baroque chamber strings to midnight jazz noir—cast their own authentic instruments automatically, while up to sixteen character voices step forward to speak your lines or sing them aloud in six European languages.",
+      en: "Music alone is only half the story. Explore seventeen distinct musical traditions—from Baroque chamber strings to midnight jazz noir—and step into the Academy to compare Dorian and Phrygian church modes across all sixty-six books of the complete KJV Bible, rendered up to 256 measures per scene.",
       nl: "Muziek alleen is slechts de helft van het theater. Luister hoe zeventien muzikale tradities automatisch hun authentieke instrumenten bezetten, terwijl zestien karakterstemmen uw tekst spreken of zingen in zes talen.",
       de: "Musik allein ist nur die halbe Bühne. Hören Sie, wie siebzehn musikalische Traditionen automatisch ihre authentischen Instrumente besetzen, während bis zu sechzehn Rollenstimmen Ihren Text in sechs Sprachen sprechen oder singen.",
       fr: "La musique seule n'est que la moitié du théâtre. Écoutez dix-sept traditions musicales réunir automatiquement leurs véritables instruments, tandis que jusqu'à seize voix interprètent ou chantent vos répliques en six langues.",
@@ -136,7 +136,7 @@ const WALKTHROUGH_ACTS: WalkthroughAct[] = [
     posterSrc: venueDramaticStage.src,
     voicePersona: WALKTHROUGH_NARRATOR_VOICE,
     transcripts: {
-      en: "Step behind the curtain to study the hidden emotional architecture of every scene, trace how dramatic pressure gathers and resolves, and preserve every score and rehearsal take in your own private archive. Admission is complimentary with your Google account—the house is open whenever you are ready to begin.",
+      en: "Step behind the curtain to study the hidden emotional architecture of every scene, jump cleanly between chapters and measures with Resume Last Work continuity, and preserve scores and archives up to 2 GiB in your private Vault. Admission is complimentary with your Google account—the house is open whenever you are ready to begin.",
       nl: "Stap achter het doek om de verborgen emotionele architectuur van elke scène te bestuderen, zie hoe dramatische spanning zich opbouwt en oplost, en bewaar elke partituur veilig in uw eigen privéarchief.",
       de: "Treten Sie hinter den Vorhang, um die verborgene emotionale Architektur jeder Szene zu studieren, verfolgen Sie, wie dramatische Spannung wächst und sich löst, und bewahren Sie jede Partitur sicher in Ihrem persönlichen Archiv.",
       fr: "Passez côté coulisses pour observer l'architecture émotionnelle de chaque scène, suivre comment la tension dramatique s'élève puis se dénoue, et conserver chaque partition dans vos archives privées.",
@@ -602,10 +602,11 @@ export function WalkthroughCinemaTheater() {
                   Welcome to MPN Conservatory
                 </h3>
                 <p className="mt-4 max-w-xl text-xs leading-relaxed text-white/75 sm:text-sm">
-                  Analyze written plays and screenplays, orchestrate across
-                  seventeen musical traditions, and hear sixteen dramatic voices
-                  in six languages—preserved privately under your Google account
-                  at no cost.
+                  Score full plays and the complete 66-book KJV Bible across
+                  seventeen musical traditions, compare Dorian vs Phrygian in
+                  the Academy, conduct up to 256-bar scores with keyboard
+                  shortcuts, and archive up to 2 GiB per file in your private
+                  Vault.
                 </p>
                 <div className="mt-7 flex flex-wrap items-center justify-center gap-3.5">
                   {user ? (

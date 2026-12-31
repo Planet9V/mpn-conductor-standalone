@@ -88,7 +88,7 @@ export function PWAInstallButton() {
                 </li>
                 <li className="text-[11px] text-[var(--ui-ink-muted)]">
                   Launches full-screen with touch ergonomics, live engraved
-                  scores, Voice Lab, and cached studio renders—no App Store
+                  scores, Academy study, and cached studio renders—no App Store
                   required.
                 </li>
               </ol>

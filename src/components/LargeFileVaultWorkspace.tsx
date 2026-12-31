@@ -896,7 +896,7 @@ export function LargeFileVaultWorkspace() {
               </h2>
               <p className="mt-0.5 text-xs text-[var(--ui-ink-secondary)]">
                 Drag and drop files here or browse. Supports WAV, MP3, FLAC, OGG, M4A,
-                MP4, WebM, MOV, PNG, JPG, WebP, PDF, MIDI, and TXT (up to 500 MB per file).
+                MP4, WebM, MOV, PNG, JPG, WebP, PDF, MIDI, and TXT (up to 2 GiB per file).
               </p>
             </div>
           </div>
@@ -1126,9 +1126,21 @@ export function LargeFileVaultWorkspace() {
               </div>
               <p className="mx-auto mt-1 max-w-md text-xs text-[var(--ui-ink-secondary)]">
                 Upload large orchestral masters, concert films, stage visuals, or master
-                score PDFs above. Generated Observatory concert films and stage visuals also
+                score PDFs above. Generated Studio concert films and stage visuals also
                 back up here automatically when you are signed in.
               </p>
+              {(searchQuery.trim() !== "" || activeCategory !== "all") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setActiveCategory("all");
+                  }}
+                  className="mt-4 inline-flex min-h-[34px] items-center rounded border border-[var(--ui-accent)] bg-[var(--ui-bg)] px-3.5 text-xs font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
+                >
+                  Clear search &amp; filter
+                </button>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-[var(--ui-border)]">

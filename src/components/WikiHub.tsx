@@ -25,6 +25,7 @@ import {
   saveRoadmapProgress,
 } from "@/lib/firestore-service";
 import venueConservatoryLibrary from "@/assets/images/venue_conservatory_library_1797284766454.jpg";
+import { UserGuidePanel } from "@/components/UserGuidePanel";
 
 export interface RepoDocumentItem {
   slug: string;
@@ -33,7 +34,15 @@ export interface RepoDocumentItem {
   content: string;
 }
 
-type WikiTab = "papers" | "docs" | "audit" | "glossary" | "swot" | "roadmap" | "modal_history";
+type WikiTab =
+  | "papers"
+  | "docs"
+  | "audit"
+  | "glossary"
+  | "swot"
+  | "roadmap"
+  | "modal_history"
+  | "user_guide";
 
 const DOMAINS: Array<"All" | GlossaryDomain> = [
   "All",
@@ -145,7 +154,8 @@ export function WikiHub({ repoDocs }: { repoDocs: RepoDocumentItem[] }) {
     },
     { id: "swot", numeral: "V", label: "PhD Review & SWOT" },
     { id: "roadmap", numeral: "VI", label: `Roadmap (${totalHours}h)` },
-    { id: "modal_history", numeral: "VII", label: "Ecclesiastical & Modal History" },
+    { id: "modal_history", numeral: "VII", label: "Modal History" },
+    { id: "user_guide", numeral: "VIII", label: "User Guide & Examples" },
   ];
 
   return (
@@ -193,14 +203,32 @@ export function WikiHub({ repoDocs }: { repoDocs: RepoDocumentItem[] }) {
             <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#d4d4d8] sm:text-base">
               Primary McKenney–Lacan theoretical monographs, RSCH research
               manuscripts, formal policy audits, the 56-term cross-referenced
-              codex, and PhD committee peer review—open freely without sign-in.
+              codex, PhD committee peer review, and the hands-on User Guide &amp;
+              Examples—open freely without sign-in.
             </p>
+            <div className="mt-5 flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setActiveTab("user_guide")}
+                className="inline-flex items-center gap-2 border border-white/30 bg-white/10 px-4 py-2 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white hover:text-[#0c0d10]"
+              >
+                <span>Open User Guide &amp; Examples</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+              <Link
+                href="/epochs"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-white/75 hover:text-white"
+              >
+                <span>Visit Church Music Academy</span>
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
           </div>
 
           {/* Integrated Architectural Navigation Rail */}
           <nav
             aria-label="Reference archive sections"
-            className="flex flex-wrap gap-x-7 gap-y-2 border-t border-white/15 pt-4"
+            className="flex flex-wrap gap-x-5 gap-y-2 border-t border-white/15 pt-4"
           >
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
@@ -233,6 +261,9 @@ export function WikiHub({ repoDocs }: { repoDocs: RepoDocumentItem[] }) {
           ===================================================================== */}
       <section className="w-full bg-white py-16 text-[#141416] sm:py-20 lg:py-24">
         <div className="mx-auto max-w-[1320px] px-6 sm:px-8 lg:px-10">
+          {/* TAB 8: User Guide & Examples */}
+          {activeTab === "user_guide" && <UserGuidePanel />}
+
           {/* TAB 7: Ecclesiastical & Modal History */}
           {activeTab === "modal_history" && (
             <div key="tab-modal-history" className="tab-crossfade space-y-12">

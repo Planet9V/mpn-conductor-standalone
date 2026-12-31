@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { GLOSSARY_ENTRIES, type GlossaryDomain } from "@/lib/reference-data";
 
 const DOMAINS: Array<"All" | GlossaryDomain> = [
@@ -39,6 +40,20 @@ export function ReferenceDictionary() {
           <h1 className="font-display mt-1 text-3xl font-semibold text-[var(--ui-ink)]">
             56-Term Musical Psychometric Dictionary
           </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
+          <Link
+            href="/wiki"
+            className="border-b border-[var(--ui-accent)] pb-0.5 text-[var(--ui-accent)] hover:opacity-80"
+          >
+            User Guide &amp; Wiki →
+          </Link>
+          <Link
+            href="/epochs"
+            className="border-b border-[var(--ui-border-strong)] pb-0.5 text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
+          >
+            Academy (Modes &amp; Eras) →
+          </Link>
         </div>
       </div>
 

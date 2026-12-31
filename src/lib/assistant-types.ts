@@ -76,6 +76,7 @@ export type AssistantAction =
         | "/studio"
         | "/mpn-conductor"
         | "/scripts"
+        | "/epochs"
         | "/voice-lab"
         | "/vault"
         | "/pricing"
@@ -116,6 +117,7 @@ export const ALLOWED_ASSISTANT_PATHS = new Set<string>([
   "/studio",
   "/mpn-conductor",
   "/scripts",
+  "/epochs",
   "/voice-lab",
   "/vault",
   "/pricing",

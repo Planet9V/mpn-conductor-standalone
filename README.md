@@ -18,6 +18,22 @@
 
 ---
 
+## Current Web App Guide (Quick Start & Key Limits)
+
+For full step-by-step directions, worked examples, keyboard shortcuts, and route maps, see **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** or open **Wiki → Tab VIII: User Guide & Examples (`/wiki`)** inside the app (no sign-in required).
+
+- **Navigation**: Desktop `Studio · Wizard · Scripts · Academy · Vault` · Mobile `Studio · Scripts · Academy · Vault` (*Voice Lab is paused from primary nav; underlying code remains intact.*)
+- **Complete KJV Bible (`/scripts`)**: All 66 books, 1,189 chapters, and 31,102 verses embedded locally with zero truncation, `Prev`/`Next` + arrow-key auto-centered chapter jump strip, **Recently Opened** strip, and direct handoff to the Academy.
+- **Church Music Evolution & Modal Academy (`/epochs`)**: 3 tabs — **1. Chronological Timeline**, **2. Mode Lab: Dorian vs Phrygian** (e.g., *Philippians 2:5–11*), and **3. Compare a Book** (sticky era headers, `Expand full chapter`, `Dorian vs Phrygian` jump, `Copy Link`, `Copy Text`, `Conduct This Epoch`).
+- **4-Step Wizard (`/mpn-conductor`)**: Historical Epoch & Church Mode quick-presets, `Music Only` default, and `4–256` bars (`96/128/192/256` presets).
+- **Studio (`/studio`)**: Collapsible left/right inspector drawers, `Focus Score`, auto-scrolling Measure Range Jumper, **Resume Last Work** ribbon, and keyboard shortcuts (`Space`, `←`/`[`, `→`/`]`, `Esc`, `?`).
+- **Vault (`/vault`)**: **2 GiB / file** Cloud Storage (**126.6 MiB** chunked cloud profile fallback), one-click Copy OT / NT / Full KJV Bible, sorting (`Newest` / `Largest` / `Name`), and `Clear search & filter`.
+- **Extended Backend Limits**: `maxDuration = 300s`, up to **256 bars**, **2M chars / 200 scenes / 32 actors / 2,000 lines** play import, **16k chars / 12 beats** Lyria prompt.
+- **Legacy Redirects**: `/observatory` & `/studio-mockups` → `/studio`, `/plans` → `/pricing`, `/wizard` → `/mpn-conductor`.
+- **Unit Tests**: `npx --yes tsx --test src/lib/historical-epochs.test.ts src/lib/limits-and-library.test.ts src/lib/workspace-shortcuts.test.ts src/lib/workspace-resume.test.ts` (21 tests).
+
+---
+
 ## The Vision
 
 **What if human psychology could be heard?**

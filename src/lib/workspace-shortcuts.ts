@@ -149,3 +149,86 @@ export function saveDrawerPrefs(prefs: DrawerLayoutPrefs): void {
     // Ignore storage quota/privacy failures
   }
 }
+
+export type StudioShortcutAction =
+  | "toggle_play"
+  | "exit_focus"
+  | "prev_measure"
+  | "next_measure"
+  | "toggle_shortcuts"
+  | null;
+
+interface ShortcutKeyEventLike {
+  key: string;
+  code?: string;
+  repeat?: boolean;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  defaultPrevented?: boolean;
+  target?: {
+    tagName?: string;
+    isContentEditable?: boolean;
+    getAttribute?: (name: string) => string | null;
+    closest?: (selector: string) => unknown;
+  } | null;
+}
+
+function isInteractiveShortcutTarget(
+  target: ShortcutKeyEventLike["target"]
+): boolean {
+  if (!target) return false;
+  const tag = (target.tagName || "").toUpperCase();
+  if (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    tag === "OPTION" ||
+    tag === "BUTTON" ||
+    tag === "SUMMARY"
+  ) {
+    return true;
+  }
+  if (tag === "A" && target.getAttribute?.("href")) return true;
+  if (target.isContentEditable) return true;
+  const role = (target.getAttribute?.("role") || "").toLowerCase();
+  if (
+    role === "textbox" ||
+    role === "combobox" ||
+    role === "searchbox" ||
+    role === "listbox" ||
+    role === "button" ||
+    role === "slider"
+  ) {
+    return true;
+  }
+  if (
+    typeof target.closest === "function" &&
+    target.closest(
+      'input, textarea, select, button, a[href], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="dialog"] input, [role="dialog"] textarea'
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function getStudioShortcutAction(
+  event: ShortcutKeyEventLike
+): StudioShortcutAction {
+  if (event.defaultPrevented || event.repeat) return null;
+  if (event.metaKey || event.ctrlKey || event.altKey) return null;
+
+  if (event.key === "Escape") {
+    return "exit_focus";
+  }
+
+  if (isInteractiveShortcutTarget(event.target)) return null;
+
+  if (event.code === "Space" || event.key === " ") return "toggle_play";
+  if (event.key === "[" || event.key === "ArrowLeft") return "prev_measure";
+  if (event.key === "]" || event.key === "ArrowRight") return "next_measure";
+  if (event.key === "?") return "toggle_shortcuts";
+
+  return null;
+}

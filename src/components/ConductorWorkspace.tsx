@@ -39,11 +39,12 @@ import { MeasureRangeJumper } from "@/components/MeasureRangeJumper";
 import {
   loadDrawerPrefs,
   saveDrawerPrefs,
-  shouldIgnoreTransportSpaceKey,
+  getStudioShortcutAction,
 } from "@/lib/workspace-shortcuts";
 import { recordLastWork } from "@/lib/workspace-resume";
 import { ResumeWorkRibbon } from "@/components/ResumeWorkRibbon";
 import { StudioDeckHeader } from "@/components/StudioDeckHeader";
+import { StudioShortcutsModal } from "@/components/StudioShortcutsModal";
 import { useAuth, useStudio } from "@/context/AppProviders";
 import { HelpTip, HelpTipInfoButton } from "@/components/HelpTip";
 import { normalizePlayCacheKey } from "@/lib/studio-session-cache";
@@ -283,6 +284,7 @@ export function ConductorWorkspace() {
   const [showAuditLog, setShowAuditLog] = useState(false);
   const [auditRecords, setAuditRecords] = useState<GenerationAuditRecord[]>([]);
   const [scorePopoutOpen, setScorePopoutOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [instrumentModalOpen, setInstrumentModalOpen] = useState(false);
   const [instrumentModalActorId, setInstrumentModalActorId] = useState<
     string | null
@@ -1368,30 +1370,6 @@ export function ConductorWorkspace() {
     setAudioCurrentTime(0);
     engineRef.current?.stop();
   }, []);
-
-  // Safe global Spacebar Play / Stop transport shortcut (ignored inside inputs, selects, buttons, editors)
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        shouldIgnoreTransportSpaceKey({
-          key: event.key,
-          code: event.code,
-          repeat: event.repeat,
-          metaKey: event.metaKey,
-          ctrlKey: event.ctrlKey,
-          altKey: event.altKey,
-          defaultPrevented: event.defaultPrevented,
-          target: event.target as HTMLElement | null,
-        })
-      ) {
-        return;
-      }
-      event.preventDefault();
-      toggleTransport();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggleTransport]);
 
   const seekToRatio = useCallback(
     (ratio: number) => {
@@ -2789,6 +2767,61 @@ export function ConductorWorkspace() {
       }
     }
   };
+
+  // Safe global Studio shortcuts (Space, Arrows/[, ], Esc, ?)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const action = getStudioShortcutAction({
+        key: event.key,
+        code: event.code,
+        repeat: event.repeat,
+        metaKey: event.metaKey,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        defaultPrevented: event.defaultPrevented,
+        target: event.target as HTMLElement | null,
+      });
+      if (!action) return;
+      if (action === "exit_focus") {
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+        } else if (isScoreFocused && !scorePopoutOpen && !psychometricDrawer.open && !instrumentModalOpen) {
+          setLeftDrawerOpen(true);
+          setRightDrawerOpen(true);
+          setSetupCardOpen(true);
+          setProductionCardOpen(true);
+          setPinScoreSplit(true);
+          saveDrawerPrefs({ leftDrawerOpen: true, rightDrawerOpen: true });
+        }
+        return;
+      }
+      if (action === "toggle_play") {
+        event.preventDefault();
+        toggleTransport();
+      } else if (action === "prev_measure") {
+        event.preventDefault();
+        handleSeekMeasure(Math.max(0, activeVisualMeasure - 1));
+      } else if (action === "next_measure") {
+        event.preventDefault();
+        handleSeekMeasure(Math.min(Math.max(0, score.barCount - 1), activeVisualMeasure + 1));
+      } else if (action === "toggle_shortcuts") {
+        event.preventDefault();
+        setShortcutsOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    toggleTransport,
+    handleSeekMeasure,
+    activeVisualMeasure,
+    score.barCount,
+    isScoreFocused,
+    shortcutsOpen,
+    scorePopoutOpen,
+    psychometricDrawer.open,
+    instrumentModalOpen,
+  ]);
   const activeGenerationTitle =
     activeGenerationMode === "both"
       ? "Staging Full Play (Music + Voices)"
@@ -3112,6 +3145,7 @@ export function ConductorWorkspace() {
         onToggleFocusScore={toggleFocusScore}
         barCount={score.barCount}
         keyModeLabel={`${score.keyRoot} ${score.mode}`}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
       />
 
       {/* DEDICATED MOBILE STACKED WORKSPACE TABS (< 1024px) */}
@@ -5041,6 +5075,11 @@ export function ConductorWorkspace() {
         onClose={() =>
           setPsychometricDrawer((prev) => ({ ...prev, open: false }))
         }
+      />
+
+      <StudioShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
       />
 
       {/* DISC Compatibility & Live Timbre Audition Studio (Feature Parity with Wizard) */}

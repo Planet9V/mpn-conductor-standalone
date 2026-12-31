@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Compass, Music, Wand2, BookOpen, Mic, FolderOpen, Mail } from "lucide-react";
+import { Compass, Music, Wand2, BookOpen, GraduationCap, FolderOpen, Mail } from "lucide-react";
 import {
   APP_NAME,
   APP_VERSION,
@@ -11,7 +11,7 @@ const QUICK_ROUTES = [
   { href: "/studio", label: "Conductor Studio", icon: Music },
   { href: "/mpn-conductor", label: "4-Step Wizard", icon: Wand2 },
   { href: "/scripts", label: "Script Library", icon: BookOpen },
-  { href: "/voice-lab", label: "Voice Lab", icon: Mic },
+  { href: "/epochs", label: "Academy", icon: GraduationCap },
   { href: "/vault", label: "File Vault", icon: FolderOpen },
 ];
 

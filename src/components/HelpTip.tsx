@@ -264,7 +264,7 @@ export function HelpTipModeToggle({
 
 /**
  * Clean workspace utility ribbon displaying the obvious 3-way Tips toggle bar
- * on pages that don't host the Studio DAW Mode Bar (Wizard, Voice Lab, Scripts, Vault).
+ * on pages that don't host the Studio DAW Mode Bar (Wizard, Academy, Scripts, Vault).
  */
 export function WorkspaceTipsBar({
   workspaceLabel,

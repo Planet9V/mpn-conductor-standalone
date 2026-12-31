@@ -284,13 +284,13 @@ export const HELP_TIPS_REGISTRY = {
     id: "studio.transport.play",
     domain: "studio",
     title: "Play / Pause Active Scene",
-    brief: "Start or pause synchronized score playback and rendered audio for this scene.",
+    brief: "Start or pause synchronized score playback (Space). Use ←/[ and →/] to step measures, Esc to exit focus, and ? for all shortcuts.",
     theory:
-      "Drives the live score playhead across measures so you can hear how psychometrics, articulation, and cast voices align beat-by-beat.",
+      "Drives the live score playhead across measures so you can hear how psychometrics, articulation, and cast voices align beat-by-beat. The measure range jumper auto-scrolls to follow playback.",
     theoryTag: "Transport",
     shortcut: "Space",
     guidePrompt:
-      "What audio source is currently playing in my Studio transport, and how do I switch between score synth and Lyria?",
+      "What audio source is currently playing in my Studio transport, and what keyboard shortcuts are available?",
   },
   "studio.transport.stop": {
     id: "studio.transport.stop",
@@ -377,9 +377,9 @@ export const HELP_TIPS_REGISTRY = {
     id: "studio.barCount",
     domain: "studio",
     title: "Scene Measure Length",
-    brief: "Set how many engraved measures span the active scene.",
+    brief: "Set how many engraved measures span the active scene (4 to 256 bars).",
     theory:
-      "Controls pacing and phrase breathing room: more bars stretch dialogue cues across broader symphonic arcs; fewer bars tighten dramatic compression.",
+      "Controls pacing and phrase breathing room: choose 96, 128, 192, or 256 bars for extended symphonic arcs, or shorter lengths for tight dramatic compression.",
     theoryTag: "Form & Pacing",
     guidePrompt:
       "What measure count works best for the number of dialogue lines in my active scene?",
@@ -685,13 +685,13 @@ export const HELP_TIPS_REGISTRY = {
   "wizard.palette": {
     id: "wizard.palette",
     domain: "wizard",
-    title: "Musical Palette & Mood",
-    brief: "Set genre, tonal center, meter, and calculus authority before compilation.",
+    title: "Musical Palette, Epoch & Mode Presets",
+    brief: "Apply Historical Epoch or Church Mode quick-presets, choose genre, key, meter, and length (up to 256 bars).",
     theory:
-      "Establishes the global sonic world of your production—every scene can later be refined individually inside the Studio.",
+      "Establishes the global sonic world with Music Only as the default render mode—every scene can later be refined individually inside the Studio.",
     theoryTag: "Orchestration",
     guidePrompt:
-      "Recommend a musical palette (genre, key, meter) that fits the dramatic tone of my play.",
+      "Recommend a Historical Epoch or musical palette (genre, key, meter) that fits the dramatic tone of my play.",
   },
 
   // =========================================================================
@@ -748,24 +748,24 @@ export const HELP_TIPS_REGISTRY = {
   "library.canonical": {
     id: "library.canonical",
     domain: "library",
-    title: "Canonical Conservatory Plays",
-    brief: "Load curated Shakespeare and dramatic presets pre-configured with cast psychometrics.",
+    title: "Canonical Plays & Complete KJV Bible",
+    brief: "Browse curated plays, Recently Opened works, and all 66 books of the complete KJV Bible (1,189 chapters, 31,102 verses).",
     theory:
-      "Great starting templates to explore multi-act continuity, catastrophe cusps, and orchestral genre transformations.",
+      "No text is truncated. Use Prev/Next or arrow keys on the chapter jump strip (auto-centered), or hand any book and chapter directly to the Academy.",
     theoryTag: "Repertoire",
     guidePrompt:
-      "Which canonical play preset is best for exploring strong dramatic tension and multi-character counterpoint?",
+      "How do I open a full KJV Bible chapter and compare it across eras in the Academy?",
   },
   "vault.uploads": {
     id: "vault.uploads",
     domain: "vault",
     title: "Large File & Media Vault",
-    brief: "Upload full-length manuscripts, rehearsal audio, or stems for persistent storage.",
+    brief: "Store manuscripts, stems, or exports up to 2 GiB per file (126.6 MiB chunked cloud profile fallback).",
     theory:
-      "Handles large media securely in cloud storage with resumable progress and direct Studio playback links.",
+      "Includes one-click Copy OT, Copy NT, and Copy Full KJV Bible buttons, Newest/Largest/Name sorting, and Clear search & filter on empty results.",
     theoryTag: "Media Vault",
     guidePrompt:
-      "What kinds of files should I store in the File Vault versus the Script Library?",
+      "What file size limits apply in the Vault, and how do I copy the complete KJV Bible into it?",
   },
   "vault.exports": {
     id: "vault.exports",
@@ -777,6 +777,43 @@ export const HELP_TIPS_REGISTRY = {
     theoryTag: "Export Formats",
     guidePrompt:
       "Explain the differences between exporting MIDI, MusicXML, PDF, and rendered audio stems.",
+  },
+
+  // =========================================================================
+  // CHURCH MUSIC EVOLUTION & MODAL ACADEMY
+  // =========================================================================
+  "academy.timeline": {
+    id: "academy.timeline",
+    domain: "library",
+    title: "Chronological Musical Timeline",
+    brief: "Trace sacred and liturgical music across six historical eras, from Ancient Greek tetrachords to Modern Modal.",
+    theory:
+      "Shows how tuning systems, modal finals, and polyphonic rules evolved into functional major/minor tonality and modern harmonic color.",
+    theoryTag: "Modal History",
+    guidePrompt:
+      "Summarize how Gregorian church modes evolved into Renaissance polyphony and Baroque tonality.",
+  },
+  "academy.modeLab": {
+    id: "academy.modeLab",
+    domain: "library",
+    title: "Mode Lab: Dorian vs Phrygian",
+    brief: "Audition Dorian and Phrygian side-by-side with live audio previews and liturgical notes.",
+    theory:
+      "Illustrates how the raised 6th of Dorian evokes steadfast resolve while the lowered 2nd half-step drop of Phrygian imparts penitential humility (e.g., Philippians 2:5–11).",
+    theoryTag: "Church Modes",
+    guidePrompt:
+      "Explain the interval and emotional difference between Dorian and Phrygian on Philippians 2:5–11.",
+  },
+  "academy.compare": {
+    id: "academy.compare",
+    domain: "library",
+    title: "Compare a Book Across Eras",
+    brief: "Read full Bible chapters side-by-side with sticky era headers, Expand full chapter, Copy Link, and Copy Text.",
+    theory:
+      "Click Dorian vs Phrygian to jump straight to the classic contrast, or Conduct This Epoch to launch the Studio pre-seeded with the active passage.",
+    theoryTag: "Comparative Analysis",
+    guidePrompt:
+      "How do I share an Academy comparison link or send a passage straight into Studio?",
   },
 } as const satisfies Record<string, HelpTipEntry>;
 

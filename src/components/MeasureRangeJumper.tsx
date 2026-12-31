@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import {
   buildMeasureWindows,
   findActiveMeasureWindowIndex,
@@ -25,12 +25,21 @@ export function MeasureRangeJumper({
     [barCount, effectiveWindowSize]
   );
 
-  if (windows.length <= 1) return null;
-
   const activeIdx = findActiveMeasureWindowIndex(
     windows,
     currentMeasure0Based + 1
   );
+  const activeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    activeBtnRef.current?.scrollIntoView({
+      inline: "center",
+      block: "nearest",
+      behavior: "smooth",
+    });
+  }, [activeIdx, barCount]);
+
+  if (windows.length <= 1) return null;
 
   return (
     <div
@@ -48,6 +57,7 @@ export function MeasureRangeJumper({
           return (
             <button
               key={win.label}
+              ref={isActive ? activeBtnRef : undefined}
               type="button"
               onClick={() => onJumpToRatio(Math.max(0, Math.min(0.995, ratio)))}
               aria-current={isActive ? "true" : undefined}
