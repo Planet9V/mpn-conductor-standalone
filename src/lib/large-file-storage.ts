@@ -24,9 +24,9 @@ import { handleFirestoreError, OperationType } from "./firestore-service";
 
 const PROFILE_FILES_COLLECTION = "profileFiles";
 const CHUNK_BYTE_SIZE = 491_520; // 480 KiB per native Firestore Bytes chunk (< 512 KiB rule cap)
-export const MAX_FIRESTORE_CHUNKS = 132; // ~63.3 MiB fallback cap
+export const MAX_FIRESTORE_CHUNKS = 264; // ~126.6 MiB fallback cap
 export const MAX_FIRESTORE_CHUNKED_BYTES = CHUNK_BYTE_SIZE * MAX_FIRESTORE_CHUNKS;
-export const MAX_FIREBASE_STORAGE_BYTES = 500 * 1024 * 1024; // 500 MiB via Cloud Storage
+export const MAX_FIREBASE_STORAGE_BYTES = 2 * 1024 * 1024 * 1024; // 2 GiB via Cloud Storage
 
 export type VaultFileCategory =
   | "audio_master"

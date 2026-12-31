@@ -22,7 +22,6 @@ import {
   Loader2,
   Maximize2,
   Mic2,
-  Minimize2,
   Music,
   Pause,
   Play,
@@ -36,6 +35,15 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { MeasureRangeJumper } from "@/components/MeasureRangeJumper";
+import {
+  loadDrawerPrefs,
+  saveDrawerPrefs,
+  shouldIgnoreTransportSpaceKey,
+} from "@/lib/workspace-shortcuts";
+import { recordLastWork } from "@/lib/workspace-resume";
+import { ResumeWorkRibbon } from "@/components/ResumeWorkRibbon";
+import { StudioDeckHeader } from "@/components/StudioDeckHeader";
 import { useAuth, useStudio } from "@/context/AppProviders";
 import { HelpTip, HelpTipInfoButton } from "@/components/HelpTip";
 import { normalizePlayCacheKey } from "@/lib/studio-session-cache";
@@ -87,6 +95,19 @@ import {
   saveUserScript,
   type SavedPlayScript,
 } from "@/lib/firestore-service";
+import { UnifiedWorkSelector } from "@/components/UnifiedWorkSelector";
+import { VoiceMusicPairingStrip } from "@/components/VoiceMusicPairingStrip";
+import {
+  mergeCloudAndLocalScripts,
+  parseConductorLaunchParams,
+} from "@/lib/repertoire-catalog";
+import {
+  buildPlayFromKjvPassage,
+  findBibleBookByIdOrSlug,
+  getOfflineLandmarkChapter,
+  type KjvChapterResult,
+} from "@/lib/bible-corpus";
+import { findChurchMode, findHistoricalEpoch } from "@/lib/historical-epochs";
 import {
   MPNPlaybackEngine,
   renderScoreToWavDataUrl,
@@ -206,7 +227,46 @@ export function ConductorWorkspace() {
   const [dawMode, setDawMode] = useState<StudioDawMode>("compose");
   const [pinScoreSplit, setPinScoreSplit] = useState(true);
 
-  // Collapsible studio cards & disclosures (Steve Jobs calm canvas discipline)
+  // Collapsible desktop inspector drawers (persisted) + dedicated mobile stacked pane tabs
+  const [leftDrawerOpen, setLeftDrawerOpen] = useState(true);
+  const [rightDrawerOpen, setRightDrawerOpen] = useState(true);
+  const [mobilePane, setMobilePane] = useState<
+    "score" | "setup" | "produce" | "review"
+  >("score");
+
+  useEffect(() => {
+    const isWide = window.innerWidth >= 1280;
+    const saved = loadDrawerPrefs({
+      leftDrawerOpen: isWide,
+      rightDrawerOpen: isWide,
+    });
+    const raf = window.requestAnimationFrame(() => {
+      setLeftDrawerOpen(saved.leftDrawerOpen);
+      setRightDrawerOpen(saved.rightDrawerOpen);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
+
+  const toggleLeftDrawer = useCallback(() => {
+    setLeftDrawerOpen((prev) => {
+      const next = !prev;
+      saveDrawerPrefs({ leftDrawerOpen: next, rightDrawerOpen });
+      if (next) setSetupCardOpen(true);
+      return next;
+    });
+  }, [rightDrawerOpen]);
+
+  const toggleRightDrawer = useCallback(() => {
+    setRightDrawerOpen((prev) => {
+      const next = !prev;
+      saveDrawerPrefs({ leftDrawerOpen, rightDrawerOpen: next });
+      setPinScoreSplit(next);
+      if (next) setScoreCardOpen(true);
+      return next;
+    });
+  }, [leftDrawerOpen]);
+
+  // Collapsible studio cards & disclosures (calm canvas discipline)
   const [setupCardOpen, setSetupCardOpen] = useState(true);
   const [productionCardOpen, setProductionCardOpen] = useState(true);
   const [scoreCardOpen, setScoreCardOpen] = useState(true);
@@ -250,6 +310,16 @@ export function ConductorWorkspace() {
       window.removeEventListener("storage", onStorage);
     };
   }, []);
+
+  useEffect(() => {
+    if (!studio.title?.trim()) return;
+    recordLastWork({
+      kind: "score",
+      title: studio.title,
+      subtitle: `${studio.keyRoot} · ${studio.barCount} bars`,
+      href: "/studio",
+    });
+  }, [studio.title, studio.keyRoot, studio.barCount]);
 
   // McKenney-Lacan Bar Inspector & Per-Character Psychometric Drawer (live A/B)
   const [inspectedCell, setInspectedCell] = useState<{
@@ -390,21 +460,139 @@ export function ConductorWorkspace() {
     []
   );
 
-  // Load user's saved plays from Firestore when signed in
+  // Load user's saved plays from Firestore when signed in, always merged with browser-local saved scripts
   useEffect(() => {
-    if (!authReady || !user?.uid) return;
+    if (!authReady) return;
     let active = true;
-    listUserScripts(user.uid)
-      .then((list) => {
-        if (active) setSavedScripts(list);
-      })
-      .catch(() => {});
+    if (user?.uid) {
+      listUserScripts(user.uid)
+        .then((list) => {
+          if (active) setSavedScripts(mergeCloudAndLocalScripts(list));
+        })
+        .catch(() => {
+          if (active) setSavedScripts(mergeCloudAndLocalScripts([]));
+        });
+    } else {
+      setSavedScripts(mergeCloudAndLocalScripts([]));
+    }
     return () => {
       active = false;
     };
   }, [authReady, user?.uid]);
 
-  const visibleSavedScripts = user ? savedScripts : [];
+  const visibleSavedScripts = savedScripts;
+
+  // Read URL launch parameters (?preset=, ?script=, ?book=&chapter=&from=&to=, ?epoch=, ?mode=)
+  const urlHandoffAppliedRef = useRef(false);
+  useEffect(() => {
+    if (urlHandoffAppliedRef.current || typeof window === "undefined") return;
+    const params = parseConductorLaunchParams(new URLSearchParams(window.location.search));
+    if (!params.preset && !params.script && !params.book && !params.epoch && !params.mode) {
+      return;
+    }
+    urlHandoffAppliedRef.current = true;
+
+    const requestedEpoch = params.epoch ? findHistoricalEpoch(params.epoch) : null;
+    const requestedMode = params.mode ? findChurchMode(params.mode) : null;
+
+    if (params.book || (params.preset && /^(ot_|nt_)/.test(params.preset))) {
+      const book = findBibleBookByIdOrSlug(params.book || params.preset);
+      if (book) {
+        const ch = params.chapter || book.defaultChapter;
+        const offline = getOfflineLandmarkChapter(book.slug, ch);
+        const applyBook = (verses: KjvChapterResult["verses"]) => {
+          const entry = buildPlayFromKjvPassage({
+            book,
+            chapter: ch,
+            verses,
+            verseStart: params.from ?? undefined,
+            verseEnd: params.to ?? undefined,
+            styleId: requestedEpoch?.styleId,
+            keyRoot: requestedMode?.keyRoot,
+          });
+          studio.loadPlayIntoStudio({
+            id: entry.id,
+            title: entry.title,
+            author: entry.author,
+            theme: entry.theme,
+            playIntro: entry.playIntro,
+            playSetting: entry.playSetting,
+            scenes: entry.scenes,
+            initialSceneIndex: 0,
+            styleId: entry.styleId,
+            keyRoot: entry.keyRoot,
+            timeSignature: entry.timeSignature,
+            singText: entry.singText,
+            vocalStyle: entry.vocalStyle,
+            psychometrics: entry.psychometrics,
+            actors: entry.actors,
+          });
+        };
+        if (offline) applyBook(offline.verses);
+        void fetch(`/api/scripture/kjv?book=${encodeURIComponent(book.slug)}&chapter=${ch}`)
+          .then((r) => r.json())
+          .then((data: KjvChapterResult) => {
+            if (Array.isArray(data?.verses) && data.verses.length > 0) {
+              applyBook(data.verses);
+            }
+          })
+          .catch(() => {});
+        return;
+      }
+    }
+
+    if (params.preset) {
+      const preset = SCENARIO_PRESETS.find((p) => p.id === params.preset);
+      if (preset) {
+        studio.loadPlayIntoStudio({
+          id: preset.id,
+          title: preset.title,
+          author: preset.author,
+          theme: preset.theme,
+          playIntro: preset.playIntro,
+          playSetting: preset.playSetting,
+          scenes: preset.scenes,
+          initialSceneIndex: 0,
+          styleId: requestedEpoch?.styleId ?? preset.styleId,
+          keyRoot: requestedMode?.keyRoot ?? preset.keyRoot,
+          timeSignature: preset.timeSignature,
+          singText: preset.singText,
+          vocalStyle: preset.vocalStyle,
+          psychometrics: preset.psychometrics,
+          actors: preset.actors,
+        });
+        return;
+      }
+    }
+
+    if (params.script) {
+      const found = mergeCloudAndLocalScripts([]).find((s) => s.id === params.script);
+      if (found) {
+        studio.loadPlayIntoStudio({
+          id: found.id,
+          title: found.title,
+          author: found.author,
+          theme: found.theme,
+          playIntro: found.playIntro,
+          playSetting: found.playSetting,
+          scenes: found.scenes,
+          initialSceneIndex: 0,
+          styleId: requestedEpoch?.styleId ?? found.styleId,
+          keyRoot: requestedMode?.keyRoot ?? found.keyRoot,
+          timeSignature: found.timeSignature,
+          singText: found.singText,
+          vocalStyle: found.vocalStyle,
+          psychometrics: found.psychometrics,
+          actors: found.actors,
+        });
+        return;
+      }
+    }
+
+    if (requestedEpoch) studio.setStyleId(requestedEpoch.styleId);
+    if (requestedMode) studio.setKeyRoot(requestedMode.keyRoot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Lock individual character voices consistently across all scenes in an Act/Play
   const canonicalActors = useMemo(() => {
@@ -1180,6 +1368,30 @@ export function ConductorWorkspace() {
     setAudioCurrentTime(0);
     engineRef.current?.stop();
   }, []);
+
+  // Safe global Spacebar Play / Stop transport shortcut (ignored inside inputs, selects, buttons, editors)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        shouldIgnoreTransportSpaceKey({
+          key: event.key,
+          code: event.code,
+          repeat: event.repeat,
+          metaKey: event.metaKey,
+          ctrlKey: event.ctrlKey,
+          altKey: event.altKey,
+          defaultPrevented: event.defaultPrevented,
+          target: event.target as HTMLElement | null,
+        })
+      ) {
+        return;
+      }
+      event.preventDefault();
+      toggleTransport();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggleTransport]);
 
   const seekToRatio = useCallback(
     (ratio: number) => {
@@ -2556,16 +2768,22 @@ export function ConductorWorkspace() {
   );
 
   const isScoreFocused =
-    (dawMode === "compose" && !setupCardOpen && scoreCardOpen) ||
-    (dawMode === "all" && !setupCardOpen && !productionCardOpen && scoreCardOpen);
+    !leftDrawerOpen && !rightDrawerOpen && scoreCardOpen;
   const toggleFocusScore = () => {
     if (isScoreFocused) {
+      setLeftDrawerOpen(true);
+      setRightDrawerOpen(true);
       setSetupCardOpen(true);
       setProductionCardOpen(true);
+      setPinScoreSplit(true);
+      saveDrawerPrefs({ leftDrawerOpen: true, rightDrawerOpen: true });
     } else {
+      setLeftDrawerOpen(false);
+      setRightDrawerOpen(false);
       setSetupCardOpen(false);
       setProductionCardOpen(false);
       setScoreCardOpen(true);
+      saveDrawerPrefs({ leftDrawerOpen: false, rightDrawerOpen: false });
       if (dawMode !== "compose" && dawMode !== "all") {
         setDawMode("compose");
       }
@@ -2593,56 +2811,63 @@ export function ConductorWorkspace() {
     .filter(Boolean)
     .join(" · ");
 
-  // DAW Mode visibility & responsive 12-column spans
+  // DAW Mode visibility & responsive 12-column spans (with collapsible desktop drawers & mobile stacked tabs)
   const showSetupCard = dawMode === "compose" || dawMode === "all";
   const showProductionCard = dawMode === "produce" || dawMode === "all";
   const showScoreCard =
     dawMode === "compose" ||
     dawMode === "all" ||
     ((dawMode === "produce" || dawMode === "analyze" || dawMode === "review") &&
-      pinScoreSplit);
+      pinScoreSplit &&
+      rightDrawerOpen);
   const showDeckCard =
     dawMode === "analyze" || dawMode === "review" || dawMode === "all";
 
-  const setupColSpanClass =
-    dawMode === "compose"
-      ? setupCardOpen && scoreCardOpen
-        ? "lg:col-span-5"
-        : "lg:col-span-12"
-      : setupCardOpen && productionCardOpen
-      ? "lg:col-span-5"
-      : !setupCardOpen && !productionCardOpen
-      ? "lg:col-span-6"
-      : "lg:col-span-12";
+  const setupColSpanClass = `${mobilePane === "setup" ? "block" : "hidden"} ${
+    leftDrawerOpen
+      ? dawMode === "compose"
+        ? setupCardOpen && scoreCardOpen
+          ? "lg:block lg:col-span-4 xl:col-span-3"
+          : "lg:block lg:col-span-12"
+        : setupCardOpen && productionCardOpen
+        ? "lg:block lg:col-span-4 xl:col-span-3"
+        : "lg:block lg:col-span-12"
+      : "lg:hidden"
+  }`;
 
-  const productionColSpanClass =
+  const productionColSpanClass = `${mobilePane === "produce" ? "block" : "hidden"} ${
     dawMode === "produce"
-      ? pinScoreSplit
-        ? "lg:col-span-7"
-        : "lg:col-span-12"
-      : setupCardOpen && productionCardOpen
-      ? "lg:col-span-7"
-      : !setupCardOpen && !productionCardOpen
-      ? "lg:col-span-6"
-      : "lg:col-span-12";
+      ? pinScoreSplit && rightDrawerOpen
+        ? "lg:block lg:col-span-7"
+        : "lg:block lg:col-span-12"
+      : leftDrawerOpen && setupCardOpen && productionCardOpen
+      ? "lg:block lg:col-span-8 xl:col-span-9"
+      : "lg:block lg:col-span-12"
+  }`;
 
-  const scoreColSpanClass =
+  const scoreColSpanClass = `${mobilePane === "score" ? "block" : "hidden"} ${
     dawMode === "compose"
-      ? setupCardOpen && scoreCardOpen
-        ? "lg:col-span-7"
-        : "lg:col-span-12"
+      ? leftDrawerOpen && setupCardOpen && scoreCardOpen
+        ? "lg:block lg:col-span-8 xl:col-span-9"
+        : "lg:block lg:col-span-12"
       : dawMode === "all"
-      ? "lg:col-span-12"
+      ? "lg:block lg:col-span-12"
       : dawMode === "produce"
-      ? "hidden lg:block lg:col-span-5"
-      : "hidden lg:block lg:col-span-5 lg:order-2";
+      ? rightDrawerOpen
+        ? "lg:block lg:col-span-5"
+        : "lg:hidden"
+      : rightDrawerOpen
+      ? "lg:block lg:col-span-5 lg:order-2"
+      : "lg:hidden"
+  }`;
 
-  const deckColSpanClass =
+  const deckColSpanClass = `${mobilePane === "review" ? "block" : "hidden"} ${
     dawMode === "all"
-      ? "lg:col-span-12"
-      : pinScoreSplit
-      ? "lg:col-span-7 lg:order-1"
-      : "lg:col-span-12";
+      ? "lg:block lg:col-span-12"
+      : pinScoreSplit && rightDrawerOpen
+      ? "lg:block lg:col-span-7 lg:order-1"
+      : "lg:block lg:col-span-12"
+  }`;
 
   const transportDurationSec = isPlayingLyriaTrack
     ? audioDuration > 0
@@ -2764,30 +2989,14 @@ export function ConductorWorkspace() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Select Play"
-              value={studio.activeScriptId ?? ""}
-              onChange={(e) => handleSelectPlayById(e.target.value)}
-              className="glow-outline-hover rounded-md border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] focus:border-[var(--ui-accent-vivid)] focus:outline-none"
-            >
-              <optgroup label="Canonical Plays">
-                {SCENARIO_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title} ({p.scenes.length}{" "}
-                    {p.scenes.length === 1 ? "scene" : "scenes"})
-                  </option>
-                ))}
-              </optgroup>
-              {visibleSavedScripts.length > 0 && (
-                <optgroup label="Your Saved Plays">
-                  {visibleSavedScripts.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+            <UnifiedWorkSelector
+              ariaLabel="Select Play or Scripture"
+              activeId={studio.activeScriptId ?? ""}
+              activeTitle={studio.title}
+              savedScripts={visibleSavedScripts}
+              onSelect={handleSelectPlayById}
+              className="glow-outline-hover"
+            />
 
             {studio.scenes.length > 1 && (
               <select
@@ -2855,8 +3064,25 @@ export function ConductorWorkspace() {
         </div>
       </div>
 
+      {/* ALWAYS-VISIBLE VOICE GENDER, REGISTER & MUSICAL EPOCH PAIRING STRIP */}
+      <VoiceMusicPairingStrip
+        title={studio.title}
+        actors={canonicalActors}
+        styleId={studio.styleId}
+        keyRoot={studio.keyRoot}
+        singText={studio.singText}
+        vocalStyle={studio.vocalStyle}
+        onChangeStyleId={(next) => studio.setStyleId(next)}
+        onChangeKeyRoot={(next) => studio.setKeyRoot(next)}
+        onChangeSingText={(next) => studio.setSingText(next)}
+        onChangeVocalStyle={(next) => studio.setVocalStyle(next)}
+        onUpdateActors={studio.setActors}
+      />
+
       {/* AUTOMATIC CLOUD SESSION CONTINUITY & SNAPSHOTS */}
       <CloudSessionsBar />
+
+      <ResumeWorkRibbon currentPath="/studio" />
 
       {/* DAW MODE-BAR: FOCUSED TASK WORKSPACES + DESKTOP SCORE SPLIT TOGGLE */}
       <StudioDawModeBar
@@ -2878,7 +3104,58 @@ export function ConductorWorkspace() {
         auditCount={auditRecords.length}
         sceneCount={studio.scenes.length}
         hasLyriaAudio={hasLyriaTrack}
+        leftDrawerOpen={leftDrawerOpen}
+        rightDrawerOpen={rightDrawerOpen}
+        isScoreFocused={isScoreFocused}
+        onToggleLeftDrawer={toggleLeftDrawer}
+        onToggleRightDrawer={toggleRightDrawer}
+        onToggleFocusScore={toggleFocusScore}
+        barCount={score.barCount}
+        keyModeLabel={`${score.keyRoot} ${score.mode}`}
       />
+
+      {/* DEDICATED MOBILE STACKED WORKSPACE TABS (< 1024px) */}
+      <div
+        role="tablist"
+        aria-label="Mobile workspace view"
+        className="grid grid-cols-4 gap-1 rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-1 lg:hidden"
+      >
+        {(
+          [
+            { id: "score", label: "Score", mode: "compose" as StudioDawMode },
+            { id: "setup", label: "Setup", mode: "compose" as StudioDawMode },
+            { id: "produce", label: "Produce", mode: "produce" as StudioDawMode },
+            { id: "review", label: "Review", mode: "review" as StudioDawMode },
+          ] as const
+        ).map((tab) => {
+          const active = mobilePane === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setMobilePane(tab.id);
+                if (tab.id === "setup") setSetupCardOpen(true);
+                if (tab.id === "score") setScoreCardOpen(true);
+                if (tab.id === "produce") setProductionCardOpen(true);
+                if (tab.id === "review") setDeckCardOpen(true);
+                if (dawMode !== "all" && dawMode !== tab.mode) {
+                  setDawMode(tab.mode);
+                }
+              }}
+              className={`min-h-[44px] rounded px-2 text-xs font-semibold transition-colors ${
+                active
+                  ? "bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                  : "text-[var(--ui-ink-secondary)] hover:bg-[var(--ui-bg)] hover:text-[var(--ui-ink)]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
       {/* UNIFIED RESPONSIVE 12-COLUMN DAW WORKSPACE GRID */}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
@@ -3056,6 +3333,12 @@ export function ConductorWorkspace() {
                 <option value={16}>16 Bars</option>
                 <option value={24}>24 Bars</option>
                 <option value={32}>32 Bars</option>
+                <option value={48}>48 Bars</option>
+                <option value={64}>64 Bars</option>
+                <option value={96}>96 Bars</option>
+                <option value={128}>128 Bars</option>
+                <option value={192}>192 Bars</option>
+                <option value={256}>256 Bars</option>
               </select>
             </div>
           </div>
@@ -3828,8 +4111,9 @@ export function ConductorWorkspace() {
                   <button
                     type="button"
                     onClick={toggleTransport}
+                    title={isAnyPlaying ? "Pause music (Space)" : "Play music (Space)"}
                     className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--ui-inverse-bg)] text-[var(--ui-inverse-ink)] transition-colors hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
-                    aria-label={isAnyPlaying ? "Pause music" : "Play music"}
+                    aria-label={isAnyPlaying ? "Pause music (Space)" : "Play music (Space)"}
                   >
                     {isAnyPlaying ? (
                       <Pause className="h-4 w-4" />
@@ -4314,33 +4598,14 @@ export function ConductorWorkspace() {
 
           <div className="flex flex-wrap items-center gap-2">
             {scoreCardOpen && (
-              <>
-                <button
-                  type="button"
-                  onClick={toggleFocusScore}
-                  title={
-                    isScoreFocused
-                      ? "Restore Setup and Production panels above the score"
-                      : "Collapse top studio panels for a distraction-free score canvas"
-                  }
-                  className="glow-outline-hover inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)]"
-                >
-                  {isScoreFocused ? (
-                    <Minimize2 className="h-3.5 w-3.5" />
-                  ) : (
-                    <Maximize2 className="h-3.5 w-3.5" />
-                  )}
-                  <span>{isScoreFocused ? "Show Panels" : "Focus Score"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setScorePopoutOpen(true)}
-                  className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--ui-accent-vivid)] px-3 py-1.5 text-xs font-semibold text-white shadow-[0_0_14px_var(--ui-accent-glow)] transition-transform duration-150 active:scale-[0.98]"
-                >
-                  <Maximize2 className="h-3.5 w-3.5" />
-                  <span>Full-Screen Score</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => setScorePopoutOpen(true)}
+                className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--ui-accent-vivid)] px-3 py-1.5 text-xs font-semibold text-white shadow-[0_0_14px_var(--ui-accent-glow)] transition-transform duration-150 active:scale-[0.98]"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span>Full-Screen Score</span>
+              </button>
             )}
             <button
               type="button"
@@ -4472,6 +4737,11 @@ export function ConductorWorkspace() {
                 </div>
               </div>
             </div>
+            <MeasureRangeJumper
+              barCount={score.barCount}
+              currentMeasure0Based={activeVisualMeasure}
+              onJumpToRatio={seekToRatio}
+            />
             <ScoreCanvas
               score={displayedScore}
               currentMeasure={activeVisualMeasure}
@@ -4604,165 +4874,22 @@ export function ConductorWorkspace() {
           data-testid="card-conservatory-deck"
           className={`amorphic-surface w-full rounded-[var(--ui-radius-card)] border border-[var(--ui-border-strong)]/80 p-4 sm:p-5 shadow-[var(--ui-shadow-card)] ${deckColSpanClass}`}
         >
-        <div
-          className={`flex flex-wrap items-center justify-between gap-2 ${
-            deckCardOpen ? "mb-4 border-b border-[var(--ui-border)] pb-3" : ""
-          }`}
-        >
-          <button
-            type="button"
-            aria-expanded={deckCardOpen}
-            onClick={() => setDeckCardOpen((v) => !v)}
-            className="group min-w-0 flex-1 text-left"
-          >
-            <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ui-accent-vivid)]">
-              {dawMode === "analyze"
-                ? "Analyze Mode · Live Psychometric & Dialectical Suite"
-                : dawMode === "review"
-                ? "Review & Export Mode · Quality Juries, Timeline & Audit"
-                : "McKenney–Lacan Dialectical Performance & Archive Deck"}
-            </span>
-            <h3 className="font-display text-lg font-semibold text-[var(--ui-ink)] group-hover:text-[var(--ui-accent-vivid)]">
-              {conservatoryTab === "practicum"
-                ? "Conservatory Practicum Dials & Multi-Pass AI Quality Jury"
-                : conservatoryTab === "genre_qa"
-                ? "17-Genre Audio Authenticity QA Jury (4-Agent Listening)"
-                : conservatoryTab === "timeline"
-                ? "Master Act/Scene Timeline & Standalone Performance Stitcher"
-                : conservatoryTab === "podium"
-                ? "Live Perturbation Podium & Multi-Take Conservatory Versions"
-                : conservatoryTab === "dialectic"
-                ? "P57 Dialectic & Interaction Topology"
-                : conservatoryTab === "audit"
-                ? "Generation Audit Log & Telemetry History"
-                : "Interactive Gottman Relational Dyad Matrix"}
-            </h3>
-          </button>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {showReviewTabs && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConservatoryTab("practicum");
-                    setDeckCardOpen(true);
-                  }}
-                  className={`whitespace-nowrap shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-all ${
-                    deckCardOpen && conservatoryTab === "practicum"
-                      ? "border-[var(--ui-accent-vivid)] bg-[var(--ui-accent-vivid)] text-white shadow-[0_0_14px_var(--ui-accent-glow)]"
-                      : "glow-outline-hover border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)]"
-                  }`}
-                >
-                  Practicum &amp; AI Jury
-                </button>
-                <button
-                  type="button"
-                  data-testid="tab-genre-qa"
-                  onClick={() => {
-                    setConservatoryTab("genre_qa");
-                    setDeckCardOpen(true);
-                  }}
-                  className={`whitespace-nowrap shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-all ${
-                    deckCardOpen && conservatoryTab === "genre_qa"
-                      ? "border-[var(--ui-accent-vivid)] bg-[var(--ui-accent-vivid)] text-white shadow-[0_0_14px_var(--ui-accent-glow)]"
-                      : "glow-outline-hover border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)]"
-                  }`}
-                >
-                  Genre QA Jury (17)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConservatoryTab("timeline");
-                    setDeckCardOpen(true);
-                  }}
-                  className={`whitespace-nowrap shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-all ${
-                    deckCardOpen && conservatoryTab === "timeline"
-                      ? "border-[var(--ui-accent-vivid)] bg-[var(--ui-accent-vivid)] text-white shadow-[0_0_14px_var(--ui-accent-glow)]"
-                      : "glow-outline-hover border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)]"
-                  }`}
-                >
-                  Master Timeline ({studio.scenes.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConservatoryTab("audit");
-                    setDeckCardOpen(true);
-                  }}
-                  className={`whitespace-nowrap shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-all ${
-                    deckCardOpen && conservatoryTab === "audit"
-                      ? "border-[var(--ui-accent-vivid)] bg-[var(--ui-accent-vivid)] text-white shadow-[0_0_14px_var(--ui-accent-glow)]"
-                      : "glow-outline-hover border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)]"
-                  }`}
-                >
-                  Audit Log ({auditRecords.length})
-                </button>
-              </>
-            )}
-            {showAnalyzeTabs && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConservatoryTab("podium");
-                    setDeckCardOpen(true);
-                  }}
-                  className={`whitespace-nowrap shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-all ${
-                    deckCardOpen && conservatoryTab === "podium"
-                      ? "border-[var(--ui-accent-vivid)] bg-[var(--ui-accent-vivid)] text-white shadow-[0_0_14px_var(--ui-accent-glow)]"
-                      : "glow-outline-hover border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)]"
-                  }`}
-                >
-                  Live Perturbation &amp; Takes ({studio.perturbations.length}/
-                  {studio.takes.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConservatoryTab("gottman");
-                    setDeckCardOpen(true);
-                  }}
-                  className={`whitespace-nowrap shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-all ${
-                    deckCardOpen && conservatoryTab === "gottman"
-                      ? "border-[var(--ui-accent-vivid)] bg-[var(--ui-accent-vivid)] text-white shadow-[0_0_14px_var(--ui-accent-glow)]"
-                      : "glow-outline-hover border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)]"
-                  }`}
-                >
-                  Gottman Dyad Matrix
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConservatoryTab("dialectic");
-                    setDeckCardOpen(true);
-                  }}
-                  className={`whitespace-nowrap shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-all ${
-                    deckCardOpen && conservatoryTab === "dialectic"
-                      ? "border-[var(--ui-accent-vivid)] bg-[var(--ui-accent-vivid)] text-white shadow-[0_0_14px_var(--ui-accent-glow)]"
-                      : "glow-outline-hover border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink)]"
-                  }`}
-                >
-                  P57 Dialectic Topology
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              aria-expanded={deckCardOpen}
-              onClick={() => setDeckCardOpen((v) => !v)}
-              className="glow-outline-hover inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
-            >
-              <span>{deckCardOpen ? "Collapse" : "Expand"}</span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform duration-300 ${
-                  deckCardOpen ? "rotate-180 text-[var(--ui-accent-vivid)]" : ""
-                }`}
-                style={{ transitionTimingFunction: "var(--ease-architectural)" }}
-              />
-            </button>
-          </div>
-        </div>
+        <StudioDeckHeader
+          dawMode={dawMode}
+          conservatoryTab={conservatoryTab}
+          deckCardOpen={deckCardOpen}
+          showReviewTabs={showReviewTabs}
+          showAnalyzeTabs={showAnalyzeTabs}
+          sceneCount={studio.scenes.length}
+          auditCount={auditRecords.length}
+          perturbationCount={studio.perturbations.length}
+          takeCount={studio.takes.length}
+          onToggleOpen={() => setDeckCardOpen((v) => !v)}
+          onSelectTab={(tab) => {
+            setConservatoryTab(tab);
+            setDeckCardOpen(true);
+          }}
+        />
 
         <VelvetAccordion open={deckCardOpen}>
           <div key={conservatoryTab} className="tab-crossfade">

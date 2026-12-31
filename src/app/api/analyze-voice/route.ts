@@ -13,7 +13,7 @@ import {
   type VocalStyle,
 } from "@/lib/psychometric-calculus";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const clamp01 = (v: unknown, fallback = 0.5): number => {
   const n = Number(v);

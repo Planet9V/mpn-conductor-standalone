@@ -81,10 +81,10 @@ export function SiteFooter() {
             Wizard
           </Link>
           <Link
-            href="/voice-lab"
+            href="/epochs"
             className="link-archival text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
           >
-            Voice Lab
+            Academy
           </Link>
           <Link
             href="/vault"

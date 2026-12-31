@@ -1503,7 +1503,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         scenes: JSON.parse(JSON.stringify(scenes)),
         perturbations: JSON.parse(JSON.stringify(perturbations)),
       };
-      setTakes((prev) => [snapshot, ...prev].slice(0, 20));
+      setTakes((prev) => [snapshot, ...prev].slice(0, 40));
       setActiveTakeId(snapshot.id);
       return snapshot;
     },

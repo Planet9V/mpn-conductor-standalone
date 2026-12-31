@@ -7,7 +7,7 @@ import {
 } from "@/lib/server/gemini-client";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 interface KeyframeRequestBody {
   title?: string;

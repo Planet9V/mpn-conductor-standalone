@@ -11,7 +11,7 @@ import type {
   CounterpointAuditReport,
 } from "@/lib/practicum-musicality";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const ALLOWED_AUDIO_MIMES = new Set([
   "audio/wav",

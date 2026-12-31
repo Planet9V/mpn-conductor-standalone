@@ -1222,3 +1222,72 @@ export const ROADMAP_TASKS: RoadmapTask[] = [
     priority: "P0",
   },
 ];
+
+export interface ModalHistoryEntry {
+  era: string;
+  title: string;
+  modesInvolved: string[];
+  historicalContext: string;
+  musicalSignificance: string;
+  whyItEvolved: string;
+}
+
+export const ECCLESIASTICAL_MODAL_HISTORY: ModalHistoryEntry[] = [
+  {
+    era: "Ancient Greek Tragedy & Dithyrambs (5th Century BCE)",
+    title: "Aulos, Kithara, and the Ethical Power of Modal Ethos",
+    modesInvolved: ["Ancient Dorian", "Phrygian", "Lydian", "Mixolydian (Harmoniai)"],
+    historicalContext:
+      "In Greek tragedy (Sophocles, Euripides) and dithyrambic contests, poetry and music were inextricably bound. Choirs chanted strophe and antistrophe accompanied by the double-reed aulos (associated with ecstatic Dionysian trance) or the plucked kithara (associated with Apollonian clarity).",
+    musicalSignificance:
+      "The Greeks believed in *ethos*—that specific modes directly shaped human character and civic virtue. Dorian was viewed as steadfast and martial; Phrygian as passionate and orgiastic; Lydian as mournful or sensuous.",
+    whyItEvolved:
+      "Vocal delivery mirrored the spoken rhythm of ancient Greek metrical poetry (dactylic hexameter, iambic trimeter), prioritizing dramatic declamation and text intelligibility over chordal harmony.",
+  },
+  {
+    era: "Gregorian Chant & Medieval Church Modes (4th–12th Century)",
+    title: "The Octoechos and Modal Plainchant",
+    modesInvolved: ["Dorian", "Hypodorian", "Phrygian", "Hypophrygian", "Lydian", "Hypolydian", "Mixolydian", "Hypomixolydian"],
+    historicalContext:
+      "Following the consolidation of Christian liturgy, plainchant (Gregorian and Ambrosian) adapted the Byzantine Octoechos. Monks chanted psalms, biblical verses, and hymns in unison (*canto fermo*) without instrumental accompaniment or harmony.",
+    musicalSignificance:
+      "The **Phrygian mode** (E to E) with its signature half-step drop on the second degree (E-F) became the quintessential mode for lamentation, awe, and scriptural mystery. The **Dorian mode** (D to D) provided steady, contemplative dignity.",
+    whyItEvolved:
+      "Monophonic worship required scalar frameworks that mirrored the emotional and spiritual contours of sacred scripture without needing vertical chord progressions.",
+  },
+  {
+    era: "Renaissance Sacred Polyphony (14th–16th Century)",
+    title: "Modal Counterpoint and Musica Ficta",
+    modesInvolved: ["Ionian", "Aeolian", "Modal Polyphony"],
+    historicalContext:
+      "As vocal music expanded into 4, 6, and 8 independent intertwining voices (Josquin des Prez, Giovanni Pierluigi da Palestrina), composers maintained church modes while introducing *musica ficta* (unwritten chromatic sharps/flats at cadences) to smooth voice leading.",
+    musicalSignificance:
+      "The interplay of independent melodic lines created suspended dissonances that resolved gracefully, elevating sacred polyphony into a soaring architectural art form.",
+    whyItEvolved:
+      "The desire for richer acoustic blend and independent vocal agency pushed polyphony to the edge of modal boundaries, paving the way for root-based harmony.",
+  },
+  {
+    era: "Baroque & Classical Galant Style / Mozart Era (17th–18th Century)",
+    title: "Functional Tonality, Sonata Form, and Operatic Arias",
+    modesInvolved: ["Major (Ionian)", "Minor (Aeolian/Harmonic Minor)", "Circle of Fifths"],
+    historicalContext:
+      "During the Classical era (Mozart, Haydn), music underwent a revolution toward **galant style**—characterized by elegant periodic phrasing (antecedent/consequent phrases), clear melody-with-accompaniment textures, and rapid modulation through the circle of fifths.",
+    musicalSignificance:
+      "Opera buffa and seria (Mozart's *Don Giovanni*, *The Magic Flute*) established the dramatic dichotomy of recitative (speech-driven declamation) and aria (lyrical emotional expansion), anchored by major/minor tonic-dominant polarity.",
+    whyItEvolved:
+      "Enlightenment aesthetics valued clarity, symmetry, and theatrical psychological realism over dense counterpoint, demanding a harmonic language that could instantly express shifting human emotions.",
+  },
+  {
+    era: "Baroque Functional Tonality & Classical Galant Style (17th–18th Century)",
+    title: "Rameau's Basse Fondamentale and Equal Temperament",
+    modesInvolved: ["Major (Ionian)", "Minor (Aeolian)", "Circle of Fifths"],
+    historicalContext:
+      "The definitive collapse of the church mode system in favor of major/minor tonal polarization. Jean-Philippe Rameau's *Traité de l'harmonie* (1722) established chord root progression, while J.S. Bach's *Well-Tempered Clavier* proved the viability of all 24 major and minor keys.",
+    musicalSignificance:
+      "Freed composers to modulate freely across distant keys, establishing dramatic tension and release as the primary engine of Western musical architecture.",
+    whyItEvolved:
+      "Instrumental tuning innovations and dramatic theatrical opera required a dynamic harmonic engine capable of affective storytelling and definitive cadential closure.",
+  },
+];
+
+

@@ -14,7 +14,7 @@ import {
 } from "@/lib/practicum-musicality";
 import type { PsychometricState } from "@/lib/psychometric-calculus";
 
-export const maxDuration = 90;
+export const maxDuration = 300;
 
 const ALLOWED_AUDIO_MIMES = new Set([
   "audio/wav",

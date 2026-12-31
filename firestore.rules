@@ -109,12 +109,12 @@ service cloud.firestore {
         && data.theme is string && data.theme.size() <= 160
         && data.playIntro is string && data.playIntro.size() <= 4000
         && data.playSetting is string && data.playSetting.size() <= 2000
-        && data.activeSceneIndex is number && data.activeSceneIndex >= 0 && data.activeSceneIndex <= 39
-        && data.scriptText is string && data.scriptText.size() <= 60000
+        && data.activeSceneIndex is number && data.activeSceneIndex >= 0 && data.activeSceneIndex <= 199
+        && data.scriptText is string && data.scriptText.size() <= 200000
         && data.styleId is string && data.styleId.size() >= 1 && data.styleId.size() <= 80
         && data.keyRoot is string && data.keyRoot.size() >= 1 && data.keyRoot.size() <= 8
         && data.timeSignature is string && data.timeSignature.size() >= 1 && data.timeSignature.size() <= 8
-        && data.barCount is number && data.barCount >= 4 && data.barCount <= 64
+        && data.barCount is number && data.barCount >= 4 && data.barCount <= 256
         && data.singText is bool
         && data.vocalStyle is string && data.vocalStyle.size() >= 1 && data.vocalStyle.size() <= 40
         && data.performanceLanguage in ['en', 'nl', 'de', 'fr', 'it', 'es']
@@ -125,13 +125,13 @@ service cloud.firestore {
         && data.entractePauseSec is number && data.entractePauseSec >= 0.4 && data.entractePauseSec <= 5.0
         && data.normalizeLoudness is bool
         && isValidPsychometrics(data.psychometrics)
-        && data.actors is list && data.actors.size() >= 1 && data.actors.size() <= 16
+        && data.actors is list && data.actors.size() >= 1 && data.actors.size() <= 32
         && data.actors[0] is map
-        && data.scenes is list && data.scenes.size() >= 1 && data.scenes.size() <= 40
+        && data.scenes is list && data.scenes.size() >= 1 && data.scenes.size() <= 150
         && data.scenes[0] is map
-        && data.perturbations is list && data.perturbations.size() <= 40
+        && data.perturbations is list && data.perturbations.size() <= 120
         && (data.perturbations.size() == 0 || data.perturbations[0] is map)
-        && data.takes is list && data.takes.size() <= 20
+        && data.takes is list && data.takes.size() <= 40
         && (data.takes.size() == 0 || data.takes[0] is map)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -156,8 +156,8 @@ service cloud.firestore {
         && data.theme is string && data.theme.size() <= 160
         && data.playIntro is string && data.playIntro.size() <= 4000
         && data.playSetting is string && data.playSetting.size() <= 2000
-        && data.sourceText is string && data.sourceText.size() >= 1 && data.sourceText.size() <= 150000
-        && data.scenes is list && data.scenes.size() >= 1 && data.scenes.size() <= 40
+        && data.sourceText is string && data.sourceText.size() >= 1 && data.sourceText.size() <= 400000
+        && data.scenes is list && data.scenes.size() >= 1 && data.scenes.size() <= 150
         && data.scenes[0] is map
         && data.styleId is string && data.styleId.size() >= 1 && data.styleId.size() <= 80
         && data.keyRoot is string && data.keyRoot.size() >= 1 && data.keyRoot.size() <= 8
@@ -165,9 +165,9 @@ service cloud.firestore {
         && data.singText is bool
         && data.vocalStyle is string && data.vocalStyle.size() >= 1 && data.vocalStyle.size() <= 40
         && isValidPsychometrics(data.psychometrics)
-        && data.actors is list && data.actors.size() >= 1 && data.actors.size() <= 16
+        && data.actors is list && data.actors.size() >= 1 && data.actors.size() <= 32
         && data.actors[0] is map
-        && (!('takes' in data) || (data.takes is list && data.takes.size() <= 20))
+        && (!('takes' in data) || (data.takes is list && data.takes.size() <= 40))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -189,7 +189,7 @@ service cloud.firestore {
         && data.entractePauseSec is number && data.entractePauseSec >= 0.4 && data.entractePauseSec <= 5.0
         && data.normalizeLoudness is bool
         && data.continuityGamma is number && data.continuityGamma >= 0.5 && data.continuityGamma <= 0.85
-        && data.items is list && data.items.size() >= 1 && data.items.size() <= 40
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 150
         && data.items[0] is map
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -363,13 +363,13 @@ service cloud.firestore {
         && data.sceneId is string && data.sceneId.size() >= 1 && data.sceneId.size() <= 128
         && data.kind in ['music', 'voice']
         && data.mimeType in ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav']
-        && data.byteLength is int && data.byteLength >= 256 && data.byteLength <= 67108864
-        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 132
+        && data.byteLength is int && data.byteLength >= 256 && data.byteLength <= 134217728
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 264
         && data.title is string && data.title.size() <= 200
         && data.sceneTitle is string && data.sceneTitle.size() <= 200
         && data.model is string && data.model.size() <= 80
         && data.language is string && data.language.size() <= 16
-        && data.voiceOffsetSec is number && data.voiceOffsetSec >= 0 && data.voiceOffsetSec <= 10
+        && data.voiceOffsetSec is number && data.voiceOffsetSec >= 0 && data.voiceOffsetSec <= 20
         && data.isPublicHero is bool
         && data.isSharedQuickStart is bool
         && data.createdAt is timestamp
@@ -392,7 +392,7 @@ service cloud.firestore {
         && data.title is string && data.title.size() <= 200
         && data.sceneTitle is string && data.sceneTitle.size() <= 200
         && data.isSharedQuickStart == true
-        && data.staves is list && data.staves.size() >= 1 && data.staves.size() <= 16
+        && data.staves is list && data.staves.size() >= 1 && data.staves.size() <= 32
         && data.staves[0] is map
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -403,7 +403,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['ownerId', 'index', 'payload', 'updatedAt'])
         && data.ownerId is string && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
-        && data.index is int && data.index >= 0 && data.index <= 131
+        && data.index is int && data.index >= 0 && data.index <= 263
         && data.payload is bytes && data.payload.size() >= 1 && data.payload.size() <= 524288
         && data.updatedAt is timestamp;
     }
@@ -441,7 +441,7 @@ service cloud.firestore {
           'stage_visual', 'score_document', 'play_script', 'other'
         ]
         && isAllowedVaultMime(data.mimeType)
-        && data.byteLength is int && data.byteLength >= 1 && data.byteLength <= 524288000
+        && data.byteLength is int && data.byteLength >= 1 && data.byteLength <= 2147483648
         && data.storageBackend in ['firebase_storage', 'firestore_chunks']
         && data.storagePath is string && data.storagePath.size() <= 400
         && (
@@ -453,10 +453,10 @@ service cloud.firestore {
           data.downloadUrl == ''
           || data.downloadUrl.matches('^https://(firebasestorage\\.googleapis\\.com|storage\\.googleapis\\.com)/.*$')
         )
-        && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 132
+        && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 264
         && (
           (data.storageBackend == 'firebase_storage' && data.chunkCount == 0)
-          || (data.storageBackend == 'firestore_chunks' && data.chunkCount >= 1 && data.byteLength <= 67108864)
+          || (data.storageBackend == 'firestore_chunks' && data.chunkCount >= 1 && data.byteLength <= 134217728)
         )
         && data.playKey is string && data.playKey.size() <= 128
         && data.sceneId is string && data.sceneId.size() <= 128
@@ -470,7 +470,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['ownerId', 'index', 'payload', 'updatedAt'])
         && data.ownerId is string && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
-        && data.index is int && data.index >= 0 && data.index <= 131
+        && data.index is int && data.index >= 0 && data.index <= 263
         && data.payload is bytes && data.payload.size() >= 1 && data.payload.size() <= 524288
         && data.updatedAt is timestamp;
     }

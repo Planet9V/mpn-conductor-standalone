@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AppProviders";
 import {
+  ECCLESIASTICAL_MODAL_HISTORY,
   GLOSSARY_ENTRIES,
   INCREMENTAL_IMPROVEMENTS,
   PHD_SWOT,
@@ -32,7 +33,7 @@ export interface RepoDocumentItem {
   content: string;
 }
 
-type WikiTab = "papers" | "docs" | "audit" | "glossary" | "swot" | "roadmap";
+type WikiTab = "papers" | "docs" | "audit" | "glossary" | "swot" | "roadmap" | "modal_history";
 
 const DOMAINS: Array<"All" | GlossaryDomain> = [
   "All",
@@ -144,6 +145,7 @@ export function WikiHub({ repoDocs }: { repoDocs: RepoDocumentItem[] }) {
     },
     { id: "swot", numeral: "V", label: "PhD Review & SWOT" },
     { id: "roadmap", numeral: "VI", label: `Roadmap (${totalHours}h)` },
+    { id: "modal_history", numeral: "VII", label: "Ecclesiastical & Modal History" },
   ];
 
   return (
@@ -231,6 +233,67 @@ export function WikiHub({ repoDocs }: { repoDocs: RepoDocumentItem[] }) {
           ===================================================================== */}
       <section className="w-full bg-white py-16 text-[#141416] sm:py-20 lg:py-24">
         <div className="mx-auto max-w-[1320px] px-6 sm:px-8 lg:px-10">
+          {/* TAB 7: Ecclesiastical & Modal History */}
+          {activeTab === "modal_history" && (
+            <div key="tab-modal-history" className="tab-crossfade space-y-12">
+              <div className="max-w-3xl">
+                <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#1d3557]">
+                  Historical Musicology &amp; Liturgical Evolution
+                </span>
+                <h2 className="mt-1 font-display text-3xl font-normal text-[#141416] sm:text-4xl">
+                  From Gregorian Plainchant and Church Modes to Tonal Keys
+                </h2>
+                <p className="mt-3 text-base leading-relaxed text-[#3f3f46]">
+                  An exploration of the Greek tetrachordal origins, the Byzantine Octoechos, medieval church modes (Dorian, Phrygian, Lydian, Mixolydian), Renaissance polyphony (*musica ficta*), and Rameau&apos;s codification of functional tonality. This history explains why modes like Dorian and Phrygian carry their profound, prayerful resonance for sacred scripture, psalms, and hymnals in our Conductor engine.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+                {ECCLESIASTICAL_MODAL_HISTORY.map((item, idx) => (
+                  <article
+                    key={item.title}
+                    style={{ "--stagger": idx } as React.CSSProperties}
+                    className="arch-cascade-item flex flex-col justify-between border-t border-[#141416] pt-6"
+                  >
+                    <div>
+                      <div className="font-mono-tabular text-[11px] font-medium tracking-wider text-[#1d3557]">
+                        {item.era}
+                      </div>
+                      <h3 className="mt-2 font-display text-2xl font-normal leading-snug text-[#141416]">
+                        {item.title}
+                      </h3>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {item.modesInvolved.map((m) => (
+                          <span
+                            key={m}
+                            className="rounded bg-[#f7f6f2] px-2.5 py-1 font-mono-tabular text-[11px] font-medium text-[#3f3f46] border border-[#e5e5e8]"
+                          >
+                            {m}
+                          </span>
+                        ))}
+                      </div>
+
+                      <div className="mt-5 space-y-4 text-sm leading-relaxed text-[#3f3f46]">
+                        <div>
+                          <strong className="font-semibold text-[#141416]">Historical Context:</strong>{" "}
+                          {item.historicalContext}
+                        </div>
+                        <div>
+                          <strong className="font-semibold text-[#141416]">Musical Significance:</strong>{" "}
+                          {item.musicalSignificance}
+                        </div>
+                        <div className="rounded border border-[#1d3557]/20 bg-[#1d3557]/5 p-4">
+                          <strong className="font-semibold text-[#1d3557]">Why It Evolved:</strong>{" "}
+                          {item.whyItEvolved}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* TAB 1: Theory Papers */}
           {activeTab === "papers" && (
             <div

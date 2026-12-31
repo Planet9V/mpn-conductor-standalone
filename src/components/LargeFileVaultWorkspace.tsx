@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import {
   AlertCircle,
+  BookOpen,
   Check,
   Cloud,
   CloudUpload,
@@ -12,6 +13,7 @@ import {
   FileText,
   Film,
   FolderArchive,
+  FolderPlus,
   HardDrive,
   Image as ImageIcon,
   Loader2,
@@ -51,16 +53,21 @@ import {
   type SavedConcertFilm,
   type SavedVisualAsset,
 } from "@/lib/studio-session-cache";
-
+import {
+  TOTAL_KJV_BOOKS,
+  TOTAL_KJV_CHAPTERS,
+  TOTAL_KJV_VERSES,
+} from "@/lib/bible-corpus";
+import { copyKjvBundleToVault } from "@/lib/kjv-vault-transfer";
 const CATEGORY_TABS: Array<{ id: "all" | VaultFileCategory; label: string }> = [
   { id: "all", label: "All Files" },
   { id: "audio_master", label: "Audio Masters" },
-  { id: "voice_stem", label: "Voice Stems" },
   { id: "concert_film", label: "Concert Films" },
   { id: "stage_visual", label: "Stage Visuals" },
   { id: "score_document", label: "Scores & MIDI" },
   { id: "play_script", label: "Scripts" },
 ];
+
 
 const UPLOAD_CATEGORY_OPTIONS: Array<{
   id: "auto" | VaultFileCategory;
@@ -145,6 +152,7 @@ export function LargeFileVaultWorkspace() {
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<"all" | VaultFileCategory>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<"newest" | "largest" | "name">("newest");
   const [uploadCategory, setUploadCategory] = useState<"auto" | VaultFileCategory>("auto");
   const [uploadDescription, setUploadDescription] = useState("");
   const [dragActive, setDragActive] = useState(false);
@@ -161,6 +169,7 @@ export function LargeFileVaultWorkspace() {
 
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copyingBibleScope, setCopyingBibleScope] = useState<null | "all" | "ot" | "nt">(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -456,7 +465,7 @@ export function LargeFileVaultWorkspace() {
 
   const filteredFiles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return files.filter((f) => {
+    const list = files.filter((f) => {
       if (activeCategory !== "all" && f.category !== activeCategory) {
         return false;
       }
@@ -468,7 +477,19 @@ export function LargeFileVaultWorkspace() {
         f.playKey.toLowerCase().includes(q)
       );
     });
-  }, [files, activeCategory, searchQuery]);
+    return [...list].sort((a, b) => {
+      if (sortBy === "largest") {
+        return (b.byteLength || 0) - (a.byteLength || 0);
+      }
+      if (sortBy === "name") {
+        return a.fileName.localeCompare(b.fileName);
+      }
+      return String(b.updatedAtIso || b.createdAtIso || "").localeCompare(
+        String(a.updatedAtIso || a.createdAtIso || "")
+      );
+    });
+  }, [files, activeCategory, searchQuery, sortBy]);
+
 
   const totalVaultBytes = useMemo(
     () => files.reduce((sum, f) => sum + (f.byteLength || 0), 0),
@@ -525,6 +546,128 @@ export function LargeFileVaultWorkspace() {
             className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)]"
           >
             <span>Return to Studio</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Compact Built-in KJV Bible Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-xs">
+        <div className="flex min-w-0 items-center gap-2 text-[var(--ui-ink-secondary)]">
+          <BookOpen className="h-4 w-4 shrink-0 text-[var(--ui-accent)]" />
+          <span className="truncate font-mono-tabular">
+            <strong className="text-[var(--ui-ink)]">Complete KJV Bible</strong> ·{" "}
+            {TOTAL_KJV_BOOKS} books · {TOTAL_KJV_CHAPTERS.toLocaleString()} ch ·{" "}
+            {TOTAL_KJV_VERSES.toLocaleString()} verses
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={copyingBibleScope !== null || !userUid}
+            onClick={() => {
+              if (!userUid) return;
+              setErrorMsg(null);
+              setCopyingBibleScope("ot");
+              setNotice("Copying complete Old Testament (39 books, 23,145 verses) to your Vault…");
+              void copyKjvBundleToVault({
+                ownerId: userUid,
+                scope: "ot",
+                onProgress: (p) => setNotice(p.stage),
+              })
+                .then((saved) => {
+                  setNotice(`Copied Old Testament (39 books, 23,145 verses) as "${saved.fileName}" into your Vault.`);
+                  return refreshVault();
+                })
+                .catch((err) => {
+                  setErrorMsg(err instanceof Error ? err.message : "Failed to copy Old Testament to Vault.");
+                  setNotice(null);
+                })
+                .finally(() => setCopyingBibleScope(null));
+            }}
+            className="inline-flex min-h-[32px] items-center gap-1 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] disabled:opacity-50"
+          >
+            {copyingBibleScope === "ot" ? (
+              <Loader2 className="h-3 w-3 animate-spin text-[var(--ui-accent)]" />
+            ) : (
+              <FolderPlus className="h-3 w-3 text-[var(--ui-accent)]" />
+            )}
+            <span>Copy OT</span>
+          </button>
+          <button
+            type="button"
+            disabled={copyingBibleScope !== null || !userUid}
+            onClick={() => {
+              if (!userUid) return;
+              setErrorMsg(null);
+              setCopyingBibleScope("nt");
+              setNotice("Copying complete New Testament (27 books, 7,957 verses) to your Vault…");
+              void copyKjvBundleToVault({
+                ownerId: userUid,
+                scope: "nt",
+                onProgress: (p) => setNotice(p.stage),
+              })
+                .then((saved) => {
+                  setNotice(`Copied New Testament (27 books, 7,957 verses) as "${saved.fileName}" into your Vault.`);
+                  return refreshVault();
+                })
+                .catch((err) => {
+                  setErrorMsg(err instanceof Error ? err.message : "Failed to copy New Testament to Vault.");
+                  setNotice(null);
+                })
+                .finally(() => setCopyingBibleScope(null));
+            }}
+            className="inline-flex min-h-[32px] items-center gap-1 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] disabled:opacity-50"
+          >
+            {copyingBibleScope === "nt" ? (
+              <Loader2 className="h-3 w-3 animate-spin text-[var(--ui-accent)]" />
+            ) : (
+              <FolderPlus className="h-3 w-3 text-[var(--ui-accent)]" />
+            )}
+            <span>Copy NT</span>
+          </button>
+          <button
+            type="button"
+            disabled={copyingBibleScope !== null || !userUid}
+            onClick={() => {
+              if (!userUid) return;
+              setErrorMsg(null);
+              setCopyingBibleScope("all");
+              setNotice("Copying complete KJV Bible (66 books, 31,102 verses) to your Vault…");
+              void copyKjvBundleToVault({
+                ownerId: userUid,
+                scope: "all",
+                onProgress: (p) => setNotice(p.stage),
+              })
+                .then((saved) => {
+                  setNotice(`Copied complete KJV Bible (66 books, 31,102 verses) as "${saved.fileName}" into your Vault.`);
+                  return refreshVault();
+                })
+                .catch((err) => {
+                  setErrorMsg(err instanceof Error ? err.message : "Failed to copy complete KJV Bible to Vault.");
+                  setNotice(null);
+                })
+                .finally(() => setCopyingBibleScope(null));
+            }}
+            className="inline-flex min-h-[32px] items-center gap-1 rounded bg-[var(--ui-accent)] px-2.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-50"
+          >
+            {copyingBibleScope === "all" ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <FolderPlus className="h-3 w-3" />
+            )}
+            <span>Copy Full</span>
+          </button>
+          <Link
+            href="/scripts?section=old_testament"
+            className="inline-flex min-h-[32px] items-center rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+          >
+            Scripts
+          </Link>
+          <Link
+            href="/epochs?tab=compare"
+            className="inline-flex min-h-[32px] items-center rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+          >
+            Academy
           </Link>
         </div>
       </div>
@@ -941,15 +1084,29 @@ export function LargeFileVaultWorkspace() {
             })}
           </div>
 
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ui-ink-muted)]" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search files…"
-              className="w-56 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] py-1.5 pl-8 pr-3 text-xs text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
-            />
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ui-ink-muted)]" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search files…"
+                className="w-48 sm:w-56 rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] py-1.5 pl-8 pr-3 text-xs text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
+              />
+            </div>
+            <select
+              aria-label="Sort vault files"
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(e.target.value as "newest" | "largest" | "name")
+              }
+              className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
+            >
+              <option value="newest">Sort: Newest</option>
+              <option value="largest">Sort: Largest</option>
+              <option value="name">Sort: Name (A–Z)</option>
+            </select>
           </div>
         </div>
 
@@ -1080,12 +1237,12 @@ export function LargeFileVaultWorkspace() {
       {!hasCloudStorageFiles && (
         <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3 text-xs text-[var(--ui-ink-secondary)]">
           <span className="font-semibold text-[var(--ui-ink)]">
-            Up to 500 MB per file:
+            Up to 2 GiB per file:
           </span>{" "}
           Uploads automatically use Firebase Cloud Storage when enabled on your Firebase
           project bucket (<span className="font-mono-tabular">storage.rules</span> is
           included in this project), and seamlessly use chunked cloud profile storage (up
-          to 64 MB per file) out of the box with zero extra setup.
+          to 126.6 MiB per file) out of the box with zero extra setup.
         </div>
       )}
     </div>

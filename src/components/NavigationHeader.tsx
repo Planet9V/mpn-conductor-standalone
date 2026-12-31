@@ -25,7 +25,7 @@ const NAV_ITEMS = [
   { href: "/studio", label: "Studio", requiresAuth: true },
   { href: "/mpn-conductor", label: "Wizard", requiresAuth: true },
   { href: "/scripts", label: "Scripts", requiresAuth: true },
-  { href: "/voice-lab", label: "Voice Lab", requiresAuth: true },
+  { href: "/epochs", label: "Academy", requiresAuth: true },
   { href: "/vault", label: "Vault", requiresAuth: true },
 ];
 

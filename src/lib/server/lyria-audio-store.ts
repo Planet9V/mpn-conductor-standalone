@@ -22,8 +22,8 @@ export interface SavedLyriaTrackMeta {
 }
 
 const TRACK_ID_PATTERN = /^[a-zA-Z0-9_-]{8,80}$/;
-const MAX_SAVED_TRACKS = 60;
-const MAX_TOTAL_STORE_BYTES = 250 * 1024 * 1024; // 250 MB safety cap
+const MAX_SAVED_TRACKS = 200;
+const MAX_TOTAL_STORE_BYTES = 1024 * 1024 * 1024; // 1 GB safety cap
 
 function getStoreDir(): string {
   const configured = process.env.MPN_LYRIA_STORE_DIR?.trim();
@@ -162,8 +162,8 @@ export async function saveLyriaAudioRecord(args: {
     mimeType: args.mimeType || (ext === "wav" ? "audio/wav" : "audio/mpeg"),
     byteLength: args.audioBuffer.length,
     durationSec: args.durationSec,
-    lyrics: String(args.lyrics ?? "").slice(0, 8000),
-    compiledPrompt: String(args.compiledPrompt ?? "").slice(0, 6000),
+    lyrics: String(args.lyrics ?? "").slice(0, 24000),
+    compiledPrompt: String(args.compiledPrompt ?? "").slice(0, 16000),
     notice: args.notice ? String(args.notice).slice(0, 500) : undefined,
     filename,
     createdAtIso: new Date(nowMs).toISOString(),

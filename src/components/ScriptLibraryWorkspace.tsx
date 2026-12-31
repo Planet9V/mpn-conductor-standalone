@@ -13,7 +13,6 @@ import {
   Edit3,
   FileCode2,
   FilePlus2,
-  FileText,
   Layers,
   Loader2,
   Play,
@@ -63,6 +62,24 @@ import { formatSceneForDisplay } from "@/lib/play-script-parser";
 import { exportMultiActBookToPdf } from "@/lib/pdf-exporter";
 import { downloadOfflineExhibitHtml } from "@/lib/exhibit-exporter";
 import { ModularProgramBuilder } from "./ModularProgramBuilder";
+import { BibleKjvReader } from "./BibleKjvReader";
+import { UnifiedLibraryBrowser } from "./UnifiedLibraryBrowser";
+import { ResumeWorkRibbon } from "./ResumeWorkRibbon";
+import { RecentLibraryStrip } from "./RecentLibraryStrip";
+import {
+  clearRecentItems,
+  readRecentItems,
+  recordLastWork,
+  recordRecentItem,
+  type RecentWorkItem,
+} from "@/lib/workspace-resume";
+import { buildPlayFromKjvPassage, type BibleBookMeta } from "@/lib/bible-corpus";
+import {
+  copyKjvBundleToVault,
+  copyKjvFullBookToVault,
+} from "@/lib/kjv-vault-transfer";
+import type { LibraryCollectionId } from "@/lib/library-catalog";
+import { GitCompareArrows } from "lucide-react";
 
 interface ValidatedPlayDraft {
   title: string;
@@ -105,7 +122,10 @@ PROSPERO [gently laying down his staff, speaking with calm assurance]: Be collec
 [Enter Ariel, hovering lightly like sea-wind]
 ARIEL (luminous, crystalline voice): All hail, great master! Grave sir, hail! I come to answer thy best pleasure; be't to fly, to swim, to dive into the fire, to ride on the curled clouds.`;
 
-type ArchiveTab = "repertoire" | "program_builder";
+type ArchiveTab =
+  | "library"
+  | "comparator"
+  | "program_builder";
 
 export function ScriptLibraryWorkspace() {
   const router = useRouter();
@@ -113,32 +133,58 @@ export function ScriptLibraryWorkspace() {
   const { user, authReady, signIn } = useAuth();
   const studio = useStudio();
 
-  const [activeTab, setActiveTab] = useState<ArchiveTab>(
-    searchParams.get("tab") === "programs" ? "program_builder" : "repertoire"
-  );
+  const initialCollectionFromUrl = (): LibraryCollectionId => {
+    const sec = searchParams.get("section");
+    if (sec === "old_testament") return "old_testament";
+    if (sec === "new_testament") return "new_testament";
+    if (sec === "plays") return "classic_plays";
+    if (sec === "my_scripts") return "my_scripts";
+    return "all";
+  };
+
+  const initialTabFromUrl = (): ArchiveTab => {
+    const sec = searchParams.get("section");
+    if (sec === "comparator" || sec === "epochs") {
+      return "comparator";
+    }
+    if (searchParams.get("tab") === "programs") return "program_builder";
+    return "library";
+  };
+
+  const [activeTab, setActiveTab] = useState<ArchiveTab>(initialTabFromUrl);
+  const [libraryInitialCollection] = useState<LibraryCollectionId>(initialCollectionFromUrl);
   const [showImporter, setShowImporter] = useState(
     searchParams.get("import") === "1"
   );
   const [rawScript, setRawScript] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
+  const [fileBase64State, setFileBase64State] = useState<string | null>(null);
+  const [fileMimeState, setFileMimeState] = useState<string | null>(null);
+  const [preferredStyleId, setPreferredStyleId] = useState<string>("orchestral_romantic");
   const [isValidating, setIsValidating] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [draft, setDraft] = useState<ValidatedPlayDraft | null>(null);
+  const [historicalTimeline, setHistoricalTimeline] = useState<{
+    sourceTitle: string;
+    historicalVariants: Array<ValidatedPlayDraft & { eraId: string; eraName: string; historicalContext: string }>;
+  } | null>(null);
+  const [isPreprocessingTimeline, setIsPreprocessingTimeline] = useState(false);
   const [selectedDraftScene, setSelectedDraftScene] = useState(0);
 
   const [savedScripts, setSavedScripts] = useState<SavedPlayScript[]>([]);
-  const [savedPrograms, setSavedPrograms] = useState<ModularConcertProgram[]>(
-    []
-  );
+  const [savedPrograms, setSavedPrograms] = useState<ModularConcertProgram[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
 
-  // Inline Repertoire Play/Act/Scene CRUD Editor State
   const [editingPlay, setEditingPlay] = useState<SavedPlayScript | null>(null);
   const [editingSceneIdx, setEditingSceneIdx] = useState(0);
-
   const [loadedUid, setLoadedUid] = useState<string | null>(null);
+  const [recentItems, setRecentItems] = useState<RecentWorkItem[]>([]);
+
+  useEffect(() => {
+    setRecentItems(readRecentItems());
+  }, []);
 
   useEffect(() => {
     if (!authReady) return;
@@ -538,41 +584,116 @@ export function ScriptLibraryWorkspace() {
     const file = e.target.files?.[0];
     if (!file) return;
     setFileName(file.name);
-    const text = await file.text();
-    setRawScript(text);
+    setFileMimeState(file.type || "application/octet-stream");
+    try {
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      setFileBase64State(btoa(binary));
+      if (
+        file.type.includes("text/") ||
+        file.name.endsWith(".txt") ||
+        file.name.endsWith(".md") ||
+        file.name.endsWith(".fountain") ||
+        file.name.endsWith(".csv") ||
+        file.name.endsWith(".json")
+      ) {
+        setRawScript(await file.text());
+      } else {
+        setRawScript(
+          `[Uploaded Document: ${file.name} (${Math.round(
+            file.size / 1024
+          )} KB) - Ready for Intelligent AI Conversion to MPN Conductor Standard]`
+        );
+      }
+    } catch {
+      try {
+        setRawScript(await file.text());
+        setFileBase64State(null);
+      } catch {
+        setRawScript("");
+      }
+    }
     setDraft(null);
     setValidationError(null);
   };
 
   const handleValidatePlay = async () => {
-    if (rawScript.trim().length < 15) {
+    if (!rawScript.trim() && !fileBase64State) {
       setValidationError(
-        "Please paste a play script or upload a dramatic text file first."
+        "Please paste text or upload a document (.docx, .pdf, poem, scripture, or music sheet) first."
       );
       return;
     }
     setValidationError(null);
     setIsValidating(true);
     try {
-      const res = await postJsonWithRetry<ValidatedPlayDraft & { error?: string }>(
-        "/api/analyze-script",
-        {
-          rawText: rawScript,
-          fileName: fileName ?? undefined,
-        }
-      );
+      const res = await postJsonWithRetry<{
+        success?: boolean;
+        draft?: ValidatedPlayDraft;
+        error?: string;
+      }>("/api/script/smart-convert", {
+        rawText:
+          rawScript.startsWith("[Uploaded Document:") || rawScript.startsWith("[Uploaded Binary Document:")
+            ? ""
+            : rawScript,
+        fileBase64: fileBase64State ?? undefined,
+        mimeType: fileMimeState ?? undefined,
+        fileName: fileName ?? undefined,
+        preferredStyleId,
+      });
       const data = res.data;
-      if (!res.ok || data.error) {
-        throw new Error(data.error || "Script validation failed.");
+      if (!res.ok || data.error || !data.draft) {
+        throw new Error(
+          data.error || "Intelligent AI script and score conversion failed."
+        );
       }
-      setDraft(data);
+      setDraft(data.draft);
       setSelectedDraftScene(0);
     } catch (err) {
       setValidationError(
-        err instanceof Error ? err.message : "Failed to parse dramatic script."
+        err instanceof Error
+          ? err.message
+          : "Failed to intelligently convert document."
       );
     } finally {
       setIsValidating(false);
+    }
+  };
+
+  const handlePreprocessTimeline = async () => {
+    if (!rawScript.trim() && !fileBase64State) {
+      setValidationError("Please paste or upload a hymnal, scripture, or poem first.");
+      return;
+    }
+    setValidationError(null);
+    setIsPreprocessingTimeline(true);
+    try {
+      const res = await postJsonWithRetry<{
+        success?: boolean;
+        timeline?: {
+          sourceTitle: string;
+          historicalVariants: Array<ValidatedPlayDraft & { eraId: string; eraName: string; historicalContext: string }>;
+        };
+        error?: string;
+      }>("/api/script/historical-timeline", {
+        rawText: rawScript.startsWith("[Uploaded Document:") ? "" : rawScript,
+        fileName: fileName ?? undefined,
+      });
+      const data = res.data;
+      if (!res.ok || data.error || !data.timeline) {
+        throw new Error(data.error || "Historical timeline preprocessing failed.");
+      }
+      setHistoricalTimeline(data.timeline);
+    } catch (err) {
+      setValidationError(
+        err instanceof Error ? err.message : "Failed to preprocess historical timeline."
+      );
+    } finally {
+      setIsPreprocessingTimeline(false);
     }
   };
 
@@ -647,25 +768,45 @@ export function ScriptLibraryWorkspace() {
     setArchiveNotice("Removed play from Repertoire Library.");
   };
 
-  const filteredPresets = SCENARIO_PRESETS.filter((p) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      p.title.toLowerCase().includes(q) ||
-      p.author.toLowerCase().includes(q) ||
-      p.theme.toLowerCase().includes(q)
-    );
-  });
+  const classicPlayPresets = SCENARIO_PRESETS.filter(
+    (p) => !p.id.startsWith("ot_") && !p.id.startsWith("nt_")
+  );
 
-  const filteredSaved = savedScripts.filter((s) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      s.title.toLowerCase().includes(q) ||
-      s.author.toLowerCase().includes(q) ||
-      s.theme.toLowerCase().includes(q)
-    );
-  });
+  const handleCopyBookToVault = async (book: BibleBookMeta) => {
+    if (!user?.uid) {
+      setArchiveNotice("Sign in with Google to copy Bible books into your Vault.");
+      return;
+    }
+    setArchiveNotice(`Copying full Book of ${book.name} (${book.chapterCount} ch · ${book.verseCount.toLocaleString()} verses) to your Vault…`);
+    try {
+      const saved = await copyKjvFullBookToVault({
+        ownerId: user.uid,
+        book,
+        onProgress: (p) => setArchiveNotice(p.stage),
+      });
+      setArchiveNotice(`Copied complete ${book.name} as "${saved.fileName}" to your Vault.`);
+    } catch (err) {
+      setArchiveNotice(err instanceof Error ? err.message : `Failed to copy ${book.name} to Vault.`);
+    }
+  };
+
+  const handleCopyBundleToVault = async (scope: "ot" | "nt" | "all") => {
+    if (!user?.uid) {
+      setArchiveNotice("Sign in with Google to copy the KJV Bible into your Vault.");
+      return;
+    }
+    setArchiveNotice("Preparing complete KJV Bible text bundle for your Vault…");
+    try {
+      const saved = await copyKjvBundleToVault({
+        ownerId: user.uid,
+        scope,
+        onProgress: (p) => setArchiveNotice(p.stage),
+      });
+      setArchiveNotice(`Copied "${saved.fileName}" to your personal Vault.`);
+    } catch (err) {
+      setArchiveNotice(err instanceof Error ? err.message : "Failed to copy KJV bundle to Vault.");
+    }
+  };
 
   const activeDraftScene = draft?.scenes[selectedDraftScene] ?? null;
   const activeEditingScene = editingPlay?.scenes[editingSceneIdx] ?? null;
@@ -711,7 +852,7 @@ export function ScriptLibraryWorkspace() {
             <button
               type="button"
               onClick={() => {
-                setActiveTab("repertoire");
+                setActiveTab("library");
                 setShowImporter((v) => !v);
               }}
               className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-card)] bg-[var(--ui-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
@@ -745,50 +886,65 @@ export function ScriptLibraryWorkspace() {
         </div>
       </div>
 
+      <ResumeWorkRibbon currentPath="/scripts" />
+      <RecentLibraryStrip
+        items={recentItems}
+        onClear={() => {
+          clearRecentItems();
+          setRecentItems([]);
+        }}
+      />
+
       {/* Mode Switcher Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border)] pb-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab("repertoire")}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-3.5 py-2 text-xs font-semibold transition-colors ${
-              activeTab === "repertoire"
-                ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            <span>
-              Repertoire Library ({savedScripts.length} Saved ·{" "}
-              {SCENARIO_PRESETS.length} Canonical)
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("program_builder")}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-3.5 py-2 text-xs font-semibold transition-colors ${
-              activeTab === "program_builder"
-                ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" />
-            <span>
-              Cross-Play Modular Program Builder ({savedPrograms.length})
-            </span>
-          </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              {
+                id: "library",
+                label: `Library (${savedScripts.length + classicPlayPresets.length + 66})`,
+                icon: BookOpen,
+              },
+              {
+                id: "comparator",
+                label: "Evolution & Compare",
+                icon: GitCompareArrows,
+              },
+              {
+                id: "program_builder",
+                label: `Programs (${savedPrograms.length})`,
+                icon: Layers,
+              },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex min-h-[42px] sm:min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
+                    : "border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
-          {user ? (
-            <span>Cloud Sync Active ({user.email})</span>
-          ) : (
+          {!user && (
             <button
               type="button"
               onClick={() => void signIn()}
               className="font-semibold text-[var(--ui-accent)] underline"
             >
-              Local Archive Active · Sign in to sync to Firebase
+              Sign in to sync library
             </button>
           )}
         </div>
@@ -807,7 +963,50 @@ export function ScriptLibraryWorkspace() {
         </div>
       )}
 
-      {activeTab === "program_builder" ? (
+      {activeTab === "comparator" ? (
+        <div
+          key="tab-comparator"
+          className="tab-crossfade rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-6 sm:p-8"
+        >
+          <div className="max-w-2xl space-y-3">
+            <p className="font-mono-tabular text-[11px] font-semibold text-[var(--ui-accent)]">
+              Moved to Dedicated Academy Workspace
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[var(--ui-ink)]">
+              Church Music Evolution &amp; Modal Study
+            </h2>
+            <p className="text-sm leading-relaxed text-[var(--ui-ink-secondary)]">
+              The chronological timeline, interactive Dorian vs. Phrygian Mode Lab, and
+              side-by-side full Bible book comparator now live in their own focused
+              Academy view so your Scripts Library stays fast and uncluttered.
+            </p>
+            <div className="flex flex-wrap items-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => router.push("/epochs?tab=compare")}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[var(--ui-accent)] px-4 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
+              >
+                <GitCompareArrows className="h-3.5 w-3.5" />
+                <span>Open Academy Comparator</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/epochs?tab=mode_lab")}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-4 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+              >
+                <span>Compare Dorian vs. Phrygian</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/epochs?tab=timeline")}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-4 text-xs font-medium text-[var(--ui-ink-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-ink)]"
+              >
+                <span>Chronological Timeline</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : activeTab === "program_builder" ? (
         <div key="tab-program-builder" className="tab-crossfade">
           <ModularProgramBuilder
             savedPlays={savedScripts}
@@ -816,7 +1015,7 @@ export function ScriptLibraryWorkspace() {
           />
         </div>
       ) : (
-        <div key="tab-repertoire" className="tab-crossfade space-y-6">
+        <div key="tab-library" className="tab-crossfade space-y-6">
           {/* Inline Full Play / Act / Scene CRUD Editor */}
           {editingPlay && (
             <section className="velvet-modal space-y-4 rounded-[var(--ui-radius-card)] border border-[var(--ui-accent)] bg-[var(--ui-surface)] p-5">
@@ -1159,22 +1358,18 @@ export function ScriptLibraryWorkspace() {
                     </div>
 
                     <div>
-                      <div className="mb-1 flex items-center justify-between">
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
                           Dialogue Lines ({activeEditingScene.dialogueLines.length})
                         </label>
                         <button
                           type="button"
                           onClick={() => {
-                            const nextLine = {
+                            const newLine = {
                               id: `ln_${Date.now()}`,
-                              speaker:
-                                editingPlay.actors[
-                                  activeEditingScene.dialogueLines.length %
-                                    Math.max(1, editingPlay.actors.length)
-                                ]?.name || "Speaker",
-                              cueDirection: "",
-                              text: "",
+                              speaker: editingPlay.actors[0]?.name || "Speaker",
+                              cueDirection: "expressively",
+                              text: "New dialogue or lyric line.",
                             };
                             setEditingPlay({
                               ...editingPlay,
@@ -1184,7 +1379,7 @@ export function ScriptLibraryWorkspace() {
                                       ...sc,
                                       dialogueLines: [
                                         ...sc.dialogueLines,
-                                        nextLine,
+                                        newLine,
                                       ],
                                     }
                                   : sc
@@ -1196,7 +1391,8 @@ export function ScriptLibraryWorkspace() {
                           + Add Line
                         </button>
                       </div>
-                      <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
+
+                      <div className="mt-2 max-h-60 space-y-2 overflow-y-auto pr-1">
                         {activeEditingScene.dialogueLines.map((ln, lIdx) => (
                           <div
                             key={ln.id}
@@ -1285,17 +1481,16 @@ export function ScriptLibraryWorkspace() {
             </section>
           )}
 
-          {/* Full-Play AI Import & Performance Validator */}
+          {/* Intelligent AI Document & Script Converter */}
           {showImporter && (
             <section className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
-                    Full-Play Import &amp; Cue Separation Validator
+                    Intelligent AI Document &amp; Script Converter
                   </h2>
                   <p className="text-xs text-[var(--ui-ink-secondary)]">
-                    Upload a complete script (.txt, .md, .fountain, .csv) or
-                    paste acts and scenes below.
+                    Upload Word (.docx), PDF, text, poems, scripture passages, song/chord sheets, or music scores — our AI automatically structures them into MPN Conductor notation.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1313,10 +1508,10 @@ export function ScriptLibraryWorkspace() {
                   </button>
                   <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]">
                     <Upload className="h-3.5 w-3.5" />
-                    <span>Upload Script File</span>
+                    <span>Upload Word / PDF / Poem / Script</span>
                     <input
                       type="file"
-                      accept=".txt,.md,.fountain,.csv"
+                      accept=".docx,.doc,.pdf,.txt,.md,.rtf,.fountain,.csv,.json"
                       onChange={(e) => void handleFileUpload(e)}
                       className="hidden"
                     />
@@ -1324,12 +1519,29 @@ export function ScriptLibraryWorkspace() {
                 </div>
               </div>
 
+              <div className="mt-4">
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-ink-secondary)]">
+                  Preferred Theme / Musical Style / Genre Guidance for AI Assistant
+                </label>
+                <select
+                  value={preferredStyleId}
+                  onChange={(e) => setPreferredStyleId(e.target.value)}
+                  className="w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-3 py-2 text-xs text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
+                >
+                  {ORCHESTRATION_STYLES.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.name} — {st.description}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <textarea
                 rows={8}
                 value={rawScript}
                 onChange={(e) => setRawScript(e.target.value)}
-                placeholder={`PROLOGUE: Overarching context...\nSETTING: Location and atmosphere...\n\nACT I, SCENE 1: Scene Title\n[Enter Protagonist]\nCHARACTER (softly): Spoken or sung dialogue goes here...`}
-                className="mt-4 w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 font-mono-tabular text-xs leading-relaxed text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
+                placeholder={`Paste your poem, Bible passage, play script, or lyrics here...\nOur AI Master Dramaturge will parse speaker roles, acts, scenes, and psychometric meters automatically.`}
+                className="mt-3 w-full rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-3 font-mono-tabular text-xs leading-relaxed text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
               />
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -1337,23 +1549,39 @@ export function ScriptLibraryWorkspace() {
                   {fileName ? `Source: ${fileName} · ` : ""}
                   {rawScript.length.toLocaleString("en-US")} characters
                 </span>
-                <button
-                  type="button"
-                  onClick={() => void handleValidatePlay()}
-                  disabled={isValidating || rawScript.trim().length < 15}
-                  className="inline-flex items-center gap-2 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] transition-colors hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-50"
-                >
-                  {isValidating ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-4 w-4" />
-                  )}
-                  <span>
-                    {isValidating
-                      ? "Parsing Scenes, Staging & Psychometrics…"
-                      : "Parse & Validate Entire Play"}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handlePreprocessTimeline()}
+                    disabled={isPreprocessingTimeline || (!rawScript.trim() && !fileBase64State)}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-50"
+                  >
+                    {isPreprocessingTimeline ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-4 w-4" />
+                    )}
+                    <span>Compare Church Epochs (Side-by-Side Matrix)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleValidatePlay()}
+                    disabled={isValidating || (!rawScript.trim() && !fileBase64State)}
+                    className="inline-flex items-center gap-2 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-4 py-2 text-xs font-semibold text-[var(--ui-inverse-ink)] transition-colors hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)] disabled:opacity-50"
+                  >
+                    {isValidating ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-4 w-4" />
+                    )}
+                    <span>
+                      {isValidating
+                        ? "Intelligent AI Conversion in Progress…"
+                        : "Intelligently Convert to MPN Play Draft"}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               {validationError && (
@@ -1363,13 +1591,92 @@ export function ScriptLibraryWorkspace() {
                 </div>
               )}
 
+              {historicalTimeline && (
+                <div className="mt-8 space-y-6 border-t-2 border-[var(--ui-accent)] pt-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
+                        Historical Epoch Preprocessor &amp; Comparative Matrix
+                      </span>
+                      <h3 className="font-display text-xl font-semibold text-[var(--ui-ink)]">
+                        Comparative Evolution of &ldquo;{historicalTimeline.sourceTitle}&rdquo; across Church &amp; Musical Eras
+                      </h3>
+                      <p className="text-xs text-[var(--ui-ink-secondary)]">
+                        Examine how biblical text, Phrygian/Dorian modal gravity, and theological expression shift across historical epochs before sending your choice to the Conductor.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setHistoricalTimeline(null)}
+                      className="text-xs text-[var(--ui-ink-muted)] hover:text-[var(--ui-accent)]"
+                    >
+                      Close Matrix
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                    {historicalTimeline.historicalVariants.map((variant) => (
+                      <div
+                        key={variant.eraId}
+                        className="flex flex-col justify-between rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] p-5 space-y-4 shadow-sm"
+                      >
+                        <div>
+                          <div className="inline-block rounded bg-[var(--ui-accent-soft)] px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-[var(--ui-accent)]">
+                            {variant.eraName}
+                          </div>
+                          <h4 className="font-display mt-2 text-lg font-semibold text-[var(--ui-ink)]">
+                            {variant.title}
+                          </h4>
+                          <p className="mt-1 text-xs italic text-[var(--ui-ink-secondary)] leading-relaxed">
+                            {variant.historicalContext}
+                          </p>
+
+                          <div className="mt-4 space-y-2 text-xs border-t border-[var(--ui-border)] pt-3">
+                            <div>
+                              <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">Aesthetic Style:</span>{" "}
+                              <span className="font-semibold text-[var(--ui-ink)]">{variant.styleId}</span>
+                            </div>
+                            <div>
+                              <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">Key / Meter:</span>{" "}
+                              <span className="font-semibold text-[var(--ui-ink)]">{variant.keyRoot} · {variant.timeSignature}</span>
+                            </div>
+                            <div>
+                              <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">Theological Rationale:</span>{" "}
+                              <p className="mt-0.5 text-[var(--ui-ink-secondary)] leading-relaxed">{variant.rationale}</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="border-t border-[var(--ui-border)] pt-3 flex items-center justify-between">
+                          <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
+                            {variant.scenes.length} movements · {variant.actors.length} voices
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDraft(variant);
+                              setSelectedDraftScene(0);
+                              setArchiveNotice(`Loaded "${variant.eraName}" version into active draft preview.`);
+                            }}
+                            className="btn-sheen inline-flex items-center gap-1 rounded bg-[var(--ui-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
+                          >
+                            <Play className="h-3 w-3" />
+                            <span>Select This Era</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {draft && (
                 <div className="mt-6 space-y-5 border-t border-[var(--ui-border)] pt-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ui-accent)]">
                       <CheckCircle2 className="h-4 w-4" />
                       <span>
-                        Validated {draft.scenes.length}{" "}
+                        Successfully Converted {draft.scenes.length}{" "}
                         {draft.scenes.length === 1 ? "Scene" : "Scenes"} &amp;{" "}
                         {draft.actors.length} Cast Roles
                       </span>
@@ -1510,276 +1817,211 @@ export function ScriptLibraryWorkspace() {
             </section>
           )}
 
-          {/* Search Filter */}
-          <div className="flex items-center justify-between gap-4">
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter plays by title, playwright, or theme…"
-              className="w-full max-w-md rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs text-[var(--ui-ink)] focus:border-[var(--ui-accent)] focus:outline-none"
-            />
-          </div>
-
-          {/* Saved Repertoire Library */}
-          <section className="space-y-3">
-            <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
-              Your Repertoire Archive ({filteredSaved.length})
-            </h2>
-
-            {loadingLibrary ? (
-              <div className="flex items-center gap-2 text-xs text-[var(--ui-ink-muted)]">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Loading your conservatory catalog…</span>
-              </div>
-            ) : filteredSaved.length === 0 ? (
-              <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-6 text-xs text-[var(--ui-ink-muted)]">
-                No custom plays saved yet. Click &ldquo;New Play&rdquo;,
-                &ldquo;Import Script&rdquo;, or &ldquo;Clone to Library&rdquo; on
-                any canonical play below to begin editing Acts, Scenes, and
-                Multi-Take Versions.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {filteredSaved.map((sc) => (
-                  <article
-                    key={sc.id}
-                    className="flex flex-col justify-between rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
-                            {sc.author} · {sc.scenes?.length || 1}{" "}
-                            {(sc.scenes?.length || 1) === 1
-                              ? "scene"
-                              : "scenes"}{" "}
-                            · {sc.actors?.length || 1} cast
-                            {sc.takes && sc.takes.length > 0
-                              ? ` · ${sc.takes.length} takes`
-                              : ""}
-                          </div>
-                          <h3 className="font-display mt-0.5 truncate text-xl font-semibold text-[var(--ui-ink)]">
-                            {sc.title}
-                          </h3>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingPlay(JSON.parse(JSON.stringify(sc)));
-                              setEditingSceneIdx(0);
-                            }}
-                            title="Edit play, acts, and scenes"
-                            className="rounded p-1.5 text-[var(--ui-ink-secondary)] hover:bg-[var(--ui-bg)] hover:text-[var(--ui-accent)]"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDuplicateSavedPlay(sc)}
-                            title="Duplicate play"
-                            className="rounded p-1.5 text-[var(--ui-ink-secondary)] hover:bg-[var(--ui-bg)] hover:text-[var(--ui-accent)]"
-                          >
-                            <Copy className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteSaved(sc.id)}
-                            title="Delete play"
-                            className="rounded p-1.5 text-[var(--ui-ink-muted)] hover:bg-[var(--ui-bg)] hover:text-[var(--ui-accent)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                      {sc.playSetting && (
-                        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
-                          <strong className="text-[var(--ui-ink)]">Setting:</strong>{" "}
-                          {sc.playSetting}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)] pt-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleQuickPdfForPlay(sc)}
-                          className="whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-                        >
-                          PDF Book
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleQuickExhibitForPlay(sc)}
-                          className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-                        >
-                          <FileCode2 className="h-3 w-3" />
-                          <span>Exhibit</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleExportSinglePlayJson(sc)}
-                          className="whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 py-1 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-                        >
-                          JSON
-                        </button>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          studio.loadPlayIntoStudio({
-                            id: sc.id,
-                            title: sc.title,
-                            author: sc.author,
-                            theme: sc.theme,
-                            playIntro: sc.playIntro,
-                            playSetting: sc.playSetting,
-                            scenes: sc.scenes,
-                            initialSceneIndex: 0,
-                            styleId: sc.styleId,
-                            keyRoot: sc.keyRoot,
-                            timeSignature: sc.timeSignature,
-                            singText: sc.singText,
-                            vocalStyle: sc.vocalStyle,
-                            psychometrics: sc.psychometrics,
-                            actors: sc.actors,
-                            takes: sc.takes,
-                          });
-                          router.push("/studio");
-                        }}
-                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
-                      >
-                        <Play className="h-3.5 w-3.5" />
-                        <span>Open &amp; Play</span>
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Canonical Multi-Scene Play Corpus */}
-          <section className="space-y-3">
-            <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
-              Canonical Multi-Scene Reference Plays
-            </h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {filteredPresets.map((preset) => (
-                <article
-                  key={preset.id}
-                  className="flex flex-col justify-between rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 text-xs text-[var(--ui-ink-muted)]">
-                      <span>{preset.author}</span>
-                      <span>·</span>
-                      <span>
-                        {preset.scenes.length}{" "}
-                        {preset.scenes.length === 1 ? "scene" : "scenes"}
-                      </span>
-                      <span>·</span>
-                      <span>{preset.actors.length} voices</span>
-                    </div>
-                    <h3 className="font-display mt-1 text-2xl font-semibold text-[var(--ui-ink)]">
-                      {preset.title}
-                    </h3>
-                    <p className="mt-1 text-xs font-medium text-[var(--ui-accent)]">
-                      {preset.theme}
-                    </p>
-                    <p className="mt-2 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
-                      {preset.playIntro}
-                    </p>
-
-                    <div className="mt-3 space-y-1">
-                      {preset.scenes.map((sc, sIdx) => (
-                        <button
-                          key={sc.id}
-                          type="button"
-                          onClick={() => {
-                            studio.loadPlayIntoStudio({
-                              id: preset.id,
-                              title: preset.title,
-                              author: preset.author,
-                              theme: preset.theme,
-                              playIntro: preset.playIntro,
-                              playSetting: preset.playSetting,
-                              scenes: preset.scenes,
-                              initialSceneIndex: sIdx,
-                              styleId: preset.styleId,
-                              keyRoot: preset.keyRoot,
-                              timeSignature: preset.timeSignature,
-                              singText: preset.singText,
-                              vocalStyle: preset.vocalStyle,
-                              psychometrics: preset.psychometrics,
-                              actors: preset.actors,
-                            });
-                            router.push("/studio");
-                          }}
-                          className="flex w-full items-center justify-between rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-left text-xs hover:border-[var(--ui-accent)]"
-                        >
-                          <span className="truncate font-medium text-[var(--ui-ink)]">
-                            <span className="font-mono-tabular text-[var(--ui-accent)]">
-                              {sc.act}, {sc.sceneNumber}
-                            </span>{" "}
-                            — {sc.title}
-                          </span>
-                          <FileText className="ml-2 h-3.5 w-3.5 shrink-0 text-[var(--ui-ink-muted)]" />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)] pt-3">
-                    <span className="font-mono-tabular text-[11px] text-[var(--ui-ink-muted)]">
-                      τ={preset.psychometrics.trauma.toFixed(2)} · H=
-                      {preset.psychometrics.entropy.toFixed(2)} ·{" "}
-                      {preset.keyRoot}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleClonePresetToLibrary(preset)}
-                        className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
-                      >
-                        <Copy className="h-3.5 w-3.5" />
-                        <span>Clone to Archive</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          studio.loadPlayIntoStudio({
-                            id: preset.id,
-                            title: preset.title,
-                            author: preset.author,
-                            theme: preset.theme,
-                            playIntro: preset.playIntro,
-                            playSetting: preset.playSetting,
-                            scenes: preset.scenes,
-                            initialSceneIndex: 0,
-                            styleId: preset.styleId,
-                            keyRoot: preset.keyRoot,
-                            timeSignature: preset.timeSignature,
-                            singText: preset.singText,
-                            vocalStyle: preset.vocalStyle,
-                            psychometrics: preset.psychometrics,
-                            actors: preset.actors,
-                          });
-                          router.push("/studio");
-                        }}
-                        className="btn-sheen inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-card)] bg-[var(--ui-inverse-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-inverse-ink)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
-                      >
-                        <Play className="h-3.5 w-3.5" />
-                        <span>Load Full Play</span>
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
+          <UnifiedLibraryBrowser
+            classicPresets={classicPlayPresets}
+            savedScripts={savedScripts}
+            loadingLibrary={loadingLibrary}
+            initialCollection={libraryInitialCollection}
+            onOpenSavedInStudio={(sc) => {
+              studio.loadPlayIntoStudio({
+                id: sc.id,
+                title: sc.title,
+                author: sc.author,
+                theme: sc.theme,
+                playIntro: sc.playIntro,
+                playSetting: sc.playSetting,
+                scenes: sc.scenes,
+                initialSceneIndex: 0,
+                styleId: sc.styleId,
+                keyRoot: sc.keyRoot,
+                timeSignature: sc.timeSignature,
+                singText: sc.singText,
+                vocalStyle: sc.vocalStyle,
+                psychometrics: sc.psychometrics,
+                actors: sc.actors,
+                takes: sc.takes,
+              });
+              recordLastWork({
+                kind: "score",
+                title: sc.title,
+                subtitle: sc.author,
+                href: "/studio",
+              });
+              setRecentItems(
+                recordRecentItem({
+                  id: `script:${sc.id}`,
+                  kind: "script",
+                  title: sc.title,
+                  subtitle: sc.author,
+                  href: "/studio",
+                })
+              );
+              router.push("/studio");
+            }}
+            onEditSaved={(sc) => {
+              setEditingPlay(JSON.parse(JSON.stringify(sc)));
+              setEditingSceneIdx(0);
+            }}
+            onDuplicateSaved={(sc) => void handleDuplicateSavedPlay(sc)}
+            onDeleteSaved={(id) => void handleDeleteSaved(id)}
+            onExportSavedPdf={(sc) => handleQuickPdfForPlay(sc)}
+            onExportSavedExhibit={(sc) => handleQuickExhibitForPlay(sc)}
+            onExportSavedJson={(sc) => handleExportSinglePlayJson(sc)}
+            onOpenPresetInStudio={(preset) => {
+              studio.loadPlayIntoStudio({
+                id: null,
+                title: preset.title,
+                author: preset.author,
+                theme: preset.theme,
+                playIntro: preset.playIntro,
+                playSetting: preset.playSetting,
+                scenes: preset.scenes,
+                initialSceneIndex: 0,
+                styleId: preset.styleId,
+                keyRoot: preset.keyRoot,
+                timeSignature: preset.timeSignature,
+                singText: preset.singText,
+                vocalStyle: preset.vocalStyle,
+                psychometrics: preset.psychometrics,
+                actors: preset.actors,
+              });
+              recordLastWork({
+                kind: "score",
+                title: preset.title,
+                subtitle: preset.author,
+                href: "/studio",
+              });
+              setRecentItems(
+                recordRecentItem({
+                  id: `preset:${preset.id}`,
+                  kind: "preset",
+                  title: preset.title,
+                  subtitle: preset.author,
+                  href: "/studio",
+                })
+              );
+              router.push("/studio");
+            }}
+            onClonePreset={(preset) => void handleClonePresetToLibrary(preset)}
+            onCompareBibleBook={(book, chapter, sourceTitle, sourceText) => {
+              if (sourceText) {
+                try {
+                  sessionStorage.setItem(
+                    "mpn_academy_seed",
+                    JSON.stringify({ title: sourceTitle || book.name, text: sourceText })
+                  );
+                } catch {
+                  // Ignore storage quota errors
+                }
+                setRecentItems(
+                  recordRecentItem({
+                    id: `bible:${book.slug}:${chapter || book.defaultChapter}`,
+                    kind: "bible",
+                    title: sourceTitle || book.name,
+                    subtitle: "Academy comparison",
+                    href: `/epochs?tab=compare&book=${encodeURIComponent(
+                      book.slug
+                    )}&chapter=${chapter || book.defaultChapter}`,
+                  })
+                );
+                router.push("/epochs?tab=compare");
+                return;
+              }
+              const targetChapter = chapter || book.defaultChapter;
+              const href = `/epochs?tab=compare&book=${encodeURIComponent(
+                book.slug
+              )}&chapter=${targetChapter}`;
+              setRecentItems(
+                recordRecentItem({
+                  id: `bible:${book.slug}:${targetChapter}`,
+                  kind: "bible",
+                  title: `${book.name} ${targetChapter}`,
+                  subtitle: "Academy comparison",
+                  href,
+                })
+              );
+              router.push(href);
+            }}
+            onCompareTextItem={(title, text) => {
+              try {
+                sessionStorage.setItem(
+                  "mpn_academy_seed",
+                  JSON.stringify({ title, text })
+                );
+              } catch {
+                // Ignore storage quota errors
+              }
+              setRecentItems(
+                recordRecentItem({
+                  id: `academy-text:${title.slice(0, 40)}`,
+                  kind: "academy",
+                  title,
+                  subtitle: "Academy comparison",
+                  href: "/epochs?tab=compare",
+                })
+              );
+              router.push("/epochs?tab=compare");
+            }}
+            onSaveBiblePassage={async ({ book, chapter, verses, verseStart, verseEnd }) => {
+              const entry = buildPlayFromKjvPassage({
+                book,
+                chapter,
+                verses,
+                verseStart,
+                verseEnd,
+              });
+              const record: SavedPlayScript = {
+                id: user ? "" : `local_kjv_${book.slug}_${chapter}_${Date.now()}`,
+                ownerId: user?.uid ?? "local",
+                title: entry.title,
+                author: entry.author,
+                theme: entry.theme,
+                playIntro: entry.playIntro,
+                playSetting: entry.playSetting,
+                sourceText: entry.kjvFullText,
+                scenes: entry.scenes,
+                styleId: entry.styleId,
+                keyRoot: entry.keyRoot,
+                timeSignature: entry.timeSignature,
+                singText: entry.singText,
+                vocalStyle: entry.vocalStyle,
+                psychometrics: entry.psychometrics,
+                actors: entry.actors,
+                takes: [],
+              };
+              const saved = await persistPlayRecord(record, false);
+              setArchiveNotice(`Saved "${saved.title}" to your Library.`);
+            }}
+            onOpenBibleInStudio={({ book, chapter, verses, verseStart, verseEnd }) => {
+              const entry = buildPlayFromKjvPassage({
+                book,
+                chapter,
+                verses,
+                verseStart,
+                verseEnd,
+              });
+              studio.loadPlayIntoStudio({
+                id: entry.id,
+                title: entry.title,
+                author: entry.author,
+                theme: entry.theme,
+                playIntro: entry.playIntro,
+                playSetting: entry.playSetting,
+                scenes: entry.scenes,
+                initialSceneIndex: 0,
+                styleId: entry.styleId,
+                keyRoot: entry.keyRoot,
+                timeSignature: entry.timeSignature,
+                singText: entry.singText,
+                vocalStyle: entry.vocalStyle,
+                psychometrics: entry.psychometrics,
+                actors: entry.actors,
+              });
+              router.push("/studio");
+            }}
+            onCopyBibleBookToVault={handleCopyBookToVault}
+            onCopyBibleBundleToVault={handleCopyBundleToVault}
+          />
         </div>
       )}
     </div>

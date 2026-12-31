@@ -293,7 +293,7 @@ export function sanitizePsychometricsForFirestore(
 }
 
 export function serializeActorsForFirestore(actors: ActorConfig[]): ActorConfig[] {
-  return (actors || []).slice(0, 16).map((a, idx) => {
+  return (actors || []).slice(0, 32).map((a, idx) => {
     const base: ActorConfig = {
       id: (a.id || `actor-${idx + 1}`).slice(0, 80),
       name: (a.name || `Voice ${idx + 1}`).trim().slice(0, 100),
@@ -364,7 +364,7 @@ export function serializeActorsForFirestore(actors: ActorConfig[]): ActorConfig[
 }
 
 function serializeScenesForFirestore(scenes: PlayScene[]): PlayScene[] {
-  return (scenes || []).slice(0, 40).map((s, idx) =>
+  return (scenes || []).slice(0, 150).map((s, idx) =>
     stripUndefinedDeep({
       ...s,
       id: (s.id || `scene-${idx + 1}`).slice(0, 80),
@@ -381,10 +381,10 @@ function serializeScenesForFirestore(scenes: PlayScene[]): PlayScene[] {
 function serializePerturbationsForFirestore(
   perturbations: PerturbationEvent[] | undefined
 ): PerturbationEvent[] {
-  return (perturbations || []).slice(0, 40).map((p, pIdx) => ({
+  return (perturbations || []).slice(0, 120).map((p, pIdx) => ({
     id: (p.id || `pert-${pIdx + 1}`).slice(0, 80),
-    sceneIndex: Math.round(clamp(p.sceneIndex, 0, 39, 0)),
-    measureIndex: Math.round(clamp(p.measureIndex, 0, 63, 0)),
+    sceneIndex: Math.round(clamp(p.sceneIndex, 0, 199, 0)),
+    measureIndex: Math.round(clamp(p.measureIndex, 0, 255, 0)),
     kind: p.kind,
     label: (p.label || "Perturbation").trim().slice(0, 140),
     magnitude: clamp(p.magnitude, 0, 1, 0.5),
@@ -397,7 +397,7 @@ export function serializeTakesForFirestore(
   takes: MultiTakeSnapshot[] | undefined
 ): MultiTakeSnapshot[] {
   if (!Array.isArray(takes)) return [];
-  return takes.slice(0, 20).map((t, idx) =>
+  return takes.slice(0, 40).map((t, idx) =>
     stripUndefinedDeep({
       id: (t.id || `take-${idx + 1}`).slice(0, 80),
       name: (t.name || `Take ${idx + 1}`).trim().slice(0, 140),
@@ -416,7 +416,7 @@ export function serializeTakesForFirestore(
 export function serializeProgramItemsForFirestore(
   items: ProgramSceneItem[]
 ): ProgramSceneItem[] {
-  return (items || []).slice(0, 40).map((item, idx) =>
+  return (items || []).slice(0, 150).map((item, idx) =>
     stripUndefinedDeep({
       id: (item.id || `item-${idx + 1}`).slice(0, 80),
       sourcePlayId: (item.sourcePlayId || "play").slice(0, 100),
@@ -572,12 +572,12 @@ export async function listUserStudioSessions(
         theme: String(data.theme ?? ""),
         playIntro: String(data.playIntro ?? ""),
         playSetting: String(data.playSetting ?? ""),
-        activeSceneIndex: Math.round(clamp(data.activeSceneIndex, 0, 39, 0)),
+        activeSceneIndex: Math.round(clamp(data.activeSceneIndex, 0, 199, 0)),
         scriptText: String(data.scriptText ?? ""),
         styleId: String(data.styleId ?? "chamber_drama"),
         keyRoot: String(data.keyRoot ?? "D"),
         timeSignature: String(data.timeSignature ?? "4/4"),
-        barCount: Math.round(clamp(data.barCount, 4, 64, 16)),
+        barCount: Math.round(clamp(data.barCount, 4, 256, 16)),
         singText: Boolean(data.singText),
         vocalStyle: (data.vocalStyle as VocalStyle) ?? "art_song",
         performanceLanguage: VALID_PERF_LANGS.includes(
@@ -658,11 +658,11 @@ export async function saveStudioSession(
     activeSceneIndex: Math.round(
       clamp(input.activeSceneIndex, 0, Math.max(0, scenes.length - 1), 0)
     ),
-    scriptText: (input.scriptText || "").slice(0, 60000),
+    scriptText: (input.scriptText || "").slice(0, 200000),
     styleId: (input.styleId?.trim() || "chamber_drama").slice(0, 80),
     keyRoot: (input.keyRoot?.trim() || "D").slice(0, 8),
     timeSignature: (input.timeSignature?.trim() || "4/4").slice(0, 8),
-    barCount: Math.round(clamp(input.barCount, 4, 64, 16)),
+    barCount: Math.round(clamp(input.barCount, 4, 256, 16)),
     singText: Boolean(input.singText),
     vocalStyle: (input.vocalStyle?.trim() || "art_song").slice(0, 40),
     performanceLanguage: VALID_PERF_LANGS.includes(input.performanceLanguage)
@@ -791,7 +791,7 @@ export async function saveUserScript(
     theme: (input.theme || "").trim().slice(0, 160),
     playIntro: (input.playIntro || "").trim().slice(0, 4000),
     playSetting: (input.playSetting || "").trim().slice(0, 2000),
-    sourceText: (input.sourceText || input.title || "Script").slice(0, 150000),
+    sourceText: (input.sourceText || input.title || "Script").slice(0, 400000),
     scenes: serializeScenesForFirestore(input.scenes),
     styleId: (input.styleId || "full_orchestra").slice(0, 80),
     keyRoot: (input.keyRoot || "D").slice(0, 8),

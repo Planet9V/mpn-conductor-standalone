@@ -34,7 +34,7 @@ import {
   deriveDefaultOceanFromDisc,
 } from "@/lib/p57-dialectic";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const VALID_DISCOURSES: LacanianDiscourse[] = [
   "Master",
@@ -135,7 +135,7 @@ async function handlePost(req: NextRequest) {
     const validVocalStyles = VOCAL_STYLES.map((v) => v.id);
 
     const ai = getGeminiClient();
-    const scriptExcerptForModel = rawText.slice(0, 48000);
+    const scriptExcerptForModel = rawText.slice(0, 250000);
 
     const prompt = [
       `You are a senior dramaturge and McKenney-Lacan P57 psychometric musicologist analyzing an entire dramatic play for professional theatrical & musical realization.`,

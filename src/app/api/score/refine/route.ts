@@ -16,7 +16,7 @@ import type {
   CounterpointAuditReport,
 } from "@/lib/practicum-musicality";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 interface RefineRequestBody {
   title: string;
@@ -109,7 +109,7 @@ async function handlePost(req: NextRequest) {
       );
     }
 
-    const barCount = Math.max(4, Math.min(32, Number(body.barCount) || 16));
+    const barCount = Math.max(4, Math.min(256, Number(body.barCount) || 16));
     const beatsPerMeasure = Math.max(
       2,
       Math.min(12, Number(body.beatsPerMeasure) || 4)

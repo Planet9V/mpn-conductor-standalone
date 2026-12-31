@@ -212,7 +212,7 @@ function sampleCuePsychometricsForWindow(
  * dialogue timestamps (DialogueCueSheet).
  *
  * Guarantees:
- * 1. Exact bar count derived from real spoken length + prelude + cadence tail (max 64 bars).
+ * 1. Exact bar count derived from real spoken length + prelude + cadence tail (max 256 bars).
  * 2. Smooth rubato tempo adjustments within natural musical bounds (±14%) so key hit-points
  *    (first entry, Thom cusp ruptures, major dramatic shifts) align closely with downbeats.
  * 3. Final cadence bar(s) land cleanly on `cueSheet.totalTargetSec` (tail error <= 0.05s).
@@ -234,7 +234,7 @@ export function compileDialogueTempoMap(
 } {
   const beatsPerMeasure = Math.max(2, Math.round(options.beatsPerMeasure || 4));
   const baseTempo = clamp(Math.round(options.baseTempo || 88), 44, 210);
-  const maxBars = Math.max(6, Math.min(64, options.maxBars ?? 64));
+  const maxBars = Math.max(6, Math.min(256, options.maxBars ?? 256));
   const nominalBarSec = (beatsPerMeasure * 60) / baseTempo;
 
   const fallbackPsych: LinePsychometrics = {

@@ -33,7 +33,7 @@ import {
 import { createNdjsonStreamResponse } from "@/lib/server/ndjson-stream";
 import { saveLyriaAudioRecord } from "@/lib/server/lyria-audio-store";
 
-export const maxDuration = 180;
+export const maxDuration = 300;
 
 interface MusicRenderBody {
   prompt?: string;
@@ -96,7 +96,7 @@ async function runLyriaStream(
     try {
       const stream = await ai.models.generateContentStream({
         model,
-        contents: prompt.slice(0, 6000),
+        contents: prompt.slice(0, 16000),
       });
 
       const audioChunks: Buffer[] = [];
@@ -350,9 +350,9 @@ async function executeMusicRenderPipeline(
 
   const beats =
     syncOptions?.dramaticBeats && syncOptions.dramaticBeats.length > 0
-      ? syncOptions.dramaticBeats.slice(0, 3)
+      ? syncOptions.dramaticBeats.slice(0, 12)
       : cueSheet
-      ? partitionCueSheetIntoDramaticBeats(cueSheet, 3)
+      ? partitionCueSheetIntoDramaticBeats(cueSheet, 6)
       : [];
 
   // Always synthesize ONE cohesive, uninterrupted studio performance using the user's

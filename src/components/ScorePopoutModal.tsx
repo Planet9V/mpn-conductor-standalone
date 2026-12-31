@@ -166,6 +166,10 @@ export function ScorePopoutModal({
               <option value={32}>32 Bars</option>
               <option value={48}>48 Bars</option>
               <option value={64}>64 Bars</option>
+              <option value={96}>96 Bars</option>
+              <option value={128}>128 Bars</option>
+              <option value={192}>192 Bars</option>
+              <option value={256}>256 Bars</option>
             </select>
           )}
 

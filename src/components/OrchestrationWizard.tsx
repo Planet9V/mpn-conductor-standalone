@@ -29,6 +29,7 @@ import {
 import { auth } from "@/lib/firebase";
 import { useAuth, useStudio } from "@/context/AppProviders";
 import { HelpTip, HelpTipInfoButton, WorkspaceTipsBar } from "@/components/HelpTip";
+import { WizardStyleStep } from "@/components/WizardStyleStep";
 import {
   publishAllCachedDefaultsToQuickStart,
   publishHeroAudioToFirestoreProfile,
@@ -53,6 +54,7 @@ import {
   compileLyriaOrchestrationPrompt,
   exportScoreToMidi,
   findMatchingActor,
+  formatDramaticVoiceOptionLabel,
   generateOrchestratedScore,
   recommendVocalFachForActor,
   recommendVoiceForActor,
@@ -67,6 +69,20 @@ import {
   type VocalPerformanceMode,
   type VocalStyle,
 } from "@/lib/psychometric-calculus";
+import { listUserScripts, type SavedPlayScript } from "@/lib/firestore-service";
+import { UnifiedWorkSelector } from "@/components/UnifiedWorkSelector";
+import { VoiceMusicPairingStrip } from "@/components/VoiceMusicPairingStrip";
+import {
+  mergeCloudAndLocalScripts,
+  parseConductorLaunchParams,
+} from "@/lib/repertoire-catalog";
+import {
+  buildPlayFromKjvPassage,
+  findBibleBookByIdOrSlug,
+  getOfflineLandmarkChapter,
+  type KjvChapterResult,
+} from "@/lib/bible-corpus";
+import { findChurchMode, findHistoricalEpoch } from "@/lib/historical-epochs";
 import {
   INSTRUMENT_TIMBRE_PRESETS,
   resolveInstrumentSynthMapping,
@@ -143,24 +159,151 @@ const STEPS = [
   { num: 1, title: "Style & Idiom", subtitle: "Select orchestral aesthetic" },
   {
     num: 2,
-    title: "Cast, Voices & Instruments",
-    subtitle: "Assign each character an instrument & voice",
+    title: "Cast & Instruments",
+    subtitle: "Assign each character an instrument",
   },
   {
     num: 3,
     title: "Parameters & Libretto",
-    subtitle: "Tune key, meter, length & vocal setting",
+    subtitle: "Tune key, meter, length & text",
   },
   {
     num: 4,
     title: "Render & Export",
-    subtitle: "Full play, music-only, or voices-only",
+    subtitle: "Score length, style & export",
   },
 ];
 
 export function OrchestrationWizard() {
   const studio = useStudio();
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, authReady } = useAuth();
+  const [savedScripts, setSavedScripts] = useState<SavedPlayScript[]>([]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    let active = true;
+    if (user?.uid) {
+      listUserScripts(user.uid)
+        .then((list) => {
+          if (active) setSavedScripts(mergeCloudAndLocalScripts(list));
+        })
+        .catch(() => {
+          if (active) setSavedScripts(mergeCloudAndLocalScripts([]));
+        });
+    } else {
+      setSavedScripts(mergeCloudAndLocalScripts([]));
+    }
+    return () => {
+      active = false;
+    };
+  }, [authReady, user?.uid]);
+
+  const wizardUrlAppliedRef = useRef(false);
+  useEffect(() => {
+    if (wizardUrlAppliedRef.current || typeof window === "undefined") return;
+    const params = parseConductorLaunchParams(new URLSearchParams(window.location.search));
+    if (!params.preset && !params.script && !params.book && !params.epoch && !params.mode) {
+      return;
+    }
+    wizardUrlAppliedRef.current = true;
+    const requestedEpoch = params.epoch ? findHistoricalEpoch(params.epoch) : null;
+    const requestedMode = params.mode ? findChurchMode(params.mode) : null;
+
+    if (params.book || (params.preset && /^(ot_|nt_)/.test(params.preset))) {
+      const book = findBibleBookByIdOrSlug(params.book || params.preset);
+      if (book) {
+        const ch = params.chapter || book.defaultChapter;
+        const offline = getOfflineLandmarkChapter(book.slug, ch);
+        const applyBook = (verses: KjvChapterResult["verses"]) => {
+          const entry = buildPlayFromKjvPassage({
+            book,
+            chapter: ch,
+            verses,
+            verseStart: params.from ?? undefined,
+            verseEnd: params.to ?? undefined,
+            styleId: requestedEpoch?.styleId,
+            keyRoot: requestedMode?.keyRoot,
+          });
+          studio.loadPlayIntoStudio({
+            id: entry.id,
+            title: entry.title,
+            author: entry.author,
+            theme: entry.theme,
+            playIntro: entry.playIntro,
+            playSetting: entry.playSetting,
+            scenes: entry.scenes,
+            initialSceneIndex: 0,
+            styleId: entry.styleId,
+            keyRoot: entry.keyRoot,
+            timeSignature: entry.timeSignature,
+            singText: entry.singText,
+            vocalStyle: entry.vocalStyle,
+            psychometrics: entry.psychometrics,
+            actors: entry.actors,
+          });
+        };
+        if (offline) applyBook(offline.verses);
+        void fetch(`/api/scripture/kjv?book=${encodeURIComponent(book.slug)}&chapter=${ch}`)
+          .then((r) => r.json())
+          .then((data: KjvChapterResult) => {
+            if (Array.isArray(data?.verses) && data.verses.length > 0) {
+              applyBook(data.verses);
+            }
+          })
+          .catch(() => {});
+        return;
+      }
+    }
+
+    if (params.preset) {
+      const p = SCENARIO_PRESETS.find((x) => x.id === params.preset);
+      if (p) {
+        studio.loadPlayIntoStudio({
+          id: p.id,
+          title: p.title,
+          author: p.author,
+          theme: p.theme,
+          playIntro: p.playIntro,
+          playSetting: p.playSetting,
+          scenes: p.scenes,
+          initialSceneIndex: 0,
+          styleId: requestedEpoch?.styleId ?? p.styleId,
+          keyRoot: requestedMode?.keyRoot ?? p.keyRoot,
+          timeSignature: p.timeSignature,
+          singText: p.singText,
+          vocalStyle: p.vocalStyle,
+          psychometrics: p.psychometrics,
+          actors: p.actors,
+        });
+        return;
+      }
+    }
+
+    if (params.script) {
+      const found = mergeCloudAndLocalScripts([]).find((s) => s.id === params.script);
+      if (found) {
+        studio.loadPlayIntoStudio({
+          id: found.id,
+          title: found.title,
+          author: found.author,
+          theme: found.theme,
+          playIntro: found.playIntro,
+          playSetting: found.playSetting,
+          scenes: found.scenes,
+          initialSceneIndex: 0,
+          styleId: requestedEpoch?.styleId ?? found.styleId,
+          keyRoot: requestedMode?.keyRoot ?? found.keyRoot,
+          timeSignature: found.timeSignature,
+          singText: found.singText,
+          vocalStyle: found.vocalStyle,
+          psychometrics: found.psychometrics,
+          actors: found.actors,
+        });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const wizardStepStorageKey = `mpn_wizard_step_v1:${studio.activeCloudSessionId || "default"}`;
   const [step, setStepState] = useState<number>(() => {
     if (typeof window === "undefined") return 1;
@@ -205,7 +348,7 @@ export function OrchestrationWizard() {
   );
   const [selectedActOverride, setSelectedActOverride] = useState<string>("");
   const [renderMode, setRenderMode] =
-    useState<RenderOutputMode>("music_and_voices");
+    useState<RenderOutputMode>("music_only");
 
   const [isRendering, setIsRendering] = useState(false);
   const [isMixingMaster, setIsMixingMaster] = useState(false);
@@ -1432,11 +1575,13 @@ export function OrchestrationWizard() {
 
         <div className="flex flex-wrap items-center gap-2">
           <HelpTip id="library.canonical">
-            <select
-              aria-label="Quick load play"
-              value={studio.activeScriptId ?? ""}
-              onChange={(e) => {
-                const p = SCENARIO_PRESETS.find((x) => x.id === e.target.value);
+            <UnifiedWorkSelector
+              ariaLabel="Quick load play or scripture"
+              activeId={studio.activeScriptId ?? ""}
+              activeTitle={studio.title}
+              savedScripts={savedScripts}
+              onSelect={(selectedId) => {
+                const p = SCENARIO_PRESETS.find((x) => x.id === selectedId);
                 if (p) {
                   studio.loadPlayIntoStudio({
                     id: p.id,
@@ -1455,16 +1600,30 @@ export function OrchestrationWizard() {
                     psychometrics: p.psychometrics,
                     actors: p.actors,
                   });
+                  return;
+                }
+                const saved = savedScripts.find((s) => s.id === selectedId);
+                if (saved) {
+                  studio.loadPlayIntoStudio({
+                    id: saved.id,
+                    title: saved.title,
+                    author: saved.author,
+                    theme: saved.theme,
+                    playIntro: saved.playIntro,
+                    playSetting: saved.playSetting,
+                    scenes: saved.scenes,
+                    initialSceneIndex: 0,
+                    styleId: saved.styleId,
+                    keyRoot: saved.keyRoot,
+                    timeSignature: saved.timeSignature,
+                    singText: saved.singText,
+                    vocalStyle: saved.vocalStyle,
+                    psychometrics: saved.psychometrics,
+                    actors: saved.actors,
+                  });
                 }
               }}
-              className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs text-[var(--ui-ink)]"
-            >
-              {SCENARIO_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
-                </option>
-              ))}
-            </select>
+            />
           </HelpTip>
           <HelpTip id="studio.castDiscModal">
             <button
@@ -1488,6 +1647,21 @@ export function OrchestrationWizard() {
           </Link>
         </div>
       </div>
+
+      {/* ALWAYS-VISIBLE VOICE GENDER, REGISTER & MUSICAL EPOCH PAIRING STRIP */}
+      <VoiceMusicPairingStrip
+        title={studio.title}
+        actors={canonicalActors}
+        styleId={studio.styleId}
+        keyRoot={studio.keyRoot}
+        singText={studio.singText}
+        vocalStyle={studio.vocalStyle}
+        onChangeStyleId={(next) => studio.setStyleId(next)}
+        onChangeKeyRoot={(next) => studio.setKeyRoot(next)}
+        onChangeSingText={(next) => studio.setSingText(next)}
+        onChangeVocalStyle={(next) => studio.setVocalStyle(next)}
+        onUpdateActors={studio.setActors}
+      />
 
       {/* Step Indicator */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -1536,117 +1710,25 @@ export function OrchestrationWizard() {
         className="tab-crossfade rounded-[var(--ui-radius-card)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-6"
       >
         {step === 1 && (
-          <div className="space-y-4">
-            <h2 className="font-display text-2xl font-semibold text-[var(--ui-ink)]">
-              Select Musical Genre &amp; Orchestration Idiom
-            </h2>
-            <p className="text-sm text-[var(--ui-ink-secondary)]">
-              Choose from 17 distinct musical genres spanning classical, opera,
-              jazz noir, chamber folk, modular ambient, and art rock. Selecting
-              an idiom immediately updates the Conductor Multi-Stave Score and
-              governs every movement rendered by Lyria 3.
-            </p>
-
-            <div className="flex flex-wrap gap-1.5 border-b border-[var(--ui-border)] pb-3">
-              {GENRE_FILTERS.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setGenreFilter(cat)}
-                  className={`whitespace-nowrap rounded border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    genreFilter === cat
-                      ? "border-[var(--ui-accent)] bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]"
-                      : "border-[var(--ui-border)] bg-[var(--ui-bg)] text-[var(--ui-ink-secondary)] hover:text-[var(--ui-ink)]"
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            {/* Active Genre Signature Summary & Optional Idiomatic Ensemble Loader */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border)] pb-3 text-xs">
-              <div className="space-y-0.5">
-                <div className="font-semibold text-[var(--ui-ink)]">
-                  Active Genre: {score.style.name} ({score.style.defaultTimeSignature} ·{" "}
-                  {score.style.baseTempo} BPM · {score.style.preferredArticulation}
-                  {score.style.swingRatio > 0 ? " · Swung" : ""})
-                </div>
-                <div className="text-[var(--ui-ink-secondary)]">
-                  {score.style.harmonyFlavor} · Recommended ensemble:{" "}
-                  {score.style.recommendedInstruments
-                    .map(
-                      (id) =>
-                        INSTRUMENTS.find((x) => x.id === id)?.name ?? id
-                    )
-                    .join(", ")}
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {studio.previousActorsBeforeGenreSwitch && (
-                  <button
-                    type="button"
-                    onClick={() => studio.revertGenreCast()}
-                    className="inline-flex shrink-0 items-center whitespace-nowrap rounded border border-[var(--ui-border-strong)] bg-[var(--ui-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
-                  >
-                    Revert Cast
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => studio.applyStyleEnsemble(score.style.id)}
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--ui-accent)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ui-accent)] hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-ink)]"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Re-Apply {score.style.name} Ensemble</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {ORCHESTRATION_STYLES.filter(
-                (st) =>
-                  genreFilter === "All" || st.genreCategory === genreFilter
-              ).map((st) => {
-                const selected = studio.styleId === st.id;
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => studio.setStyleId(st.id)}
-                    className={`rounded border p-4 text-left transition-colors ${
-                      selected
-                        ? "border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]"
-                        : "border-[var(--ui-border)] bg-[var(--ui-bg)] hover:border-[var(--ui-border-strong)]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-tabular text-[10px] uppercase tracking-wider text-[var(--ui-accent-secondary)]">
-                        {st.genreCategory}
-                      </span>
-                      <span className="font-mono-tabular text-[10px] text-[var(--ui-ink-muted)]">
-                        {st.defaultTimeSignature} · {st.baseTempo} BPM
-                        {st.swingRatio > 0 ? " · Swing" : ""}
-                      </span>
-                    </div>
-                    <div className="mt-1 font-display text-lg font-semibold text-[var(--ui-ink)]">
-                      {st.name}
-                    </div>
-                    <div className="mt-0.5 text-xs font-medium text-[var(--ui-accent)]">
-                      {st.subtitle}
-                    </div>
-                    <p className="mt-2 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
-                      {st.description}
-                    </p>
-                    <div className="mt-2.5 border-t border-[var(--ui-border)]/70 pt-2 text-[11px] text-[var(--ui-ink-muted)]">
-                      <span className="font-medium text-[var(--ui-ink)]">Idiom:</span>{" "}
-                      {st.harmonyFlavor}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <WizardStyleStep
+            genreFilters={GENRE_FILTERS}
+            genreFilter={genreFilter}
+            onSelectGenreFilter={setGenreFilter}
+            activeStyle={score.style}
+            selectedStyleId={studio.styleId}
+            onSelectStyle={(styleId) => studio.setStyleId(styleId)}
+            onApplyEpochPreset={(preset) => {
+              studio.setStyleId(preset.styleId);
+              studio.setKeyRoot(preset.keyRoot);
+              studio.setTimeSignature(preset.timeSignature);
+              studio.setSingText(preset.singText);
+              studio.setVocalStyle(preset.vocalStyle);
+              studio.applyStyleEnsemble(preset.styleId);
+            }}
+            hasPreviousActors={Boolean(studio.previousActorsBeforeGenreSwitch)}
+            onRevertCast={() => studio.revertGenreCast()}
+            onApplyStyleEnsemble={(styleId) => studio.applyStyleEnsemble(styleId)}
+          />
         )}
 
         {step === 2 && (
@@ -1836,7 +1918,7 @@ export function OrchestrationWizard() {
                         >
                           {DRAMATIC_VOICE_CAST.map((v) => (
                             <option key={v.id} value={v.id}>
-                              {v.label} — {v.timbre}
+                              {formatDramaticVoiceOptionLabel(v)}
                             </option>
                           ))}
                         </select>
@@ -2033,6 +2115,10 @@ export function OrchestrationWizard() {
                     <option value={32}>32 Bars (Full Scene)</option>
                     <option value={48}>48 Bars (Symphonic)</option>
                     <option value={64}>64 Bars (Full Movement)</option>
+                    <option value={96}>96 Bars (Extended Movement)</option>
+                    <option value={128}>128 Bars (Concert Suite)</option>
+                    <option value={192}>192 Bars (Multi-Section)</option>
+                    <option value={256}>256 Bars (Full Symphony)</option>
                   </select>
                 </div>
               </div>
@@ -2283,30 +2369,6 @@ export function OrchestrationWizard() {
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                   <button
                     type="button"
-                    onClick={() => setRenderMode("music_and_voices")}
-                    className={`rounded border p-3.5 text-left transition-colors ${
-                      renderMode === "music_and_voices"
-                        ? "border-[var(--ui-accent)] bg-[var(--ui-surface)]"
-                        : "border-[var(--ui-border)] bg-[var(--ui-surface)]/60 hover:bg-[var(--ui-surface)]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-base font-semibold text-[var(--ui-ink)]">
-                        Music + All Voices
-                      </span>
-                      {renderMode === "music_and_voices" && (
-                        <Check className="h-4 w-4 shrink-0 text-[var(--ui-accent)]" />
-                      )}
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
-                      Renders the orchestral score with your character
-                      instruments AND every character&apos;s spoken part in
-                      exact play order, synced together.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => setRenderMode("music_only")}
                     className={`rounded border p-3.5 text-left transition-colors ${
                       renderMode === "music_only"
@@ -2323,9 +2385,31 @@ export function OrchestrationWizard() {
                       )}
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
-                      Composes and renders only the multi-stave orchestral score
-                      using your Step 2 character instrument assignments (no
-                      spoken voices).
+                      Recommended: composes and renders the multi-stave orchestral score
+                      using your Step 2 character instrument assignments.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRenderMode("music_and_voices")}
+                    className={`rounded border p-3.5 text-left transition-colors ${
+                      renderMode === "music_and_voices"
+                        ? "border-[var(--ui-accent)] bg-[var(--ui-surface)]"
+                        : "border-[var(--ui-border)] bg-[var(--ui-surface)]/60 opacity-85 hover:bg-[var(--ui-surface)] hover:opacity-100"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-base font-semibold text-[var(--ui-ink)]">
+                        Music + Spoken Voices
+                      </span>
+                      {renderMode === "music_and_voices" && (
+                        <Check className="h-4 w-4 shrink-0 text-[var(--ui-accent)]" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
+                      Optional: renders the orchestral score alongside character
+                      narration in play order.
                     </p>
                   </button>
 
@@ -2335,21 +2419,20 @@ export function OrchestrationWizard() {
                     className={`rounded border p-3.5 text-left transition-colors ${
                       renderMode === "voices_only"
                         ? "border-[var(--ui-accent)] bg-[var(--ui-surface)]"
-                        : "border-[var(--ui-border)] bg-[var(--ui-surface)]/60 hover:bg-[var(--ui-surface)]"
+                        : "border-[var(--ui-border)] bg-[var(--ui-surface)]/60 opacity-75 hover:bg-[var(--ui-surface)] hover:opacity-100"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-display text-base font-semibold text-[var(--ui-ink)]">
-                        All Voices Only (All Parts)
+                        Voices Only (Optional)
                       </span>
                       {renderMode === "voices_only" && (
                         <Check className="h-4 w-4 shrink-0 text-[var(--ui-accent)]" />
                       )}
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-[var(--ui-ink-secondary)]">
-                      Renders every speaking character in exact chronological
-                      play order with their Step 2 individual voices (no music
-                      render).
+                      Secondary narration-only pass in chronological play order
+                      without orchestral music.
                     </p>
                   </button>
                 </div>

@@ -20,7 +20,7 @@ import {
   type WavSignalTelemetry,
 } from "@/lib/genre-qa-types";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const ALLOWED_AUDIO_MIMES = new Set([
   "audio/wav",

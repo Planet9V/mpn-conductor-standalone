@@ -24,7 +24,7 @@ import {
   type PlayStagingContext,
 } from "@/lib/play-script-parser";
 
-export const maxDuration = 180;
+export const maxDuration = 300;
 
 interface ComposeRequestBody {
   title: string;
@@ -222,7 +222,7 @@ async function executeComposePipeline(
 
   const composedBarCount = Math.min(
     Math.max(4, Math.min(body.barCount, body.progression.length)),
-    64
+    256
   );
   const singingActors = body.actors.filter(
     (a) => a.vocalMode && a.vocalMode !== "spoken"

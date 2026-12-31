@@ -117,7 +117,7 @@ ALLOWED INTERACTIVE ACTIONS (include ONLY when genuinely helpful and directly re
    - Valid timeSignature values: ${validMeters}
    - Valid engravingTier values: concert, symbolic, full
    - Valid calculusAuthority values: decimal string from "0" to "1" (e.g. "0.5", "0.85", "1")
-   - Valid barCount values: "16", "24", "32", "48", "64"
+   - Valid barCount values: "8", "12", "16", "24", "32", "48", "64", "96", "128", "192", "256"
    - Valid performanceLanguage values: ${validLangs}
 
 LIVE SCREEN & USER CONTEXT:

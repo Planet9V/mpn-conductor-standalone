@@ -20,6 +20,8 @@ import {
   deriveDefaultOceanFromDisc,
 } from "./p57-dialectic";
 import { stripProtectedNamesForLyria } from "./lyria-prompt-recovery";
+import { BIBLE_SCENARIO_PRESETS } from "./bible-corpus";
+
 
 export type {
   DialecticalInteraction,
@@ -310,7 +312,8 @@ export type RhythmArchetype =
   | "ballad_barcarolle"
   | "spectral_stasis"
   | "electro_hybrid_pulse"
-  | "analog_sixteenth_pulse";
+  | "analog_sixteenth_pulse"
+  | "modal_plainchant";
 
 export type StyleHallPreset =
   | "dry_studio"
@@ -1020,6 +1023,116 @@ export const ORCHESTRATION_STYLES: OrchestrationStyle[] = [
     lyriaIdiom: "bone-dry tightly gated nocturnal analog synthesizer studio track: raw driving 16th-note Phrygian analog synth bass sequencer, crisp dry electronic percussion, dry foreground plucked electric guitar arpeggio, stark dead-silent structural caesuras, and zero lush ambient reverb tails",
     recommendedInstruments: ["analog_synth", "ambient_electric_guitar", "analog_synth", "ambient_electric_guitar"],
   },
+  {
+    id: "ancient_greek_dithyramb",
+    name: "Ancient Greek Dithyramb & Tragedy",
+    subtitle: "Aulos, kithara, strophe/antistrophe & modal ethos",
+    category: "Theatrical & Choral",
+    genreCategory: "Theatrical & Choral",
+    description: "Reconstructed 5th-century BCE Greek tragic aesthetic utilizing modal ethos, unison chorus strophes, and double-reed aulos accompaniment.",
+    baseTempo: 72,
+    defaultTimeSignature: "4/4",
+    defaultArticulation: "tenuto",
+    swingRatio: 0,
+    reverbWet: 0.35,
+    hallPreset: "recital_salon",
+    harmonySystem: "modal_drone",
+    rhythmArchetype: "modal_plainchant",
+    rhythmProfile: "Unmetered rhythmic declamation mirroring classical Greek poetic meters (iambic trimeter)",
+    harmonyFlavor: "Ancient Dorian and Phrygian tetrachordal gravity centered on finalis without tertian thirds",
+    grooveDirective: "Solemn choral strophe and antistrophe echoing across outdoor stone amphitheaters",
+    lyriaCategoryPrefix: "Compose a historically informed ancient Greek tragic dithyramb recording in the idiom of",
+    lyriaIdiom: "ancient Greek tragic dithyramb in an open-air stone amphitheater: unison male and female chorus chanting modal strophes accompanied by a piercing primitive double-reed aulos and plucked wooden kithara",
+    recommendedInstruments: ["flute", "acoustic_guitar", "harp", "cello"],
+  },
+  {
+    id: "gregorian_plainchant",
+    name: "Gregorian Plainchant & Church Modes",
+    subtitle: "Unaccompanied sacred plainchant, Dorian & Phrygian sanctity",
+    category: "Theatrical & Choral",
+    genreCategory: "Theatrical & Choral",
+    description: "Monophonic liturgical plainchant and sacred hymnal setting anchored in authentic and plagal church modes (Dorian & Phrygian).",
+    baseTempo: 60,
+    defaultTimeSignature: "4/4",
+    defaultArticulation: "legato",
+    swingRatio: 0,
+    reverbWet: 0.55,
+    hallPreset: "cathedral_vault",
+    harmonySystem: "modal_drone",
+    rhythmArchetype: "modal_plainchant",
+    rhythmProfile: "Unmetered fluid plainchant neumes following the natural cadence of Latin or vernacular scripture",
+    harmonyFlavor: "Authentic and plagal church modes with haunting Phrygian half-step drops and contemplative Dorian gravity",
+    grooveDirective: "Meditative monastic plainchant breathing freely within vaulted medieval cathedral acoustics",
+    lyriaCategoryPrefix: "Compose a studio-quality sacred Gregorian plainchant choir recording in the idiom of",
+    lyriaIdiom: "a cappella Gregorian plainchant monastic choir singing in unison inside a vast echoing stone cathedral vault: pure resonant unaccompanied tenor and bass voices floating in serene modal harmony without instrumental accompaniment",
+    recommendedInstruments: ["pipe_organ", "cello", "harp", "flute"],
+  },
+  {
+    id: "renaissance_polyphony",
+    name: "Renaissance Sacred Polyphony",
+    subtitle: "Palestrina-style 4-part unaccompanied vocal counterpoint & musica ficta",
+    category: "Theatrical & Choral",
+    genreCategory: "Theatrical & Choral",
+    description: "Pristine Renaissance vocal counterpoint featuring independent voice leading, smooth suspension resolutions, and musica ficta cadence touches.",
+    baseTempo: 76,
+    defaultTimeSignature: "4/4",
+    defaultArticulation: "legato",
+    swingRatio: 0,
+    reverbWet: 0.42,
+    hallPreset: "cathedral_vault",
+    harmonySystem: "modal_drone",
+    rhythmArchetype: "chamber_polyphony",
+    rhythmProfile: "Flowing imitative polyphonic counterpoint where each vocal voice enters at staggered intervals",
+    harmonyFlavor: "Modal counterpoint with pristine consonant intervals and delicate suspended passing tones",
+    grooveDirective: "Serene, weightless Renaissance choral architecture floating across resonant holy spaces",
+    lyriaCategoryPrefix: "Compose a studio-quality Renaissance sacred polyphony choral recording in the idiom of",
+    lyriaIdiom: "pristine Renaissance a cappella sacred polyphony choir in a cathedral: four independent vocal parts (soprano, alto, tenor, bass) weaving transparent imitative counterpoint with smooth suspension resolutions",
+    recommendedInstruments: ["pipe_organ", "harpsichord", "cello", "violin"],
+  },
+  {
+    id: "mozart_classical",
+    name: "Mozartian Classical & Galant Style",
+    subtitle: "Elegant periodic phrasing, harpsichord continuo & operatic recitative",
+    category: "Classical & Symphonic",
+    genreCategory: "Classical & Symphonic",
+    description: "Enlightenment-era galant style featuring elegant periodic phrasing, bright string dialogue, harpsichord continuo, and operatic recitative/aria clarity.",
+    baseTempo: 108,
+    defaultTimeSignature: "4/4",
+    defaultArticulation: "staccato",
+    swingRatio: 0,
+    reverbWet: 0.25,
+    hallPreset: "recital_salon",
+    harmonySystem: "baroque_functional",
+    rhythmArchetype: "baroque_motoric",
+    rhythmProfile: "Crisp antecedent-consequent periodic phrasing with sparkling violin countermelodies",
+    harmonyFlavor: "Clean Classical tonic-dominant harmonic polarity, Alberti bass figures, and elegant cadence arrivals",
+    grooveDirective: "Sparkling, buoyant Classical poise with effortless theatrical grace and wit",
+    lyriaCategoryPrefix: "Compose a studio-quality 18th-century Classical Mozartian chamber orchestra recording in the idiom of",
+    lyriaIdiom: "crisp 18th-century Classical period chamber orchestra in an elegant wood-paneled salon: bright articulating gut-string violins, sparkling concert harpsichord continuo, graceful classical oboe, and nimble cello playing elegant periodic phrases",
+    recommendedInstruments: ["violin", "harpsichord", "oboe", "cello", "flute"],
+  },
+  {
+    id: "modern_modal_revival",
+    name: "Modernist Modal Revival",
+    subtitle: "20th-century folk modes, Vaughan Williams & Stravinsky orchestral color",
+    category: "Classical & Symphonic",
+    genreCategory: "Classical & Symphonic",
+    description: "20th-century modal revival fusing ancient Dorian/Phrygian church modes with modern impressionist orchestral coloring and rich parallel harmonies.",
+    baseTempo: 88,
+    defaultTimeSignature: "3/4",
+    defaultArticulation: "tenuto",
+    swingRatio: 0,
+    reverbWet: 0.4,
+    hallPreset: "symphonic_hall",
+    harmonySystem: "modal_drone",
+    rhythmArchetype: "symphonic_arc",
+    rhythmProfile: "Lyrical shifting meters with expansive orchestral string and woodwind modal harmonies",
+    harmonyFlavor: "Earthy modal folk harmonies, pentatonic and Dorian/Mixolydian modal parallelism, and rich scoring",
+    grooveDirective: "Evocative English pastoral or modernist folk modal movement with glowing timber colors",
+    lyriaCategoryPrefix: "Compose a studio-quality 20th-century modernist modal orchestral recording in the idiom of",
+    lyriaIdiom: "20th-century modernist modal revival orchestral suite in a grand wood hall: lush open string chords playing ancient Dorian and Mixolydian folk modes, soaring expressive solo English horn, and shimmering harp",
+    recommendedInstruments: ["violin", "viola", "cello", "oboe", "harp"],
+  },
 ];
 
 /**
@@ -1190,18 +1303,28 @@ export const VOCAL_FACH_LIST = Object.values(VOCAL_FACH_SPECS);
 export const DRAMATIC_VOICE_CAST: Array<{
   id: DramaticVoiceName;
   label: string;
+  gender: "male" | "female";
+  fach: VocalFach;
   timbre: string;
   registerHint: "low" | "mid" | "high";
 }> = [
-  { id: "Charon", label: "Charon", timbre: "Grave resonant baritone", registerHint: "low" },
-  { id: "Kore", label: "Kore", timbre: "Clear lyrical soprano", registerHint: "high" },
-  { id: "Fenrir", label: "Fenrir", timbre: "Commanding deep bass", registerHint: "low" },
-  { id: "Zephyr", label: "Zephyr", timbre: "Airy poised alto", registerHint: "high" },
-  { id: "Puck", label: "Puck", timbre: "Agile expressive tenor", registerHint: "mid" },
-  { id: "Aoede", label: "Aoede", timbre: "Warm dramatic mezzo", registerHint: "high" },
-  { id: "Orus", label: "Orus", timbre: "Measured noble baritone", registerHint: "low" },
-  { id: "Leda", label: "Leda", timbre: "Intimate translucent soprano", registerHint: "high" },
+  { id: "Charon", label: "Charon", gender: "male", fach: "baritone", timbre: "Grave resonant baritone", registerHint: "low" },
+  { id: "Kore", label: "Kore", gender: "female", fach: "soprano", timbre: "Clear lyrical soprano", registerHint: "high" },
+  { id: "Fenrir", label: "Fenrir", gender: "male", fach: "bass", timbre: "Commanding deep bass", registerHint: "low" },
+  { id: "Zephyr", label: "Zephyr", gender: "female", fach: "alto", timbre: "Airy poised alto", registerHint: "high" },
+  { id: "Puck", label: "Puck", gender: "male", fach: "tenor", timbre: "Agile expressive tenor", registerHint: "mid" },
+  { id: "Aoede", label: "Aoede", gender: "female", fach: "mezzo", timbre: "Warm dramatic mezzo", registerHint: "high" },
+  { id: "Orus", label: "Orus", gender: "male", fach: "baritone", timbre: "Measured noble baritone", registerHint: "low" },
+  { id: "Leda", label: "Leda", gender: "female", fach: "soprano", timbre: "Intimate translucent soprano", registerHint: "high" },
 ];
+
+export function formatDramaticVoiceOptionLabel(
+  voice: (typeof DRAMATIC_VOICE_CAST)[number]
+): string {
+  const genderLabel = voice.gender === "male" ? "Male" : "Female";
+  const fachSpec = VOCAL_FACH_SPECS[voice.fach];
+  return `${voice.label} — ${genderLabel} · ${fachSpec.label} (${voice.timbre})`;
+}
 
 export const LACANIAN_DISCOURSE_SPECS: Record<
   LacanianDiscourse,
@@ -2012,7 +2135,9 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
       },
     ],
   },
+  ...BIBLE_SCENARIO_PRESETS,
 ];
+
 
 // ============================================================================
 // Pure Utilities: Math, Pitch, Actors, Voices, Psychometrics
@@ -3427,21 +3552,21 @@ export function generateOrchestratedScore(
   let resolvedMeasureTimings: MeasureTiming[] | undefined = input.measureTimings;
   let resolvedSyncMetrics: SyncQualityMetrics | null = null;
   let tempo = baseTempo;
-  let barCount = Math.max(4, Math.min(64, Math.round(input.barCount ?? 16)));
+  let barCount = Math.max(4, Math.min(256, Math.round(input.barCount ?? 16)));
 
   if (!resolvedMeasureTimings && input.cueSheet && input.cueSheet.cues.length > 0) {
     const compiledMap = compileDialogueTempoMap(input.cueSheet, {
       baseTempo,
       beatsPerMeasure,
       scenePsychometrics: psych,
-      maxBars: 64,
+      maxBars: 256,
     });
     resolvedMeasureTimings = compiledMap.measureTimings;
     resolvedSyncMetrics = compiledMap.syncMetrics;
     barCount = compiledMap.barCount;
     tempo = compiledMap.effectiveTempo;
   } else if (resolvedMeasureTimings && resolvedMeasureTimings.length > 0) {
-    barCount = Math.max(4, Math.min(64, resolvedMeasureTimings.length));
+    barCount = Math.max(4, Math.min(256, resolvedMeasureTimings.length));
     tempo = Math.round(
       resolvedMeasureTimings.reduce((s, m) => s + m.tempo, 0) /
         resolvedMeasureTimings.length

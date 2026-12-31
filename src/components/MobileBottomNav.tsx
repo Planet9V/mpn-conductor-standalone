@@ -6,16 +6,14 @@ import { usePathname } from "next/navigation";
 import {
   BookOpen,
   FolderArchive,
-  Mic,
+  GraduationCap,
   Music,
-  Wand2,
 } from "lucide-react";
 
 const MOBILE_TABS = [
   { href: "/studio", label: "Studio", icon: Music },
-  { href: "/mpn-conductor", label: "Wizard", icon: Wand2 },
   { href: "/scripts", label: "Scripts", icon: BookOpen },
-  { href: "/voice-lab", label: "Voices", icon: Mic },
+  { href: "/epochs", label: "Academy", icon: GraduationCap },
   { href: "/vault", label: "Vault", icon: FolderArchive },
 ];
 
@@ -27,7 +25,7 @@ export function MobileBottomNav() {
       aria-label="Mobile workspace navigation"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--ui-border-strong)] bg-[var(--ui-surface-glass-scrolled)] shadow-[0_-8px_28px_-12px_rgba(10,11,14,0.22)] backdrop-blur-xl pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden"
     >
-      <div className="mx-auto grid w-full max-w-2xl grid-cols-5">
+      <div className="mx-auto grid w-full max-w-2xl grid-cols-4">
         {MOBILE_TABS.map((tab) => {
           const Icon = tab.icon;
           const active =
@@ -48,7 +46,7 @@ export function MobileBottomNav() {
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 h-[2px] w-8 rounded-full bg-[var(--ui-accent-vivid)] shadow-[0_0_10px_var(--ui-accent-glow)]"
+                  className="absolute inset-x-3 top-0 h-[2px] bg-[var(--ui-accent)]"
                 />
               )}
               <Icon

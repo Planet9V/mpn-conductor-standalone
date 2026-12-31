@@ -32,8 +32,8 @@ import {
 const RENDERED_AUDIO_COLLECTION = "renderedAudio";
 const QUICK_START_SCORES_COLLECTION = "quickStartScores";
 const CHUNK_BYTE_SIZE = 491_520; // 480 KiB per native Firestore Bytes chunk (< 512 KiB rule cap)
-const MAX_CHUNKS = 132; // Up to ~63.3 MiB per recording
-const MAX_TOTAL_BYTES = 67_108_864; // 64 MiB rule cap
+const MAX_CHUNKS = 264; // Up to ~126.6 MiB per recording
+const MAX_TOTAL_BYTES = 134_217_728; // 128 MiB rule cap
 
 export type CloudAudioKind = "music" | "voice";
 export type CloudAudioMime =
@@ -702,7 +702,7 @@ export async function saveQuickStartScoreToCloud(args: {
   const scoreId = makeQuickStartScoreId(args.playKey, args.sceneId);
   const scoreRef = doc(db, QUICK_START_SCORES_COLLECTION, scoreId);
   const scorePath = `${QUICK_START_SCORES_COLLECTION}/${scoreId}`;
-  const boundedStaves = args.staves.slice(0, 16);
+  const boundedStaves = args.staves.slice(0, 32);
 
   try {
     const existing = await getDoc(scoreRef);

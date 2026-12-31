@@ -9,7 +9,12 @@ import {
   LayoutPanelTop,
   Loader2,
   Maximize2,
+  Minimize2,
   Music,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Pause,
   Play,
   SlidersHorizontal,
@@ -94,6 +99,14 @@ export function StudioDawModeBar(props: {
   auditCount: number;
   sceneCount: number;
   hasLyriaAudio: boolean;
+  leftDrawerOpen?: boolean;
+  rightDrawerOpen?: boolean;
+  isScoreFocused?: boolean;
+  onToggleLeftDrawer?: () => void;
+  onToggleRightDrawer?: () => void;
+  onToggleFocusScore?: () => void;
+  barCount?: number;
+  keyModeLabel?: string;
 }) {
   const {
     mode,
@@ -108,7 +121,19 @@ export function StudioDawModeBar(props: {
     auditCount,
     sceneCount,
     hasLyriaAudio,
+    leftDrawerOpen,
+    rightDrawerOpen,
+    isScoreFocused,
+    onToggleLeftDrawer,
+    onToggleRightDrawer,
+    onToggleFocusScore,
+    barCount,
+    keyModeLabel,
   } = props;
+
+  const hasDrawerControls = Boolean(
+    onToggleLeftDrawer && onToggleRightDrawer && onToggleFocusScore
+  );
 
   const activeMeta = DAW_MODES.find((m) => m.id === mode) ?? DAW_MODES[0];
   const supportsScoreSplit =
@@ -206,14 +231,69 @@ export function StudioDawModeBar(props: {
         </div>
       </div>
 
-      {/* Quiet Unboxed Mode Context & Metadata Line */}
+      {/* Unified Context, Drawer Controls & Shortcut Row */}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-border)]/70 pt-2 text-[11px] text-[var(--ui-ink-muted)]">
-        <span className="truncate">
-          {isGenerating && generationLabel ? generationLabel : activeMeta.summary}
-        </span>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {hasDrawerControls && (
+            <div className="hidden items-center gap-1.5 lg:flex">
+              <button
+                type="button"
+                onClick={onToggleLeftDrawer}
+                aria-expanded={leftDrawerOpen}
+                className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+              >
+                {leftDrawerOpen ? (
+                  <PanelLeftClose className="h-3 w-3 text-[var(--ui-ink-secondary)]" />
+                ) : (
+                  <PanelLeftOpen className="h-3 w-3 text-[var(--ui-accent)]" />
+                )}
+                <span>{leftDrawerOpen ? "Hide Setup" : "Setup"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleRightDrawer}
+                aria-expanded={rightDrawerOpen}
+                className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+              >
+                {rightDrawerOpen ? (
+                  <PanelRightClose className="h-3 w-3 text-[var(--ui-ink-secondary)]" />
+                ) : (
+                  <PanelRightOpen className="h-3 w-3 text-[var(--ui-accent)]" />
+                )}
+                <span>{rightDrawerOpen ? "Hide Inspector" : "Inspector"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleFocusScore}
+                className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded border border-[var(--ui-border)] bg-[var(--ui-bg)] px-2 text-[11px] font-medium text-[var(--ui-ink)] hover:border-[var(--ui-accent)]"
+              >
+                {isScoreFocused ? (
+                  <Minimize2 className="h-3 w-3 text-[var(--ui-accent)]" />
+                ) : (
+                  <Maximize2 className="h-3 w-3 text-[var(--ui-ink-secondary)]" />
+                )}
+                <span>{isScoreFocused ? "Restore Drawers" : "Focus Score"}</span>
+              </button>
+
+              <span className="mx-1 h-4 w-px bg-[var(--ui-border)]" aria-hidden="true" />
+            </div>
+          )}
+          <span className="truncate">
+            {isGenerating && generationLabel ? generationLabel : activeMeta.summary}
+          </span>
+        </div>
+
         <span className="font-mono-tabular shrink-0 text-[var(--ui-ink-secondary)]">
+          {barCount ? `${barCount} bars` : ""}
+          {keyModeLabel ? ` · ${keyModeLabel}` : ""}
+          {barCount || keyModeLabel ? " · " : ""}
           {sceneCount} {sceneCount === 1 ? "scene" : "scenes"} ·{" "}
-          {hasLyriaAudio ? "Lyria 3 saved" : "Exact score ready"}
+          {hasLyriaAudio ? "Lyria 3 saved" : "Score ready"}
+          <span className="hidden lg:inline text-[var(--ui-ink-muted)]">
+            {" "}· Space: Play/Pause
+          </span>
         </span>
       </div>
     </div>

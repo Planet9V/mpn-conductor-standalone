@@ -42,7 +42,7 @@ type SpokenLine = ReturnType<
   typeof extractPerformanceLibretto
 >["spokenLines"][number];
 
-export const maxDuration = 180;
+export const maxDuration = 300;
 
 const SAMPLE_RATE = 24000;
 const STEREO_CHANNELS = 2;
@@ -94,7 +94,7 @@ const BCP47_BY_LANGUAGE: Record<PerformanceLanguageId, string> = {
 };
 
 // Per-line LRU cache so iterative score regenerations reuse unchanged actor deliveries instantaneously
-const MAX_LINE_CACHE = 120;
+const MAX_LINE_CACHE = 600;
 const lineAudioCache = new Map<string, ParsedWav>();
 
 function getCachedLineAudio(key: string): ParsedWav | undefined {
@@ -849,7 +849,7 @@ async function handlePost(req: NextRequest, ownerUid?: string): Promise<Response
       typeof body.preludeSec === "number" &&
       Number.isFinite(body.preludeSec) &&
       body.preludeSec >= 0 &&
-      body.preludeSec <= 6
+      body.preludeSec <= 15
         ? body.preludeSec
         : defaultPrelude;
 

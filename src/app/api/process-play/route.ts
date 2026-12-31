@@ -28,10 +28,11 @@ import {
 } from "@/lib/instrument-mapper";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
-const MAX_RAW_TEXT_CHARS = 150_000;
-const MAX_SCENES = 40;
-const MAX_ACTORS = 16;
+const MAX_RAW_TEXT_CHARS = 2_000_000;
+const MAX_SCENES = 200;
+const MAX_ACTORS = 32;
 
 interface ProcessPlayStyleInput {
   id?: string;
@@ -287,7 +288,7 @@ export async function POST(req: NextRequest) {
         : resolvedStyle.defaultTimeSignature;
     const barCount = Math.max(
       4,
-      Math.min(64, Math.round(Number(body.barCount) || 16))
+      Math.min(256, Math.round(Number(body.barCount) || 16))
     );
     const calculusAuthority = Number(
       clamp(
@@ -316,14 +317,14 @@ export async function POST(req: NextRequest) {
           act: String(sc.act || "Act I").slice(0, 60),
           sceneNumber: String(sc.sceneNumber || `Scene ${idx + 1}`).slice(0, 60),
           title: String(sc.title || `Scene ${idx + 1}`).slice(0, 160),
-          intro: String(sc.intro || "").slice(0, 1200),
-          setting: String(sc.setting || "").slice(0, 1200),
+          intro: String(sc.intro || "").slice(0, 8000),
+          setting: String(sc.setting || "").slice(0, 8000),
           stageDirections: Array.isArray(sc.stageDirections)
-            ? sc.stageDirections.map((d) => String(d).trim()).filter(Boolean).slice(0, 24)
+            ? sc.stageDirections.map((d) => String(d).trim()).filter(Boolean).slice(0, 120)
             : [],
           dialogueLines: Array.isArray(sc.dialogueLines)
             ? sc.dialogueLines
-                .slice(0, 120)
+                .slice(0, 2000)
                 .map((dl, lIdx): DialogueTurn => {
                   const clean = sanitizeSpokenLine(String(dl.text ?? ""));
                   return {

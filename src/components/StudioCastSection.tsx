@@ -8,6 +8,7 @@ import {
   VOCAL_FACH_LIST,
   VOCAL_PERFORMANCE_MODES,
   buildDefaultVocalProfileForMode,
+  formatDramaticVoiceOptionLabel,
   recommendVocalFachForActor,
   resolveActorVocalProfile,
   type ActorConfig,
@@ -306,7 +307,7 @@ export const StudioCastSection = React.memo(function StudioCastSection({
                       >
                         {DRAMATIC_VOICE_CAST.map((v) => (
                           <option key={v.id} value={v.id}>
-                            {v.label}
+                            {formatDramaticVoiceOptionLabel(v)}
                           </option>
                         ))}
                       </select>

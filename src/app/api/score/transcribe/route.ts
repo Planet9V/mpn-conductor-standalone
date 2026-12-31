@@ -16,7 +16,7 @@ import {
 } from "@/lib/server/render-jobs";
 import { createNdjsonStreamResponse } from "@/lib/server/ndjson-stream";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 interface TranscribeScoreRequestBody {
   audioDataUrl?: string;
@@ -80,7 +80,7 @@ async function executeTranscribePipeline(
   onStage?: (stage: string, pct: number) => void
 ): Promise<{ staves: unknown[] }> {
   const ai = getGeminiClient();
-  const targetBars = Math.min(Math.max(4, body.barCount || 16), 32);
+  const targetBars = Math.min(Math.max(4, body.barCount || 16), 256);
 
   onStage?.(
     `Listening to audio master and engraving ${targetBars} bars across ${body.actors.length} staves…`,
